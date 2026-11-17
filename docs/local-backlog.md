@@ -46,7 +46,11 @@ where known, where to start.
 
 ## Rivens
 
-- **Riven roll overlay** (grade a riven while rerolling, over the game): not started. Needs OCR of
-  the reroll screen, like the reward overlay.
+- **Riven cycle overlay** card boxes were measured on one ultrawide (3438x1331) screenshot, as
+  fractions of window height from centre (`riven_watch.rs` `ROLLED`/`CURRENT`). Check on 16:9 and
+  Steam Deck; widen or re-measure if a card is cut off.
+- **Cycle overlay: DPS comparison** of the two versions (user's ask: e.g. Fire Rate instead of
+  Multishot). Underframe's simulator is their compiled code; ask them before using it, or link to
+  Underframe with the build filled in.
 - **Arsenal section with riven weapon search**: search any weapon and see its riven prices.
   `RivenReference::weapons()` in `crates/warframe-market/src/rivens.rs` already lists them.
