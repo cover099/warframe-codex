@@ -8,7 +8,11 @@ use crate::{SharedRuntime, market_account};
 
 /// Which item to read the book for: a collection row about to be listed, or an existing order.
 #[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase", tag = "kind")]
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    tag = "kind"
+)]
 pub enum BookTarget {
     /// Resolved exactly as listing it would be, so the book is for the rank and refinement held.
     Row { collection_id: String },
@@ -65,4 +69,24 @@ pub async fn get_order_book(
     })
     .await
     .map_err(|_| "order book task failed".to_owned())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::BookTarget;
+
+    /// The shapes `getOrderBook` in backend.ts sends.
+    #[test]
+    fn reads_the_frontend_targets() {
+        let row: BookTarget =
+            serde_json::from_str(r#"{"kind":"row","collectionId":"/Lotus/X"}"#).unwrap();
+        assert!(matches!(row, BookTarget::Row { collection_id } if collection_id == "/Lotus/X"));
+        let order: BookTarget =
+            serde_json::from_str(r#"{"kind":"order","itemId":"54a7","rank":10,"subtype":null}"#)
+                .unwrap();
+        assert!(matches!(
+            order,
+            BookTarget::Order { item_id, rank: Some(10), subtype: None } if item_id == "54a7"
+        ));
+    }
 }
