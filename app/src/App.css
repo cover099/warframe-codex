@@ -1779,3 +1779,15 @@ li.have .foundry-component b { color: #6fd28a; }
 .arsenal-riven-card { padding: .6rem .7rem; background: var(--plate); border: 1px solid var(--rule); border-left: 3px solid #b79cf2; }
 .arsenal-riven-card .riven-stats { list-style: none; margin: 0; padding: 0; }
 .riven-title-name { color: #b79cf2; }
+.build-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.build-list > li { background: var(--plate); border: 1px solid var(--rule); }
+.build-head { width: 100%; display: flex; justify-content: space-between; gap: .5rem; align-items: baseline; padding: .45rem .6rem; background: none; border: 0; color: var(--platinum); font: inherit; text-align: left; cursor: pointer; }
+.build-head small { color: var(--platinum-deep); font-size: .72rem; }
+.build-name small { color: var(--platinum-deep); }
+.build-body { display: grid; gap: .4rem; padding: 0 .6rem .6rem; }
+.build-tags { display: flex; flex-wrap: wrap; gap: .3rem; margin: 0; }
+.build-tags span { font-size: .66rem; padding: .05rem .35rem; border: 1px solid var(--rule-bright); color: var(--platinum-dim); }
+.arsenal-slots > li.build-missing { opacity: .7; border-left: 3px solid var(--oxblood); }
+.arsenal-slots > li.build-owned { border-left: 3px solid #6fd28a; }
+.build-notes summary { cursor: pointer; font-size: .75rem; color: var(--platinum-dim); }
+.build-notes p { white-space: pre-wrap; font-size: .76rem; color: var(--platinum-dim); line-height: 1.45; margin: .3rem 0 0; }

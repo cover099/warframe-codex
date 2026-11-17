@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { getArsenal, getRivenPrices, type ArsenalItem, type ArsenalView, type Riven, type RivenPrices } from './backend'
+import { openUrl } from '@tauri-apps/plugin-opener'
+import { getArsenal, getBuilds, getRivenPrices, type BuildView, type ArsenalItem, type ArsenalView, type Riven, type RivenPrices } from './backend'
 import { formatStat, gradeClass, valueAt } from './rivenFormat'
 
 const IMAGE_BASE = 'https://raw.githubusercontent.com/WFCD/warframe-items/master/data/img/'
@@ -163,6 +164,8 @@ function ArsenalDetail({ item, onClose }: { item: ArsenalItem; onClose: () => vo
         </ul>
       </section>
       : <p className="book-note">Nothing slotted.</p>}
+
+    <Builds item={item.name}/>
   </aside>
 }
 
@@ -223,6 +226,56 @@ function RivenSummary({ riven }: { riven: Riven }) {
         <span className={`riven-grade ${gradeClass(stat.grade)}`}>{stat.grade}</span>
         {formatStat(stat, valueAt(stat.max_rank_value, riven.rank, riven.max_rank))} {stat.label}
       </li>)}
+    </ul>
+  </section>
+}
+
+/** Featured builds from Underframe for this item, with which of their mods you own. */
+function Builds({ item }: { item: string }) {
+  const [builds, setBuilds] = useState<BuildView[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [open, setOpen] = useState<string | null>(null)
+  useEffect(() => {
+    let active = true
+    Promise.resolve()
+      .then(() => getBuilds(item))
+      .then(next => { if (active) { setBuilds(next ?? []); setOpen(next?.[0]?.url ?? null) } })
+      .catch(reason => { if (active) setError(String(reason)) })
+    return () => { active = false }
+  }, [item])
+  if (error) return <p className="book-note">Builds unavailable: {error}</p>
+  if (!builds) return <p className="book-note">Loading builds…</p>
+  if (!builds.length) return null
+  return <section className="foundry-totals" aria-label="Builds">
+    <h3 className="foundry-subhead">Builds</h3>
+    <p className="book-note">Featured, peer-reviewed builds from <button type="button" className="foundry-toggle" onClick={() => { void openUrl('https://www.underframe.site/featured_builds') }}>Underframe</button>.</p>
+    <ul className="build-list">
+      {builds.map(build => {
+        const expanded = open === build.url
+        const owned = build.mods_owned.filter(Boolean).length
+        return <li key={build.url}>
+          <button type="button" className="build-head" aria-expanded={expanded} onClick={() => setOpen(current => current === build.url ? null : build.url)}>
+            <span className="build-name">{build.name}{!build.exact && <small> for {build.item}</small>}</span>
+            <small>{owned}/{build.mods.length} mods owned</small>
+          </button>
+          {expanded && <div className="build-body">
+            {build.tags.length > 0 && <p className="build-tags">{build.tags.map(([tag, value]) => <span key={tag}>{tag}{value ? ` ${value}` : ''}</span>)}</p>}
+            <ul className="arsenal-slots">
+              {build.mods.map((entry, index) => <li key={`${entry.name}-${index}`} className={build.mods_owned[index] ? 'build-owned' : 'build-missing'}>
+                <span>{entry.name}</span><small>Rank {entry.rank}{build.mods_owned[index] ? '' : ' · not owned'}</small>
+              </li>)}
+              {build.arcanes.map((arcane, index) => <li key={arcane} className={`slot-arcane ${build.arcanes_owned[index] ? 'build-owned' : 'build-missing'}`}>
+                <span>{arcane}</span><small>Arcane{build.arcanes_owned[index] ? '' : ' · not owned'}</small>
+              </li>)}
+              {build.helminth && <li className="slot-helminth"><span>{build.helminth.ability}</span><small>Helminth, ability {build.helminth.slot}</small></li>}
+            </ul>
+            {build.shards.length > 0 && <p className="book-note">Shards: {build.shards.map(shard => `${shard.effect}${shard.tauforged ? ' (Tauforged)' : ''}`).join(', ')}</p>}
+            {build.exilus && <p className="book-note">Uses the exilus slot.</p>}
+            {build.description && <details className="build-notes"><summary>Author's notes</summary><p>{build.description}</p></details>}
+            <button type="button" className="foundry-toggle" onClick={() => { void openUrl(build.url) }}>Open on Underframe</button>
+          </div>}
+        </li>
+      })}
     </ul>
   </section>
 }

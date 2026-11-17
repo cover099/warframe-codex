@@ -32,6 +32,7 @@ use warframe_acquisition::WindowsProc as GameMemory;
 
 mod access;
 mod arsenal;
+mod builds;
 mod foundry;
 mod kiosk_geometry;
 mod kiosk_log;
@@ -2249,6 +2250,7 @@ pub fn run() {
             foundry::get_wiki_guide,
             foundry::get_vendor_plan,
             arsenal::get_arsenal,
+            builds::get_builds,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             update::get_version_info,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]

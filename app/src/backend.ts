@@ -232,3 +232,8 @@ export interface ArsenalLoadout { name: string | null; slots: ArsenalSlot[]; hel
 export interface ArsenalItem { id: string; section: string; path: string; name: string; custom_name: string | null; image_name: string | null; rank: number | null; max_rank: number; forma: number; catalyst: boolean; exilus: boolean; arcane_slot: boolean; incarnon: boolean; gilded: boolean; shards: string[]; loadouts: ArsenalLoadout[]; has_riven: boolean }
 export interface ArsenalView { synced_unix: number | null; seen_fields: string[]; items: ArsenalItem[] }
 export const getArsenal = () => invoke<ArsenalView>('get_arsenal')
+
+export interface CuratedBuild { name: string; item: string; kind: string; url: string; mods: Array<{ name: string; rank: number }>; arcanes: string[]; shards: Array<{ effect: string; color: string; tauforged: boolean }>; helminth: { ability: string; slot: number } | null; exilus: boolean; tags: Array<[string, string]>; description: string }
+/** A featured Underframe build; `*_owned` line up with `mods` and `arcanes`. `exact` is false for a Prime or base version's build. */
+export interface BuildView extends CuratedBuild { mods_owned: boolean[]; arcanes_owned: boolean[]; exact: boolean }
+export const getBuilds = (itemName: string) => invoke<BuildView[]>('get_builds', { itemName })

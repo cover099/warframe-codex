@@ -7,6 +7,7 @@ use zeroize::Zeroizing;
 
 mod arsenal;
 mod authorization;
+mod builds;
 mod catalog;
 mod catalog_cache;
 mod collection_prices;
@@ -33,6 +34,10 @@ pub use arsenal::{
     extract_arsenal, features,
 };
 pub use authorization::AuthorizationScanner;
+pub use builds::{
+    BuildHelminth, BuildMod, BuildShard, CuratedBuild, UNDERFRAME_BASE, curated_builds,
+    fetch_underframe_data, fetch_underframe_version,
+};
 pub use catalog::{
     CatalogError, CatalogIndex, CatalogMetadata, ComponentKind, DucatTable, Recipe,
     RecipeComponent, RewardCatalogEntry, holding_matches_reward, reward_name_matches,
