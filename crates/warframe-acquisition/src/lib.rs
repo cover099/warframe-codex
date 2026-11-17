@@ -42,8 +42,9 @@ pub use collection_prices::{
     dump_is_current, latest_dump, relic_base,
 };
 pub use foundry::{
-    ComponentRole, ComponentSources, ComponentStatus, FoundryCatalog, FoundryHoldings, FoundryItem,
-    MissionSource, RelicSource,
+    ComponentRole, ComponentSources, ComponentStatus, EXPORT_RECIPES_URL, FoundryCatalog,
+    FoundryHoldings, FoundryItem, Ingredient, MissionSource, PartRecipeStatus, PartRecipes,
+    RelicSource,
 };
 pub use inventory::{
     AccountProgress, INVENTORY_ENDPOINT, InventoryHttpTransport, InventoryJsonDecoder,
@@ -71,7 +72,7 @@ pub use riven::{
 };
 pub use star_chart::{
     EXPORT_REGIONS_URL, IntrinsicRank, IntrinsicsView, MissingNode, PlanetProgress, StarChart,
-    StarChartView, fetch_export_regions, intrinsics,
+    StarChartView, fetch_export_regions, fetch_public_export, intrinsics,
 };
 pub use wiki::{GuideLine, WIKI_BASE, fetch_page_text, guide_from_text, page_url};
 #[cfg(windows)]

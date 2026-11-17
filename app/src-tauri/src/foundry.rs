@@ -10,17 +10,54 @@ use std::{
 
 use serde::Serialize;
 use tauri::State;
-use warframe_acquisition::{ComponentSources, FoundryCatalog, FoundryItem, Holdings, RelicTable};
+use warframe_acquisition::{
+    ComponentSources, FoundryCatalog, FoundryItem, Holdings, PartRecipes, RelicTable,
+};
 use warframe_domain::Category;
 
 use crate::SharedRuntime;
 
 const CATALOG_FILE: &str = "catalog/catalog-generation.json";
 const RELIC_FILE: &str = "catalog/relic-generation.json";
+const RECIPES_FILE: &str = "export-recipes.json";
+/// How long DE's recipe export is reused before it is downloaded again.
+const RECIPES_TTL_SECS: u64 = 7 * 24 * 60 * 60;
 
 type Cache<T> = Mutex<Option<(SystemTime, Arc<T>)>>;
 static CATALOG: Cache<FoundryCatalog> = Mutex::new(None);
 static RELICS: Cache<RelicTable> = Mutex::new(None);
+static RECIPES: Cache<PartRecipes> = Mutex::new(None);
+
+/// The part recipes, downloaded weekly. `None` when they have never been fetched: the Foundry
+/// still works, without what each crafted part takes.
+fn part_recipes(app_data: &Path) -> Option<Arc<PartRecipes>> {
+    let path = app_data.join(RECIPES_FILE);
+    let age = fs::metadata(&path)
+        .and_then(|meta| meta.modified())
+        .ok()
+        .and_then(|modified| SystemTime::now().duration_since(modified).ok())
+        .map(|age| age.as_secs());
+    if age.is_none_or(|age| age >= RECIPES_TTL_SECS) {
+        match warframe_acquisition::fetch_public_export(warframe_acquisition::EXPORT_RECIPES_URL) {
+            Ok(bytes) => {
+                if let Err(error) = atomicwrites::AtomicFile::new(
+                    &path,
+                    atomicwrites::OverwriteBehavior::AllowOverwrite,
+                )
+                .write(|file| std::io::Write::write_all(file, &bytes))
+                {
+                    log::warn!("foundry: recipe cache write failed: {error}");
+                }
+            }
+            Err(error) => log::warn!("foundry: recipe export unavailable: {error}"),
+        }
+    }
+    cached(&RECIPES, &path, |bytes| {
+        PartRecipes::from_export(bytes)
+            .ok()
+            .filter(|recipes| !recipes.is_empty())
+    })
+}
 
 /// Parse a cached file once per change to it.
 fn cached<T>(
@@ -59,6 +96,8 @@ pub struct FoundryView {
     catalog_ready: bool,
     /// False before an inventory has been read: nothing can be marked owned or buildable.
     holdings_known: bool,
+    /// False when DE's recipe export could not be fetched: parts show no resources.
+    part_recipes: bool,
     items: Vec<FoundryItem>,
 }
 
@@ -105,14 +144,17 @@ pub async fn get_foundry(state: State<'_, SharedRuntime>) -> Result<FoundryView,
             return Ok(FoundryView {
                 catalog_ready: false,
                 holdings_known: false,
+                part_recipes: false,
                 items: Vec::new(),
             });
         };
         let (holdings, _, known) = holdings(&shared)?;
+        let recipes = part_recipes(&app_data);
         Ok(FoundryView {
             catalog_ready: true,
             holdings_known: known,
-            items: catalog.status(&holdings),
+            part_recipes: recipes.is_some(),
+            items: catalog.status(&holdings, recipes.as_deref()),
         })
     })
     .await

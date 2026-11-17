@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { getFoundry, getFoundrySources, getWikiGuide, type ComponentSourcesView, type WikiGuideView, type ComponentStatus, type FoundryItem, type FoundryTab, type FoundryView } from './backend'
+import { getFoundry, getFoundrySources, getWikiGuide, type ComponentSourcesView, type Ingredient, type WikiGuideView, type ComponentStatus, type FoundryItem, type FoundryTab, type FoundryView } from './backend'
 
 const IMAGE_BASE = 'https://raw.githubusercontent.com/WFCD/warframe-items/master/data/img/'
 const PAGE_SIZE = 60
@@ -157,7 +157,7 @@ function FoundryDetail({ item, onClose }: { item: FoundryItem; onClose: () => vo
         <h2>{item.name}</h2>
         <dl className="riven-facts">
           <div><dt>MR</dt><dd>{item.mastery_req}</dd></div>
-          <div><dt>Credits</dt><dd>{item.credits.toLocaleString()}</dd></div>
+          <div><dt>Credits</dt><dd>{item.total_credits.toLocaleString()}</dd></div>
           {item.vaulted && <div><dt>Vaulted</dt><dd>Yes</dd></div>}
         </dl>
         <p className="foundry-status">{status(item)}</p>
@@ -184,6 +184,7 @@ function FoundryDetail({ item, onClose }: { item: FoundryItem; onClose: () => vo
             <span className="foundry-component-name">{component.name}</span>
             <b>{component.held.toLocaleString()}/{component.needed.toLocaleString()}</b>
           </button>
+          {component.recipe && <PartRecipe recipe={component.recipe} needed={component.needed}/>}
           {expanded && <div className="foundry-sources">
             {!sources
               ? <p className="book-note">{sourceError ? `Sources unavailable: ${sourceError}` : 'Loading sources…'}</p>
@@ -195,6 +196,12 @@ function FoundryDetail({ item, onClose }: { item: FoundryItem; onClose: () => vo
         </li>
       })}
     </ul>
+
+    {item.total_resources.length > 0 && <section className="foundry-totals" aria-label="Total resources">
+      <h3 className="foundry-subhead">Total resources</h3>
+      <p className="book-note">The build plus every part still to craft from its blueprint, {item.total_credits.toLocaleString()} credits in all.</p>
+      <ul>{item.total_resources.map(ingredient => <IngredientRow key={ingredient.path} ingredient={ingredient}/>)}</ul>
+    </section>}
   </aside>
 }
 
@@ -256,4 +263,20 @@ function WikiGuide({ title, heading, empty, compact = false }: { title: string; 
             : <p key={index}>{line.text}</p>)
           : <p className="book-note">{empty}</p>}
   </section>
+}
+
+/** What crafting a part from its blueprint takes, or that it is already built. */
+function PartRecipe({ recipe, needed }: { recipe: { built: number; credits: number; ingredients: Ingredient[] }; needed: number }) {
+  if (recipe.built >= needed) return <p className="part-recipe built">Built</p>
+  return <ul className="part-recipe" aria-label="Crafting the part takes">
+    {recipe.ingredients.map(ingredient => <IngredientRow key={ingredient.path} ingredient={ingredient}/>)}
+    <li className="enough"><span>Credits</span><b>{(recipe.credits * (needed - recipe.built)).toLocaleString()}</b></li>
+  </ul>
+}
+
+function IngredientRow({ ingredient }: { ingredient: Ingredient }) {
+  return <li className={ingredient.held >= ingredient.needed ? 'enough' : 'short'}>
+    <span>{ingredient.name}</span>
+    <b>{ingredient.held.toLocaleString()}/{ingredient.needed.toLocaleString()}</b>
+  </li>
 }

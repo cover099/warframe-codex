@@ -104,6 +104,71 @@ pub struct FoundryCatalog {
     items: Vec<Buildable>,
     /// Whole-item paths, so a component that is itself equipment is recognised as one.
     equipment: std::collections::BTreeSet<String>,
+    /// Every catalogue path's display name, for the resources part recipes take.
+    names: std::collections::HashMap<String, String>,
+}
+
+/// What building one crafted part takes, from DE's recipe export.
+#[derive(Clone, Debug)]
+struct PartRecipe {
+    credits: u64,
+    ingredients: Vec<(String, u32)>,
+}
+
+/// The recipes that build parts, keyed by the part they make. WFCD lists a build's parts but not
+/// what each part takes; DE's `ExportRecipes` does (mirrored by warframe-public-export-plus).
+#[derive(Clone, Debug, Default)]
+pub struct PartRecipes {
+    by_result: std::collections::HashMap<String, PartRecipe>,
+}
+
+pub const EXPORT_RECIPES_URL: &str = "https://raw.githubusercontent.com/calamity-inc/warframe-public-export-plus/senpai/ExportRecipes.json";
+
+impl PartRecipes {
+    pub fn from_export(bytes: &[u8]) -> Result<Self, serde_json::Error> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct RawRecipe {
+            result_type: Option<String>,
+            build_price: Option<u64>,
+            #[serde(default)]
+            ingredients: Vec<RawIngredient>,
+        }
+        #[derive(Deserialize)]
+        struct RawIngredient {
+            #[serde(rename = "ItemType")]
+            item_type: String,
+            #[serde(rename = "ItemCount")]
+            item_count: u32,
+        }
+        let raw: std::collections::HashMap<String, serde_json::Value> =
+            serde_json::from_slice(bytes)?;
+        let mut by_result = std::collections::HashMap::new();
+        for value in raw.into_values() {
+            let Ok(recipe) = serde_json::from_value::<RawRecipe>(value) else {
+                continue;
+            };
+            let Some(result) = recipe.result_type else {
+                continue;
+            };
+            by_result.insert(
+                result,
+                PartRecipe {
+                    credits: recipe.build_price.unwrap_or(0),
+                    ingredients: recipe
+                        .ingredients
+                        .into_iter()
+                        .map(|ingredient| (ingredient.item_type, ingredient.item_count))
+                        .collect(),
+                },
+            );
+        }
+        Ok(Self { by_result })
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.by_result.is_empty()
+    }
 }
 
 fn role_of(
@@ -133,6 +198,15 @@ impl FoundryCatalog {
         let rows = match serde_json::from_slice::<Shape>(bytes)? {
             Shape::Bare(rows) | Shape::Generation { catalog: rows } => rows,
         };
+        let names = rows
+            .iter()
+            .filter_map(|row| {
+                Some((
+                    row.get("uniqueName")?.as_str()?.to_owned(),
+                    row.get("name")?.as_str()?.to_owned(),
+                ))
+            })
+            .collect();
         let raws: Vec<(RawItem, &'static str)> = rows
             .into_iter()
             .filter(|row| {
@@ -157,6 +231,7 @@ impl FoundryCatalog {
         let mut catalog = Self {
             items: Vec::new(),
             equipment,
+            names,
         };
         for (item, tab) in raws {
             let mut components: Vec<Component> = Vec::new();
@@ -218,30 +293,87 @@ impl FoundryCatalog {
     }
 
     /// Every item with what the account holds against its recipe.
-    pub fn status(&self, holdings: &dyn FoundryHoldings) -> Vec<FoundryItem> {
+    /// Every item with what the account holds against its recipe. With `parts`, a crafted part's
+    /// own recipe counts too: its resources for every copy still to build from a blueprint.
+    pub fn status(
+        &self,
+        holdings: &dyn FoundryHoldings,
+        parts: Option<&PartRecipes>,
+    ) -> Vec<FoundryItem> {
+        let name = |path: &str| {
+            self.names
+                .get(path)
+                .cloned()
+                .unwrap_or_else(|| path.rsplit('/').next().unwrap_or(path).to_owned())
+        };
         self.items
             .iter()
             .map(|item| {
+                // Resource path → (needed, held), across the main recipe and every part's.
+                let mut totals: BTreeMap<String, u32> = BTreeMap::new();
+                let mut credits = item.credits;
                 let components: Vec<ComponentStatus> = item
                     .components
                     .iter()
-                    .map(|component| ComponentStatus {
-                        path: component.path.clone(),
-                        name: component.name.clone(),
-                        role: component.role,
-                        needed: component.count,
-                        held: held(component, holdings),
-                        image_name: component.image_name.clone(),
-                        tradable: component.tradable,
+                    .map(|component| {
+                        let built = holdings.quantity(&component.path);
+                        let recipe = (component.role == ComponentRole::Part)
+                            .then(|| parts?.by_result.get(&component.path))
+                            .flatten()
+                            .map(|recipe| {
+                                let to_build = component.count.saturating_sub(built);
+                                credits += recipe.credits * u64::from(to_build);
+                                PartRecipeStatus {
+                                    built,
+                                    credits: recipe.credits,
+                                    ingredients: recipe
+                                        .ingredients
+                                        .iter()
+                                        .map(|(path, count)| {
+                                            let needed = count * to_build;
+                                            *totals.entry(path.clone()).or_default() += needed;
+                                            Ingredient {
+                                                path: path.clone(),
+                                                name: name(path),
+                                                needed,
+                                                held: holdings.quantity(path),
+                                            }
+                                        })
+                                        .collect(),
+                                }
+                            });
+                        if component.role == ComponentRole::Resource {
+                            *totals.entry(component.path.clone()).or_default() += component.count;
+                        }
+                        ComponentStatus {
+                            path: component.path.clone(),
+                            name: component.name.clone(),
+                            role: component.role,
+                            needed: component.count,
+                            held: held(component, holdings),
+                            image_name: component.image_name.clone(),
+                            tradable: component.tradable,
+                            recipe,
+                        }
+                    })
+                    .collect();
+                let total_resources: Vec<Ingredient> = totals
+                    .into_iter()
+                    .filter(|(_, needed)| *needed > 0)
+                    .map(|(path, needed)| Ingredient {
+                        name: name(&path),
+                        held: holdings.quantity(&path),
+                        needed,
+                        path,
                     })
                     .collect();
                 let missing_parts = components
                     .iter()
                     .filter(|c| c.role != ComponentRole::Resource && c.held < c.needed)
                     .count();
-                let missing_resources = components
+                let missing_resources = total_resources
                     .iter()
-                    .filter(|c| c.role == ComponentRole::Resource && c.held < c.needed)
+                    .filter(|ingredient| ingredient.held < ingredient.needed)
                     .count();
                 FoundryItem {
                     path: item.path.clone(),
@@ -252,12 +384,14 @@ impl FoundryCatalog {
                     image_name: item.image_name.clone(),
                     mastery_req: item.mastery_req,
                     credits: item.credits,
+                    total_credits: credits,
                     owned: holdings.quantity(&item.path) > 0,
                     mastered: holdings.mastered(&item.path),
                     ready: missing_parts == 0 && missing_resources == 0,
                     missing_parts,
                     missing_resources,
                     components,
+                    total_resources,
                 }
             })
             .collect()
@@ -356,6 +490,27 @@ pub struct ComponentStatus {
     pub held: u32,
     pub image_name: Option<String>,
     pub tradable: bool,
+    /// A crafted part's own recipe, where DE publishes one.
+    pub recipe: Option<PartRecipeStatus>,
+}
+
+/// One resource and how much of it a build takes.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Ingredient {
+    pub path: String,
+    pub name: String,
+    pub needed: u32,
+    pub held: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct PartRecipeStatus {
+    /// Built copies held, which need no resources.
+    pub built: u32,
+    /// Credits to build one.
+    pub credits: u64,
+    /// For every copy still to build; 0 needed once all are built.
+    pub ingredients: Vec<Ingredient>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -369,6 +524,8 @@ pub struct FoundryItem {
     pub image_name: Option<String>,
     pub mastery_req: u32,
     pub credits: u64,
+    /// Credits for the build plus every part still to build.
+    pub total_credits: u64,
     pub owned: bool,
     pub mastered: bool,
     /// Every component and resource is in hand.
@@ -376,6 +533,8 @@ pub struct FoundryItem {
     pub missing_parts: usize,
     pub missing_resources: usize,
     pub components: Vec<ComponentStatus>,
+    /// Every resource the build and its unbuilt parts take, summed.
+    pub total_resources: Vec<Ingredient>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -460,7 +619,7 @@ mod tests {
             .collect(),
             ["/Lotus/Powersuits/Ninja/AshPrime"].into_iter().collect(),
         );
-        let items = catalog().status(&held);
+        let items = catalog().status(&held, None);
         assert_eq!(items.len(), 3, "skins and other non-gear are left out");
         let ash = items.iter().find(|item| item.name == "Ash Prime").unwrap();
         assert!(ash.mastered && !ash.owned && ash.vaulted);
@@ -508,5 +667,71 @@ mod tests {
             blueprint.missions[0].location,
             "Venus/Somewhere, Rotation A"
         );
+    }
+
+    #[test]
+    fn an_unbuilt_part_needs_its_own_resources_and_totals_sum_them() {
+        let recipes = PartRecipes::from_export(
+            &serde_json::to_vec(&serde_json::json!({
+                "/Lotus/Types/Recipes/WarframeRecipes/AshPrimeChassisBlueprint": {
+                    "resultType": "/Lotus/Types/Recipes/WarframeRecipes/AshPrimeChassisComponent",
+                    "buildPrice": 15000,
+                    "ingredients": [
+                        {"ItemType": "/Lotus/Types/Items/MiscItems/Rubedo", "ItemCount": 400},
+                        {"ItemType": "/Lotus/Types/Items/MiscItems/OrokinCell", "ItemCount": 2}
+                    ]
+                }
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let blueprint_only = Held(
+            [
+                (
+                    "/Lotus/Types/Recipes/WarframeRecipes/AshPrimeChassisBlueprint",
+                    1,
+                ),
+                ("/Lotus/Types/Items/MiscItems/Rubedo", 500),
+                ("/Lotus/Types/Items/MiscItems/OrokinCell", 2),
+            ]
+            .into_iter()
+            .collect(),
+            BTreeSet::new(),
+        );
+        let items = catalog().status(&blueprint_only, Some(&recipes));
+        let ash = items.iter().find(|item| item.name == "Ash Prime").unwrap();
+        let chassis = ash.components.iter().find(|c| c.name == "Chassis").unwrap();
+        let recipe = chassis.recipe.as_ref().unwrap();
+        assert_eq!(recipe.built, 0);
+        assert_eq!(recipe.ingredients[0].needed, 400);
+        // The main build's Orokin Cell and the chassis's two share one total: 3 needed, 2 held.
+        let cells = ash
+            .total_resources
+            .iter()
+            .find(|r| r.path.ends_with("OrokinCell"))
+            .unwrap();
+        assert_eq!((cells.needed, cells.held), (3, 2));
+        assert_eq!(ash.total_credits, 25000 + 15000);
+        assert!(!ash.ready);
+
+        let built = Held(
+            [(
+                "/Lotus/Types/Recipes/WarframeRecipes/AshPrimeChassisComponent",
+                1,
+            )]
+            .into_iter()
+            .collect(),
+            BTreeSet::new(),
+        );
+        let items = catalog().status(&built, Some(&recipes));
+        let ash = items.iter().find(|item| item.name == "Ash Prime").unwrap();
+        let chassis = ash.components.iter().find(|c| c.name == "Chassis").unwrap();
+        assert_eq!(chassis.recipe.as_ref().unwrap().ingredients[0].needed, 0);
+        assert!(
+            ash.total_resources
+                .iter()
+                .all(|r| !r.path.ends_with("Rubedo"))
+        );
+        assert_eq!(ash.total_credits, 25000);
     }
 }

@@ -24,6 +24,11 @@ pub const MAX_INTRINSIC_RANK: u32 = 10;
 
 /// Download the region export. Public; nothing about the account is sent.
 pub fn fetch_export_regions() -> Result<Vec<u8>, String> {
+    fetch_public_export(EXPORT_REGIONS_URL)
+}
+
+/// Download one of the public export mirror's files.
+pub fn fetch_public_export(url: &str) -> Result<Vec<u8>, String> {
     let client = reqwest::blocking::Client::builder()
         .connect_timeout(Duration::from_secs(5))
         .timeout(Duration::from_secs(30))
@@ -31,7 +36,7 @@ pub fn fetch_export_regions() -> Result<Vec<u8>, String> {
         .build()
         .map_err(|error| error.to_string())?;
     let response = client
-        .get(EXPORT_REGIONS_URL)
+        .get(url)
         .send()
         .and_then(reqwest::blocking::Response::error_for_status)
         .map_err(|error| error.to_string())?;

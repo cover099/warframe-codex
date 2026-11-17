@@ -1696,3 +1696,12 @@ li.have .foundry-component b { color: #6fd28a; }
 .wiki-guide h4 { margin: .2rem 0 0; font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: var(--platinum-deep); }
 .wiki-guide p { margin: 0; font-size: .82rem; line-height: 1.45; color: var(--platinum-dim); }
 .wiki-guide.compact p { font-size: .76rem; }
+.part-recipe { list-style: none; margin: 0; padding: 0 .55rem .45rem 5.5rem; display: grid; gap: 1px; font-size: .74rem; }
+.part-recipe.built { color: #6fd28a; font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; }
+.part-recipe li, .foundry-totals li { display: flex; justify-content: space-between; gap: .5rem; color: var(--platinum-dim); }
+.part-recipe b, .foundry-totals b { font-family: var(--face-register); font-weight: 400; }
+.part-recipe li.short b, .foundry-totals li.short b { color: var(--oxblood); }
+.part-recipe li.enough b, .foundry-totals li.enough b { color: #6fd28a; }
+.part-recipe li:last-child b { color: var(--platinum-dim); }
+.foundry-totals { display: grid; gap: .35rem; }
+.foundry-totals ul { list-style: none; margin: 0; padding: .5rem .65rem; display: grid; gap: 2px; background: var(--plate); border: 1px solid var(--rule); font-size: .8rem; }
