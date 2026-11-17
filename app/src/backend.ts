@@ -237,3 +237,11 @@ export interface CuratedBuild { name: string; item: string; kind: string; url: s
 /** A featured Underframe build; `*_owned` line up with `mods` and `arcanes`. `exact` is false for a Prime or base version's build. */
 export interface BuildView extends CuratedBuild { mods_owned: boolean[]; arcanes_owned: boolean[]; exact: boolean }
 export const getBuilds = (itemName: string) => invoke<BuildView[]>('get_builds', { itemName })
+
+export interface StatChoice { tag: string; label: string; recipe: string | null }
+export interface PlanOptions { rollable: StatChoice[]; spliced: StatChoice[] }
+export interface PlanStep { action: string; cycles: number; kuva: number; locked: boolean }
+/** `cycles` per step is expected (1 / chance); 0 for an action that is not cycling. */
+export interface RivenPlan { steps: PlanStep[]; cycles: number; kuva: number; splicer: boolean }
+export const rivenPlanOptions = (rivenId: string) => invoke<PlanOptions>('riven_plan_options', { rivenId })
+export const planRivenRolls = (rivenId: string, targets: string[], negative: boolean) => invoke<RivenPlan>('plan_riven_rolls', { rivenId, targets, negative })

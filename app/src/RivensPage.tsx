@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { RivenPlanner } from './RivenPlanner'
 import { formatStat, gradeClass, valueAt } from './rivenFormat'
 import { getRivenPrices, getRivens, listRiven, type Riven, type RivenListing, type RivenPrices, type RivenStat, type RivensView } from './backend'
 
@@ -248,6 +249,8 @@ function RivenDetail({ riven, prices, onClose }: { riven: Riven; prices: PriceSt
         </li>
       })}
     </ul>
+
+    <RivenPlanner riven={riven}/>
 
     <SellPanel riven={riven} prices={prices}/>
 

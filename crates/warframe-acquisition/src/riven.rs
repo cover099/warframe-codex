@@ -284,6 +284,29 @@ impl RivenTables {
         self.types.is_empty()
     }
 
+    /// Every stat a riven type lists, as (tag, label), spliced ones included.
+    pub fn stat_options(&self, riven_type: &str) -> Vec<(String, String)> {
+        self.types
+            .get(riven_type)
+            .map(|kind| {
+                kind.stats
+                    .iter()
+                    .map(|(tag, template)| {
+                        let label = template
+                            .label
+                            .replace("|val|%", "")
+                            .replace("|val|s", "")
+                            .replace("|val|", "")
+                            .replace("|STAT1|%", "")
+                            .trim()
+                            .to_owned();
+                        (tag.clone(), label)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
     /// A riven as the player would read it. `None` when its type is not in the tables.
     pub fn view(&self, record: &RivenRecord) -> Option<RivenView> {
         let kind = self.types.get(&record.riven_type)?;

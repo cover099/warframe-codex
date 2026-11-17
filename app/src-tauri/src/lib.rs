@@ -2241,6 +2241,8 @@ pub fn run() {
             rivens::get_rivens,
             rivens::get_riven_prices,
             rivens::list_riven,
+            rivens::riven_plan_options,
+            rivens::plan_riven_rolls,
             market_book::get_order_book,
             market_book::get_part_sellers,
             relics::get_relics,

@@ -1791,3 +1791,15 @@ li.have .foundry-component b { color: #6fd28a; }
 .arsenal-slots > li.build-owned { border-left: 3px solid #6fd28a; }
 .build-notes summary { cursor: pointer; font-size: .75rem; color: var(--platinum-dim); }
 .build-notes p { white-space: pre-wrap; font-size: .76rem; color: var(--platinum-dim); line-height: 1.45; margin: .3rem 0 0; }
+.riven-planner { display: grid; gap: var(--tight); border-top: 1px solid var(--rule); padding-top: var(--step); }
+.riven-planner h3 { margin: 0; font-family: var(--face-mark); font-size: 1rem; color: var(--platinum); }
+.planner-chips { display: flex; flex-wrap: wrap; gap: 3px; }
+.planner-chips button { padding: .2rem .45rem; background: var(--plate); border: 1px solid var(--rule); color: var(--platinum-dim); font: inherit; font-size: .74rem; cursor: pointer; }
+.planner-chips button[aria-pressed="true"] { border-color: #6fd28a; color: var(--platinum); background: var(--raised); }
+.planner-chips.spliced button { border-style: dashed; }
+.planner-chips small { color: var(--platinum-deep); font-size: .65rem; }
+.planner-steps { margin: 0; padding-left: 1.3rem; display: grid; gap: .3rem; font-size: .8rem; color: var(--platinum); }
+.planner-steps li.act span { color: var(--gold); }
+.planner-steps small { display: block; color: var(--platinum-deep); font-family: var(--face-register); font-size: .7rem; }
+.planner-total { margin: 0; font-size: .82rem; color: var(--platinum-dim); }
+.planner-total b { color: var(--platinum); font-family: var(--face-register); }

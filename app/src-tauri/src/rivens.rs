@@ -437,3 +437,128 @@ pub async fn list_riven(
     .await
     .map_err(|_| "listing task failed".to_owned())?
 }
+
+#[derive(Serialize)]
+pub struct StatChoice {
+    tag: String,
+    label: String,
+    /// For a spliced stat, what makes it: "Heat + Cold".
+    recipe: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct PlanOptions {
+    /// Stats that can roll on this riven.
+    rollable: Vec<StatChoice>,
+    /// Stats only a splice can make.
+    spliced: Vec<StatChoice>,
+}
+
+fn riven_record(app_data: &Path, riven_id: &str) -> Result<RivenRecord, String> {
+    read_json::<SavedRivens>(&app_data.join(RIVENS_FILE))
+        .ok_or("no rivens have been read yet")?
+        .rivens
+        .into_iter()
+        .find(|record| record.id == riven_id)
+        .ok_or_else(|| "that riven is not in the last inventory read".to_owned())
+}
+
+/// The stats a riven can be planned for: what it can roll, and what it could be spliced into.
+#[tauri::command]
+pub async fn riven_plan_options(
+    riven_id: String,
+    state: tauri::State<'_, crate::SharedRuntime>,
+) -> Result<PlanOptions, String> {
+    let app_data = state
+        .lock()
+        .map_err(|_| "application state is unavailable".to_owned())?
+        .app_data
+        .clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let record = riven_record(&app_data, &riven_id)?;
+        let tables = tables(&app_data).ok_or("the item catalog is not loaded")?;
+        let options = tables.stat_options(&record.riven_type);
+        let label = |tag: &str| {
+            options
+                .iter()
+                .find(|(known, _)| known == tag)
+                .map_or_else(|| tag.to_owned(), |(_, label)| label.clone())
+        };
+        let melee = record.riven_type.contains("Melee");
+        let pool: Vec<&str> = options
+            .iter()
+            .map(|(tag, _)| tag.as_str())
+            .filter(|tag| !warframe_acquisition::is_spliced(tag))
+            .collect();
+        let rollable = pool
+            .iter()
+            .map(|tag| StatChoice {
+                tag: (*tag).to_owned(),
+                label: label(tag),
+                recipe: None,
+            })
+            .collect();
+        let spliced = options
+            .iter()
+            .filter(|(tag, _)| warframe_acquisition::is_spliced(tag))
+            .filter_map(|(tag, name)| {
+                let pairs = warframe_acquisition::splice_inputs(tag, melee, &pool);
+                (!pairs.is_empty()).then(|| StatChoice {
+                    tag: tag.clone(),
+                    label: name.clone(),
+                    recipe: Some(
+                        pairs
+                            .iter()
+                            .map(|(a, b)| format!("{} + {}", label(a), label(b)))
+                            .collect::<Vec<_>>()
+                            .join(" or "),
+                    ),
+                })
+            })
+            .collect();
+        Ok(PlanOptions { rollable, spliced })
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// The steps, locks and splices to reach the wanted stats on one of the account's rivens.
+#[tauri::command]
+pub async fn plan_riven_rolls(
+    riven_id: String,
+    targets: Vec<String>,
+    negative: bool,
+    state: tauri::State<'_, crate::SharedRuntime>,
+) -> Result<warframe_acquisition::Plan, String> {
+    let app_data = state
+        .lock()
+        .map_err(|_| "application state is unavailable".to_owned())?
+        .app_data
+        .clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let record = riven_record(&app_data, &riven_id)?;
+        let tables = tables(&app_data).ok_or("the item catalog is not loaded")?;
+        let options = tables.stat_options(&record.riven_type);
+        let label = |tag: &str| {
+            options
+                .iter()
+                .find(|(known, _)| known == tag)
+                .map_or_else(|| tag.to_owned(), |(_, label)| label.clone())
+        };
+        let pool: Vec<&str> = options
+            .iter()
+            .map(|(tag, _)| tag.as_str())
+            .filter(|tag| !warframe_acquisition::is_spliced(tag))
+            .collect();
+        warframe_acquisition::plan_riven(&warframe_acquisition::PlanRequest {
+            pool,
+            melee: record.riven_type.contains("Melee"),
+            targets: targets.iter().map(String::as_str).collect(),
+            negative,
+            rerolls: record.rerolls,
+            label: &label,
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
