@@ -4,6 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CollectionItem, MarketOrder } from './backend'
 import { SellForm } from './SellForm'
 
+const backend = vi.hoisted(() => ({ getOrderBook: vi.fn(() => new Promise(() => {})) }))
+vi.mock('./backend', () => backend)
+
 // The handlers are shared across every test in this file; without clearing, a call one test made
 // reads as made by the next.
 afterEach(() => {
@@ -152,5 +155,29 @@ describe('publishing a new listing', () => {
 
     expect(handlers.onSell).toHaveBeenCalledWith(braton.id, 14, 2, true)
     expect(handlers.onUpdate).not.toHaveBeenCalled()
+  })
+})
+
+describe('live order book', () => {
+  const order = (id: string, price: number, status: 'ingame' | 'online') => ({
+    id, unit_price: price, platinum: price, per_trade: 1, quantity: 2, rank: null, user: id, status, reputation: 0,
+  })
+
+  it('prices a new listing at the cheapest in-game seller, and a picked order overrides it', async () => {
+    backend.getOrderBook.mockResolvedValueOnce({ sell: [order('online-seller', 9, 'online'), order('ingame-seller', 11, 'ingame')], buy: [order('buyer', 7, 'ingame')] } as never)
+    render(<SellForm item={braton} busy={false} {...handlers} onDone={vi.fn()}/>)
+    expect(await screen.findByText('ingame-seller')).toBeInTheDocument()
+    expect(backend.getOrderBook).toHaveBeenCalledWith({ kind: 'row', collectionId: braton.id })
+    expect(screen.getByLabelText('Platinum')).toHaveValue(11)
+    await userEvent.click(screen.getByRole('button', { name: /buyer/ }))
+    expect(screen.getByLabelText('Platinum')).toHaveValue(7)
+  })
+
+  it('keeps an edited order at its own price', async () => {
+    backend.getOrderBook.mockResolvedValueOnce({ sell: [order('ingame-seller', 11, 'ingame')], buy: [] } as never)
+    render(<SellForm item={braton} listing={listing()} busy={false} {...handlers} onDone={vi.fn()}/>)
+    expect(await screen.findByText('ingame-seller')).toBeInTheDocument()
+    expect(backend.getOrderBook).toHaveBeenCalledWith({ kind: 'order', itemId: '54a73e65e779893a797fff33', rank: null, subtype: null })
+    expect(screen.getByLabelText('Platinum')).toHaveValue(12)
   })
 })

@@ -39,6 +39,7 @@ mod kiosk_view;
 #[cfg(target_os = "linux")]
 pub mod linux_renderer;
 pub mod market_account;
+mod market_book;
 pub mod monitor;
 mod overlay_window;
 mod preferences;
@@ -2233,6 +2234,7 @@ pub fn run() {
             rivens::get_rivens,
             rivens::get_riven_prices,
             rivens::list_riven,
+            market_book::get_order_book,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             update::get_version_info,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]

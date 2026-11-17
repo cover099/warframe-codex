@@ -161,3 +161,11 @@ export interface RivenPrices { slug: string; cheapest: RivenListing[]; cheapest_
 export const getRivenPrices = (weaponPath: string, opened = false) => invoke<RivenPrices | null>('get_riven_prices', { weaponPath, opened })
 /** List one of the player's own rivens for direct sale at a fixed price. */
 export const listRiven = (rivenId: string, platinum: number) => invoke<void>('list_riven', { rivenId, platinum })
+
+export interface BookOrder { id: string; unit_price: number; platinum: number; per_trade: number; quantity: number; rank: number | null; user: string; status: SellerStatus; reputation: number }
+/** The cheapest sellers (first) and best buyers (first) online right now, for one rank and refinement. */
+export interface OrderBook { sell: BookOrder[]; buy: BookOrder[] }
+export type BookTarget =
+  | { kind: 'row'; collectionId: string }
+  | { kind: 'order'; itemId: string; rank: number | null; subtype: string | null }
+export const getOrderBook = (target: BookTarget) => invoke<OrderBook>('get_order_book', { target })

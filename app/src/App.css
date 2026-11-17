@@ -1578,3 +1578,12 @@ svg.set-glyph { background: none; fill: currentColor; padding: .125rem; }
 .riven-sell input { width: 7rem; padding: .4rem .5rem; background: var(--well); border: 1px solid var(--rule-bright); color: var(--platinum); font-family: var(--face-register); font-size: .95rem; }
 .riven-sell-ok { margin: 0; font-size: .8rem; color: #6fd28a; }
 .riven-sell-error { margin: 0; font-size: .8rem; color: var(--oxblood); }
+.market-book { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: var(--tight); }
+.book-side h4 { margin: 0 0 .25rem; font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: var(--platinum-deep); }
+.book-side ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.book-side button { width: 100%; display: grid; grid-template-columns: 2.6rem auto minmax(0, 1fr) auto; gap: .35rem; align-items: center; padding: .2rem .4rem; background: var(--well); border: 1px solid var(--rule); color: var(--platinum-dim); font: inherit; font-size: .75rem; text-align: left; cursor: pointer; }
+.book-side button:hover:not(:disabled) { border-color: var(--rule-bright); color: var(--platinum); }
+.book-side b { font-family: var(--face-register); color: var(--platinum); }
+.book-user { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.book-side small { color: var(--platinum-deep); font-size: .68rem; }
+.book-note { margin: 0; font-size: .75rem; color: var(--platinum-deep); }

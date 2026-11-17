@@ -1,5 +1,5 @@
-import { useId, useState } from 'react'
-import type { CollectionItem, MarketOrder } from './backend'
+import { useEffect, useId, useState } from 'react'
+import { getOrderBook, type BookOrder, type CollectionItem, type MarketOrder, type OrderBook } from './backend'
 
 /**
  * Publishing or editing one sell listing, from wherever the player is standing.
@@ -43,6 +43,32 @@ export function SellForm({ item, listing, busy, onSell, onUpdate, onDone }: {
   const [platinum, setPlatinum] = useState(String(listing?.platinum ?? item.platinum ?? 1))
   const [quantity, setQuantity] = useState(String(listing?.quantity ?? 1))
   const [visible, setVisible] = useState(true)
+  const [book, setBook] = useState<OrderBook | null>(null)
+  const [bookError, setBookError] = useState<string | null>(null)
+  // A new listing follows the cheapest in-game seller until the player types a price; an edit
+  // keeps the price the order already has.
+  const [priceTouched, setPriceTouched] = useState(Boolean(listing))
+
+  const orderItem = listing?.item_id ?? null
+  const orderRank = listing?.rank ?? null
+  const orderSubtype = listing?.subtype ?? null
+  useEffect(() => {
+    let active = true
+    const target = orderItem
+      ? { kind: 'order' as const, itemId: orderItem, rank: orderRank, subtype: orderSubtype }
+      : { kind: 'row' as const, collectionId: item.id }
+    Promise.resolve()
+      .then(() => getOrderBook(target))
+      .then(next => { if (active) setBook(next) })
+      .catch(reason => { if (active) setBookError(String(reason)) })
+    return () => { active = false }
+  }, [item.id, orderItem, orderRank, orderSubtype])
+
+  const cheapestIngame = book?.sell.find(order => order.status === 'ingame')?.unit_price ?? null
+  useEffect(() => {
+    if (!priceTouched && cheapestIngame !== null) setPlatinum(String(cheapestIngame))
+  }, [cheapestIngame, priceTouched])
+  const pickPrice = (price: number) => { setPriceTouched(true); setPlatinum(String(price)) }
 
   const price = Number(platinum)
   const count = Number(quantity)
@@ -76,7 +102,7 @@ export function SellForm({ item, listing, busy, onSell, onUpdate, onDone }: {
   >
     <label className="dial-slot">
       <span>Platinum</span>
-      <input type="number" min={1} max={900000} aria-label="Platinum" value={platinum} onChange={event => setPlatinum(event.target.value)} disabled={busy} aria-invalid={priceProblem !== null} aria-describedby={priceProblem !== null ? priceProblemId : undefined} />
+      <input type="number" min={1} max={900000} aria-label="Platinum" value={platinum} onChange={event => { setPriceTouched(true); setPlatinum(event.target.value) }} disabled={busy} aria-invalid={priceProblem !== null} aria-describedby={priceProblem !== null ? priceProblemId : undefined} />
       {priceProblem !== null && <span className="band-note" id={priceProblemId}>{priceProblem}</span>}
     </label>
     <label className="dial-slot">
@@ -91,6 +117,7 @@ export function SellForm({ item, listing, busy, onSell, onUpdate, onDone }: {
       <input type="checkbox" checked={visible} onChange={event => setVisible(event.target.checked)} disabled={busy} />
       <span>Visible to buyers</span>
     </label>}
+    <MarketBook book={book} error={bookError} onPick={pickPrice} busy={busy}/>
     <div className="sell-actions">
       <button type="submit" className="stamp" disabled={busy || !valid}><span>{busy
         ? (listing ? 'Saving…' : 'Listing…')
@@ -98,4 +125,32 @@ export function SellForm({ item, listing, busy, onSell, onUpdate, onDone }: {
       <button type="button" className="stamp" disabled={busy} onClick={onDone}><span>Cancel</span></button>
     </div>
   </form>
+}
+
+/** The live book beside the form. Clicking an order copies its per-unit price into the form. */
+function MarketBook({ book, error, onPick, busy }: { book: OrderBook | null; error: string | null; onPick: (price: number) => void; busy: boolean }) {
+  if (error) return <p className="book-note">Live orders unavailable: {error}</p>
+  if (!book) return <p className="book-note">Loading live orders…</p>
+  return <div className="market-book" aria-label="Live warframe.market orders">
+    <BookSide title="Selling" orders={book.sell} empty="Nobody online is selling." onPick={onPick} busy={busy}/>
+    <BookSide title="Buying" orders={book.buy} empty="Nobody online is buying." onPick={onPick} busy={busy}/>
+  </div>
+}
+
+function BookSide({ title, orders, empty, onPick, busy }: { title: string; orders: BookOrder[]; empty: string; onPick: (price: number) => void; busy: boolean }) {
+  return <div className="book-side">
+    <h4>{title}</h4>
+    {orders.length
+      ? <ul>
+        {orders.map(order => <li key={order.id}>
+          <button type="button" disabled={busy} onClick={() => onPick(order.unit_price)} title={`Use ${order.unit_price}p`}>
+            <b>{order.unit_price}p</b>
+            <span className={`seller-dot ${order.status}`} title={order.status}/>
+            <span className="book-user">{order.user}</span>
+            <small>×{order.quantity}{order.per_trade > 1 ? ` (${order.platinum}p per ${order.per_trade})` : ''}</small>
+          </button>
+        </li>)}
+      </ul>
+      : <p className="book-note">{empty}</p>}
+  </div>
 }
