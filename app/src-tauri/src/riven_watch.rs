@@ -256,10 +256,17 @@ fn watch(app: AppHandle) {
     let Ok(app_data) = app.path().app_data_dir() else {
         return;
     };
+    log::info!("riven watch: started");
     let mut capture = crate::reward_capture::GameCapture::new();
     let mut misses = 0;
     let mut shown = false;
+    let mut polls: u32 = 0;
+    let mut last_problem: Option<String> = None;
     while WATCHING.load(Ordering::Relaxed) {
+        polls += 1;
+        // Every tenth poll, the first included, says what it saw, and keeps the frame it saw, so
+        // a screen that will not read can be looked at.
+        let report = polls % 10 == 1;
         let reading = (|| {
             let Some(tables) = crate::rivens::tables(&app_data) else {
                 set_problem(Some("The item catalog is not loaded yet.".to_owned()));
@@ -293,16 +300,49 @@ fn watch(app: AppHandle) {
                     frames
                 }
                 Err(problem) => {
-                    set_problem(Some(format!("Screen capture unavailable: {problem}")));
+                    let problem = format!("Screen capture unavailable: {problem}");
+                    if last_problem.as_deref() != Some(problem.as_str()) {
+                        log::warn!("riven watch: {problem}");
+                        last_problem = Some(problem.clone());
+                    }
+                    set_problem(Some(problem));
                     return None;
                 }
             };
+            if report {
+                log::info!(
+                    "riven watch: poll {polls}, {} frame(s): {}",
+                    frames.len(),
+                    frames
+                        .iter()
+                        .map(|frame| format!("{}x{}", frame.image.width(), frame.image.height()))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                );
+                if let Some(frame) = frames.first() {
+                    let _ = frame.image.save(app_data.join("riven-debug.png"));
+                    if let Some(text) = crop_text(&frame.image, &ROLLED, ROLLED.thresholds[0])
+                        .and_then(|crop| ocr(&crop, "debug"))
+                    {
+                        log::info!(
+                            "riven watch: rolled card read {} stat line(s)",
+                            parse_read_lines(&text).len()
+                        );
+                    }
+                }
+            }
             frames
                 .iter()
                 .find_map(|frame| read_frame(&frame.image, &tables, &rivens))
         })();
         match reading {
             Some(reading) => {
+                if misses > 0 || !shown {
+                    log::info!(
+                        "riven watch: cycle screen read, {} stat(s) rolled",
+                        reading.rolled.stats.len()
+                    );
+                }
                 misses = 0;
                 if let Ok(mut latest) = LATEST.lock() {
                     *latest = Some(reading);
@@ -326,6 +366,7 @@ fn watch(app: AppHandle) {
     if shown {
         crate::overlay_window::hide_riven_overlay(&app);
     }
+    log::info!("riven watch: stopped after {polls} poll(s)");
 }
 
 /// Start or stop watching the cycle screen.
