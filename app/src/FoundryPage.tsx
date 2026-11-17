@@ -253,6 +253,7 @@ function WikiGuide({ title, heading, empty, compact = false }: { title: string; 
     <div className="wiki-guide-head">
       <h3>{heading}</h3>
       <span className="wiki-guide-links">
+        {view?.points && view.guide && <span className="guide-legend" aria-hidden="true"><mark className="key-quest">quest</mark><mark className="key-vendor">vendor</mark><mark className="key-resource">resource</mark><mark className="key-place">place</mark></span>}
         {view?.points && view.guide && <button type="button" className="foundry-toggle" onClick={() => setOriginal(value => !value)}>{original ? 'Show summary' : 'Show wiki text'}</button>}
         {view && <button type="button" className="foundry-toggle" onClick={() => { void openUrl(view.url) }}>Open on wiki</button>}
       </span>
@@ -292,6 +293,12 @@ function GuidePoints({ points }: { points: GuidePoint[] }) {
   return <ul className="guide-points">
     {points.map((point, index) => point.heading
       ? <li key={index} className="guide-heading">{point.text}</li>
-      : <li key={index} className={point.depth ? 'guide-detail' : undefined}>{point.text}</li>)}
+      : <li key={index} className={point.depth ? 'guide-detail' : undefined}>
+        {point.spans.length
+          ? point.spans.map((span, at) => span.kind === 'text'
+            ? <span key={at}>{span.text}</span>
+            : <mark key={at} className={`key-${span.kind}`} title={span.kind}>{span.text}</mark>)
+          : point.text}
+      </li>)}
   </ul>
 }

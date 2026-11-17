@@ -75,7 +75,8 @@ pub use star_chart::{
     StarChartView, fetch_export_regions, fetch_public_export, intrinsics,
 };
 pub use wiki::{
-    GuideLine, GuidePoint, WIKI_BASE, condense, fetch_page_text, guide_from_text, page_url,
+    Glossary, GuideLine, GuidePoint, Span, SpanKind, WIKI_BASE, condense, fetch_page_text,
+    guide_from_text, page_url, spans,
 };
 #[cfg(windows)]
 pub use windows_proc::WindowsProc;

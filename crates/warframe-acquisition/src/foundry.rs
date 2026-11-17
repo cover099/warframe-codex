@@ -106,6 +106,8 @@ pub struct FoundryCatalog {
     equipment: std::collections::BTreeSet<String>,
     /// Every catalogue path's display name, for the resources part recipes take.
     names: std::collections::HashMap<String, String>,
+    /// Quest, resource, node and planet names, for highlighting in how-to-get guides.
+    glossary: Vec<(String, crate::SpanKind)>,
 }
 
 /// What building one crafted part takes, from DE's recipe export.
@@ -198,6 +200,29 @@ impl FoundryCatalog {
         let rows = match serde_json::from_slice::<Shape>(bytes)? {
             Shape::Bare(rows) | Shape::Generation { catalog: rows } => rows,
         };
+        let mut glossary = Vec::new();
+        for row in &rows {
+            let field = |key: &str| row.get(key).and_then(serde_json::Value::as_str);
+            let (Some(name), Some(path)) = (field("name"), field("uniqueName")) else {
+                continue;
+            };
+            match field("category") {
+                Some("Quests") => glossary.push((name.to_owned(), crate::SpanKind::Quest)),
+                Some("Node") => {
+                    glossary.push((name.to_owned(), crate::SpanKind::Place));
+                    if let Some(planet) = field("systemName") {
+                        glossary.push((planet.to_owned(), crate::SpanKind::Place));
+                    }
+                }
+                Some("Resources") => glossary.push((name.to_owned(), crate::SpanKind::Resource)),
+                _ if path.contains("/MiscItems/")
+                    || path.contains("/Gameplay/") && path.contains("/Resources/") =>
+                {
+                    glossary.push((name.to_owned(), crate::SpanKind::Resource));
+                }
+                _ => {}
+            }
+        }
         let names = rows
             .iter()
             .filter_map(|row| {
@@ -232,6 +257,7 @@ impl FoundryCatalog {
             items: Vec::new(),
             equipment,
             names,
+            glossary,
         };
         for (item, tab) in raws {
             let mut components: Vec<Component> = Vec::new();
@@ -290,6 +316,11 @@ impl FoundryCatalog {
 
     pub fn is_empty(&self) -> bool {
         self.items.is_empty()
+    }
+
+    /// Names worth highlighting in how-to-get guides.
+    pub fn glossary(&self) -> Option<crate::Glossary> {
+        crate::Glossary::new(self.glossary.iter().cloned())
     }
 
     /// Every item with what the account holds against its recipe.

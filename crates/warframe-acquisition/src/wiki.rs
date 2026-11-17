@@ -198,6 +198,303 @@ pub struct GuidePoint {
     pub depth: u8,
     /// A sub-heading from the page ("Vaulted", "Market"), not a point.
     pub heading: bool,
+    /// `text` split into plain runs and the key words worth picking out.
+    pub spans: Vec<Span>,
+}
+
+/// What a highlighted word is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SpanKind {
+    Text,
+    Quest,
+    Resource,
+    Vendor,
+    Place,
+    Number,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Span {
+    pub text: String,
+    pub kind: SpanKind,
+}
+
+/// Vendors, dojo labs and other places to buy or research from, which no catalogue lists.
+const VENDORS: [&str; 50] = [
+    "Cephalon Simaris",
+    "Baro Ki'Teer",
+    "Little Duck",
+    "Father",
+    "Ticker",
+    "Market",
+    "Nightwave",
+    "Arbitration Honors",
+    "Teshin",
+    "Varzia",
+    "Cavalero",
+    "Bird 3",
+    "Loid",
+    "Archimedean Yonta",
+    "Acrithis",
+    "Nightcap",
+    "Grandmother",
+    "Hok",
+    "Konzu",
+    "Eudico",
+    "Mother",
+    "Otak",
+    "Roathe",
+    "Fibonacci",
+    "Tenno Lab",
+    "Bio Lab",
+    "Chem Lab",
+    "Energy Lab",
+    "Orokin Lab",
+    "Dagath's Hollow",
+    "Crimson Branch",
+    "Dojo",
+    "Ventkids",
+    "Quill Onkko",
+    "Solaris United",
+    "Vox Solaris",
+    "Entrati",
+    "Ostron",
+    "The Quills",
+    "Necraloid",
+    "The Holdfasts",
+    "Cavia",
+    "The Hex",
+    "Conclave",
+    "Steel Meridian",
+    "Arbiters of Hexis",
+    "Cephalon Suda",
+    "The Perrin Sequence",
+    "Red Veil",
+    "New Loka",
+];
+/// Places the node list does not name.
+const PLACES: [&str; 18] = [
+    "Cambion Drift",
+    "Orb Vallis",
+    "Plains of Eidolon",
+    "Narmer",
+    "Steel Path",
+    "Void Storm",
+    "Railjack",
+    "Duviri",
+    "The Circuit",
+    "Zariman",
+    "Sanctum Anatomica",
+    "Höllvania",
+    "Kuva Fortress",
+    "Relay",
+    "Kuva Lich",
+    "Sister of Parvos",
+    "Technocyte Coda",
+    "Mutalist Alad V",
+];
+/// Currencies and standing, which are not items.
+const CURRENCIES: [&str; 12] = [
+    "Vitus Essence",
+    "Nitain Extract",
+    "Orokin Cell",
+    "Standing",
+    "Void Traces",
+    "Ducats",
+    "Credits",
+    "Platinum",
+    "Endo",
+    "Steel Essence",
+    "Regal Aya",
+    "Aya",
+];
+
+/// The names worth highlighting, matched whole-word and ignoring case.
+pub struct Glossary {
+    matcher: aho_corasick::AhoCorasick,
+    kinds: Vec<SpanKind>,
+}
+
+impl Glossary {
+    /// `entries` from the catalogue (quests, resources, nodes, planets); vendors, places and
+    /// currencies are added here, and win where a name is both.
+    pub fn new(entries: impl IntoIterator<Item = (String, SpanKind)>) -> Option<Self> {
+        let mut seen = std::collections::HashSet::new();
+        let mut names = Vec::new();
+        let mut kinds = Vec::new();
+        let fixed = VENDORS
+            .iter()
+            .map(|name| ((*name).to_owned(), SpanKind::Vendor))
+            .chain(
+                PLACES
+                    .iter()
+                    .map(|name| ((*name).to_owned(), SpanKind::Place)),
+            )
+            .chain(
+                CURRENCIES
+                    .iter()
+                    .map(|name| ((*name).to_owned(), SpanKind::Resource)),
+            );
+        for (name, kind) in fixed.chain(entries) {
+            if name.chars().count() < 3 || !seen.insert(name.to_lowercase()) {
+                continue;
+            }
+            names.push(name);
+            kinds.push(kind);
+        }
+        let matcher = aho_corasick::AhoCorasick::builder()
+            .ascii_case_insensitive(true)
+            .match_kind(aho_corasick::MatchKind::LeftmostLongest)
+            .build(&names)
+            .ok()?;
+        Some(Self { matcher, kinds })
+    }
+}
+
+fn number_pattern() -> &'static regex::Regex {
+    static NUMBER: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    NUMBER.get_or_init(|| {
+        regex::Regex::new(
+            r"(?:lvl |Rank |Tier )?\d[\d,.]*(?:-\d[\d,.]*)?%?(?: - [A-Z][a-z]+(?: [A-Z][a-z]+)?)?",
+        )
+        .expect("number pattern")
+    })
+}
+
+/// Cut a point into plain text and highlighted names and numbers.
+pub fn spans(text: &str, glossary: Option<&Glossary>) -> Vec<Span> {
+    let is_word = |c: char| c.is_alphanumeric();
+    let mut marks: Vec<(usize, usize, SpanKind)> = Vec::new();
+    if let Some(glossary) = glossary {
+        for found in glossary.matcher.find_iter(text) {
+            let before = text[..found.start()].chars().next_back();
+            let after = text[found.end()..].chars().next();
+            if before.is_some_and(is_word) || after.is_some_and(is_word) {
+                continue;
+            }
+            marks.push((
+                found.start(),
+                found.end(),
+                glossary.kinds[found.pattern().as_usize()],
+            ));
+        }
+    }
+    for found in number_pattern().find_iter(text) {
+        let before = text[..found.start()].chars().next_back();
+        if before.is_some_and(char::is_alphabetic) {
+            continue;
+        }
+        let number = found.as_str().trim_end_matches(['.', ',']);
+        let end = found.start() + number.len();
+        if marks
+            .iter()
+            .all(|(start, stop, _)| end <= *start || found.start() >= *stop)
+        {
+            marks.push((found.start(), end, SpanKind::Number));
+        }
+    }
+    marks.sort_by_key(|(start, _, _)| *start);
+    let mut out = Vec::new();
+    let mut at = 0;
+    for (start, end, kind) in marks {
+        if start < at {
+            continue;
+        }
+        if start > at {
+            out.push(Span {
+                text: text[at..start].to_owned(),
+                kind: SpanKind::Text,
+            });
+        }
+        out.push(Span {
+            text: text[start..end].to_owned(),
+            kind,
+        });
+        at = end;
+    }
+    if at < text.len() {
+        out.push(Span {
+            text: text[at..].to_owned(),
+            kind: SpanKind::Text,
+        });
+    }
+    out
+}
+
+/// Words that mark a sentence as saying where something comes from.
+const SOURCE_WORDS: [&str; 24] = [
+    "buy",
+    "purchase",
+    "reward",
+    "research",
+    "drop",
+    "bount",
+    "quest",
+    "market",
+    "vendor",
+    "standing",
+    "simaris",
+    "baro",
+    "relic",
+    "nightwave",
+    "invasion",
+    "mission",
+    "assassinat",
+    "lab",
+    "obtain",
+    "acquire",
+    "craft",
+    "earn",
+    "farm",
+    "sold",
+];
+/// Openings of sentences that comment rather than inform.
+const ASIDES: [&str; 18] = [
+    "However",
+    "Unlike",
+    "Thus",
+    "While",
+    "Even",
+    "Note",
+    "Once",
+    "These",
+    "This ",
+    "Also unlike",
+    "A second",
+    "To unlock",
+    "After the",
+    "The trade",
+    "Each mission is guaranteed",
+    "Purchasing",
+    "It is",
+    "Baro Ki'Teer's stock",
+];
+
+/// How much a point is worth keeping in the summary.
+fn relevance(point: &GuidePoint, rewritten: bool) -> i32 {
+    let lower = point.text.to_lowercase();
+    let mut score = 0;
+    if rewritten {
+        score += 3;
+    }
+    if SOURCE_WORDS.iter().any(|word| lower.contains(word)) {
+        score += 2;
+    }
+    if point
+        .spans
+        .iter()
+        .any(|span| matches!(span.kind, SpanKind::Quest | SpanKind::Vendor))
+    {
+        score += 1;
+    }
+    if ASIDES.iter().any(|aside| point.text.starts_with(aside)) {
+        score -= 3;
+    }
+    if point.text.len() > 140 {
+        score -= 1;
+    }
+    score
 }
 
 /// Abbreviations whose full stop does not end a sentence.
@@ -329,20 +626,24 @@ fn without_subject(sentence: &str, item: &str) -> String {
     sentence.to_owned()
 }
 
-fn condense_sentence(sentence: &str, item: &str) -> String {
+/// The condensed sentence, and whether a rewrite rule recognised it as a source.
+fn condense_sentence_marked(sentence: &str, item: &str) -> (String, bool) {
     // "Alternatively, upon completion of X, Mesa's … from Y" → "Or: … Y, after X".
     static LEAD: std::sync::OnceLock<Option<regex::Regex>> = std::sync::OnceLock::new();
     let lead = LEAD.get_or_init(|| {
         regex::Regex::new(r"^(?P<or>Alternatively, )?(?i:upon|on|after) (?i:the )?complet(?:ion of|ing) (?P<q>[^,]+), (?P<rest>.+)$").ok()
     });
     if let Some(captures) = lead.as_ref().and_then(|lead| lead.captures(sentence)) {
-        let rest = condense_sentence(&captures["rest"], item);
+        let (rest, rewritten) = condense_sentence_marked(&captures["rest"], item);
         let or = if captures.name("or").is_some() {
             "Or: "
         } else {
             ""
         };
-        return format!("{or}{rest}, after {}", captures["q"].trim_end_matches('.'));
+        return (
+            format!("{or}{rest}, after {}", captures["q"].trim_end_matches('.')),
+            rewritten,
+        );
     }
     let sentence = sentence.trim_end_matches('.');
     let sentence = sentence.strip_prefix("the ").unwrap_or(sentence);
@@ -356,23 +657,37 @@ fn condense_sentence(sentence: &str, item: &str) -> String {
     for (from, to) in FILLER {
         text = text.replace(from, to);
     }
+    let mut rewritten = false;
     for (rule, template) in rewrites() {
         if rule.is_match(&text) {
             text = rule.replace(&text, *template).into_owned();
+            rewritten = true;
             break;
         }
     }
+    // A trailing aside on a source line: ", complete with a free weapon slot ...".
+    if let Some(cut) = text.find(", complete with ") {
+        text.truncate(cut);
+    }
     let text = text.replace("It: ", "").replace("It ", "");
-    capitalised(text.trim())
+    (capitalised(text.trim()), rewritten)
 }
 
-/// The guide as short points: one per sentence, wordy phrasing cut, and a sentence that lists
-/// several sources ("X: a, b; c") broken into a point and its details.
-pub fn condense(guide: &[GuideLine], item: &str) -> Vec<GuidePoint> {
-    let mut points = Vec::new();
+/// The guide as short points: one per sentence, wordy phrasing cut, a sentence that lists
+/// several sources ("X: a, b; c") broken into a point and its details, and commentary left out.
+/// Names and numbers worth noticing are split out as spans.
+pub fn condense(guide: &[GuideLine], item: &str, glossary: Option<&Glossary>) -> Vec<GuidePoint> {
+    // (point, recognised as a source).
+    let mut raw: Vec<(GuidePoint, bool)> = Vec::new();
+    let point = |text: String, depth: u8, heading: bool| GuidePoint {
+        spans: spans(&text, glossary),
+        text,
+        depth,
+        heading,
+    };
     // Inside a "History" sub-section: what used to be true, skipped.
     let mut skipping = false;
-    // After a sentence ending "…as follows:", short lines are its list.
+    // After a sentence ending "...as follows:", short lines are its list.
     let mut list_open = false;
     for line in guide {
         match line {
@@ -380,33 +695,24 @@ pub fn condense(guide: &[GuideLine], item: &str) -> Vec<GuidePoint> {
                 skipping = title.to_lowercase().contains("history");
                 list_open = false;
                 if !skipping {
-                    points.push(GuidePoint {
-                        text: title.clone(),
-                        depth: 0,
-                        heading: true,
-                    });
+                    raw.push((point(title.clone(), 0, true), false));
                 }
             }
             GuideLine::Text(_) if skipping => {}
             GuideLine::Text(paragraph)
                 if list_open && paragraph.len() <= 140 && sentences(paragraph).len() == 1 =>
             {
-                points.push(GuidePoint {
-                    text: condense_sentence(paragraph, item),
-                    depth: 1,
-                    heading: false,
-                });
+                let (text, rewritten) = condense_sentence_marked(paragraph, item);
+                raw.push((point(text, 1, false), rewritten));
             }
             GuideLine::Text(paragraph) => {
                 list_open = paragraph.trim_end().ends_with(':');
                 for sentence in sentences(paragraph) {
-                    // "Other possible sources:" introduces the lines after it.
                     if sentence.ends_with(':') && sentence.len() < 40 {
-                        points.push(GuidePoint {
-                            text: capitalised(sentence.trim_end_matches(':').trim()),
-                            depth: 0,
-                            heading: true,
-                        });
+                        raw.push((
+                            point(capitalised(sentence.trim_end_matches(':').trim()), 0, true),
+                            false,
+                        ));
                         continue;
                     }
                     let mut parts = sentence.split("; ");
@@ -415,18 +721,14 @@ pub fn condense(guide: &[GuideLine], item: &str) -> Vec<GuidePoint> {
                         Some((head, detail)) if detail.len() > 40 => (head, Some(detail)),
                         _ => (first, None),
                     };
-                    points.push(GuidePoint {
-                        text: condense_sentence(head, item),
-                        depth: 0,
-                        heading: false,
-                    });
+                    let (text, rewritten) = condense_sentence_marked(head, item);
+                    raw.push((point(text, 0, false), rewritten));
                     let details = detail
                         .into_iter()
                         .flat_map(|detail| detail.split(", "))
-                        // "… lvl 30-40 and Chassis from …": a list's last item.
-                        .flat_map(|item| {
+                        .flat_map(|piece| {
                             let mut pieces = Vec::new();
-                            let mut rest = item;
+                            let mut rest = piece;
                             while let Some(at) = rest
                                 .find(" and ")
                                 .filter(|at| rest[at + 5..].starts_with(|c: char| c.is_uppercase()))
@@ -440,21 +742,50 @@ pub fn condense(guide: &[GuideLine], item: &str) -> Vec<GuidePoint> {
                         .map(str::to_owned)
                         .chain(parts.map(str::to_owned));
                     for detail in details {
-                        let text = condense_sentence(detail.trim_start_matches("and "), item);
+                        let (text, rewritten) =
+                            condense_sentence_marked(detail.trim_start_matches("and "), item);
                         if !text.is_empty() {
-                            points.push(GuidePoint {
-                                text,
-                                depth: 1,
-                                heading: false,
-                            });
+                            raw.push((point(text, 1, false), rewritten));
                         }
                     }
                 }
             }
         }
     }
-    points.retain(|point| !point.text.is_empty());
-    points
+
+    // Keep what says where to get it; a detail only under a kept point, short, and a few at most.
+    let mut kept: Vec<GuidePoint> = Vec::new();
+    let mut parent_kept = false;
+    let mut details_under = 0;
+    for (point, rewritten) in raw {
+        if point.text.is_empty() {
+            continue;
+        }
+        if point.heading {
+            kept.push(point);
+            parent_kept = false;
+            continue;
+        }
+        if point.depth == 0 {
+            parent_kept = relevance(&point, rewritten) >= 2;
+            details_under = 0;
+            if parent_kept {
+                kept.push(point);
+            }
+        } else if parent_kept && point.text.len() <= 90 && details_under < 4 {
+            details_under += 1;
+            kept.push(point);
+        }
+    }
+    // A heading left with nothing under it.
+    let mut out: Vec<GuidePoint> = Vec::with_capacity(kept.len());
+    for (index, point) in kept.iter().enumerate() {
+        let empty_heading = point.heading && kept.get(index + 1).is_none_or(|next| next.heading);
+        if !empty_heading {
+            out.push(point.clone());
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -462,7 +793,7 @@ mod condense_tests {
     use super::*;
 
     fn show(item: &str, text: &str) -> Vec<String> {
-        condense(&[GuideLine::Text(text.into())], item)
+        condense(&[GuideLine::Text(text.into())], item, None)
             .into_iter()
             .map(|p| format!("{}{}", "  ".repeat(p.depth.into()), p.text))
             .collect()
@@ -498,10 +829,7 @@ mod condense_tests {
         assert_eq!(xaku[2], "  Neuroptics: Bounties lvl 15-25");
         assert_eq!(xaku[3], "  Systems: lvl 30-40");
         assert_eq!(xaku[4], "  Chassis: lvl 40-60 or Steel Path lvl 100");
-        assert_eq!(
-            nataruk[0],
-            "Reward for The New War, complete with a free weapon slot and a pre-installed Orokin Catalyst"
-        );
+        assert_eq!(nataruk[0], "Reward for The New War");
         assert_eq!(
             mesa[1],
             "Or: Main and part blueprints: The Circuit, after The Duviri Paradox"
@@ -523,6 +851,77 @@ mod condense_tests {
         assert_eq!(
             sentences("Bounties lvl. 15. Then more."),
             ["Bounties lvl. 15.", "Then more."]
+        );
+    }
+
+    fn glossary() -> Glossary {
+        Glossary::new([
+            ("Heart Of Deimos".to_owned(), SpanKind::Quest),
+            ("Gyromag Systems".to_owned(), SpanKind::Resource),
+            ("Sedna".to_owned(), SpanKind::Place),
+        ])
+        .unwrap()
+    }
+
+    #[test]
+    fn highlights_quests_vendors_resources_places_and_numbers() {
+        let spans = spans(
+            "Reward for Heart of Deimos quest; buy Gyromag Systems from Little Duck for 1,000 on Sedna.",
+            Some(&glossary()),
+        );
+        let marked: Vec<(&str, SpanKind)> = spans
+            .iter()
+            .filter(|span| span.kind != SpanKind::Text)
+            .map(|span| (span.text.as_str(), span.kind))
+            .collect();
+        assert_eq!(
+            marked,
+            [
+                ("Heart of Deimos", SpanKind::Quest),
+                ("Gyromag Systems", SpanKind::Resource),
+                ("Little Duck", SpanKind::Vendor),
+                ("1,000", SpanKind::Number),
+                ("Sedna", SpanKind::Place),
+            ]
+        );
+        let joined: String = spans.iter().map(|span| span.text.as_str()).collect();
+        assert!(joined.ends_with("Sedna."), "nothing is lost between spans");
+    }
+
+    #[test]
+    fn commentary_is_left_out_of_the_summary() {
+        let points = condense(
+            &[GuideLine::Text(
+                "Kuva Ogris is obtained by vanquishing a Kuva Lich who generated with one equipped. While the weapon itself is not tradeable, a converted Kuva Lich can be traded. However, the recipient must not have any active Lich.".into(),
+            )],
+            "Kuva Ogris",
+            Some(&glossary()),
+        );
+        let texts: Vec<&str> = points.iter().map(|p| p.text.as_str()).collect();
+        assert_eq!(
+            texts,
+            ["Vanquishing a Kuva Lich who generated with one equipped"]
+        );
+    }
+}
+
+#[cfg(test)]
+mod number_tests {
+    use super::*;
+
+    #[test]
+    fn numbers_keep_ranges_decimals_and_rank_titles_whole() {
+        let numbers: Vec<String> = spans(
+            "3.57-4.72% at Rank 5 - Old Mate, then lvl 15-25 for 1,000.",
+            None,
+        )
+        .into_iter()
+        .filter(|span| span.kind == SpanKind::Number)
+        .map(|span| span.text)
+        .collect();
+        assert_eq!(
+            numbers,
+            ["3.57-4.72%", "Rank 5 - Old Mate", "lvl 15-25", "1,000"]
         );
     }
 }

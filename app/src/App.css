@@ -1714,3 +1714,12 @@ li.have .foundry-component b { color: #6fd28a; }
 .guide-points li.guide-heading { padding-left: 0; margin-top: .25rem; font-size: .7rem; text-transform: uppercase; letter-spacing: .05em; color: var(--platinum-deep); }
 .guide-points li.guide-heading::before { display: none; }
 .wiki-guide.compact .guide-points { font-size: .76rem; }
+.guide-points mark { background: none; padding: 0; font-weight: 600; }
+.key-quest { color: var(--gold); }
+.key-vendor { color: #b79cf2; }
+.key-resource { color: #6fd2c4; }
+.key-place { color: #8fb4f0; }
+.key-number { color: var(--platinum); font-family: var(--face-register); font-weight: 400 !important; }
+.guide-legend { display: inline-flex; gap: .45rem; font-size: .62rem; text-transform: uppercase; letter-spacing: .05em; }
+.guide-legend mark { background: none; padding: 0; }
+.wiki-guide.compact .guide-legend { display: none; }
