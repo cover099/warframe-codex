@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 /// The equipment categories the Foundry shows, as WFCD names them, and the tab each goes under.
-const CATEGORIES: [(&str, &str); 9] = [
+const CATEGORIES: [(&str, &str); 10] = [
     ("Warframes", "warframe"),
     ("Primary", "primary"),
     ("Secondary", "secondary"),
@@ -20,6 +20,8 @@ const CATEGORIES: [(&str, &str); 9] = [
     ("Archwing", "archwing"),
     ("Arch-Gun", "archwing"),
     ("Arch-Melee", "archwing"),
+    // Kitgun chambers and the like.
+    ("Misc", "other"),
 ];
 
 #[derive(Deserialize)]
@@ -240,7 +242,7 @@ impl FoundryCatalog {
                     .is_some_and(|category| CATEGORIES.iter().any(|(name, _)| *name == category))
             })
             .filter_map(|row| serde_json::from_value::<RawItem>(row).ok())
-            .filter(|item| item.masterable && !item.components.is_empty())
+            .filter(|item| item.masterable)
             .filter_map(|item| {
                 let tab = CATEGORIES
                     .iter()
@@ -418,7 +420,9 @@ impl FoundryCatalog {
                     total_credits: credits,
                     owned: holdings.quantity(&item.path) > 0,
                     mastered: holdings.mastered(&item.path),
-                    ready: missing_parts == 0 && missing_resources == 0,
+                    // Something with no recipe is got whole, never built.
+                    craftable: !components.is_empty(),
+                    ready: !components.is_empty() && missing_parts == 0 && missing_resources == 0,
                     missing_parts,
                     missing_resources,
                     components,
@@ -559,6 +563,8 @@ pub struct FoundryItem {
     pub total_credits: u64,
     pub owned: bool,
     pub mastered: bool,
+    /// False for what is only ever got whole: Coda weapons, Baro's Prisma gear, most pets.
+    pub craftable: bool,
     /// Every component and resource is in hand.
     pub ready: bool,
     pub missing_parts: usize,
@@ -652,6 +658,7 @@ mod tests {
         );
         let items = catalog().status(&held, None);
         assert_eq!(items.len(), 3, "skins and other non-gear are left out");
+        assert!(items.iter().all(|item| item.craftable));
         let ash = items.iter().find(|item| item.name == "Ash Prime").unwrap();
         assert!(ash.mastered && !ash.owned && ash.vaulted);
         assert_eq!(ash.tab, "warframe");

@@ -1,0 +1,34 @@
+# TennoScope Local: backlog
+
+Things to come back to in this fork, newest first. Each line says what is wrong or missing and,
+where known, where to start.
+
+## Foundry
+
+- **How-to-get summaries are rule-based and still uneven.** `condense` in
+  `crates/warframe-acquisition/src/wiki.rs` rewrites the wiki's Acquisition prose by regex and
+  scores points to drop commentary. Long pages (Grendel, Ignis Wraith) still keep a long point or
+  two, and a phrasing no rule knows stays verbatim. Add rules per page reported; the
+  `condense_tests` module holds real sentences as fixtures.
+- **Highlighting has gaps.** Vendors, syndicates and places are fixed lists in `wiki.rs`
+  (`VENDORS`, `PLACES`, `CURRENCIES`); quests, resources and nodes come from the WFCD catalogue.
+  Missing names stay plain; a name shared by two kinds (Vox Solaris is a quest and a syndicate)
+  takes the fixed list's kind.
+- **No source for market, dojo, quest and vendor blueprints.** WFCD lists no drops for them, so
+  the component panel only says "usually the market, a dojo lab, a quest or a vendor". The item's
+  wiki guide covers it in prose.
+- **Normal frames' crafted parts have no wiki page,** so their rows show drops only.
+- **Crafting tree is one level deep.** Part recipes come from DE's `ExportRecipes`; a resource
+  that is itself crafted (Mutagen Mass, Fieldron) is not expanded into its own ingredients.
+
+## Mastery
+
+- **Star chart node names for Railjack** are not resolved (none of them give mastery, so they are
+  not listed, but a future completion view would need them).
+
+## Rivens
+
+- **Riven roll overlay** (grade a riven while rerolling, over the game): not started. Needs OCR of
+  the reroll screen, like the reward overlay.
+- **Arsenal section with riven weapon search**: search any weapon and see its riven prices.
+  `RivenReference::weapons()` in `crates/warframe-market/src/rivens.rs` already lists them.

@@ -6,11 +6,11 @@ const IMAGE_BASE = 'https://raw.githubusercontent.com/WFCD/warframe-items/master
 const PAGE_SIZE = 60
 const tabs: Array<[FoundryTab | 'all', string]> = [
   ['all', 'All'], ['warframe', 'Warframes'], ['primary', 'Primary'], ['secondary', 'Secondary'],
-  ['melee', 'Melee'], ['companion', 'Companions'], ['archwing', 'Archwing'],
+  ['melee', 'Melee'], ['companion', 'Companions'], ['archwing', 'Archwing'], ['other', 'Other'],
 ]
 type Tri = 'any' | 'yes' | 'no'
 type Kind = 'any' | 'prime' | 'normal'
-type Build = 'any' | 'ready' | 'missing'
+type Build = 'any' | 'ready' | 'missing' | 'uncraftable'
 
 const matches = (filter: Tri, value: boolean) => filter === 'any' || (filter === 'yes') === value
 
@@ -41,7 +41,10 @@ export default function FoundryPage() {
       .filter(item => tab === 'all' || item.tab === tab)
       .filter(item => kind === 'any' || (kind === 'prime') === item.prime)
       .filter(item => matches(owned, item.owned) && matches(mastered, item.mastered) && matches(vaulted, item.vaulted))
-      .filter(item => build === 'any' || (build === 'ready') === item.ready)
+      .filter(item => build === 'any'
+        || (build === 'ready' && item.ready)
+        || (build === 'missing' && item.craftable && !item.ready)
+        || (build === 'uncraftable' && !item.craftable))
       .filter(item => !needle || item.name.toLowerCase().includes(needle)
         || item.components.some(component => `${item.name} ${component.name}`.toLowerCase().includes(needle)))
   }, [data, tab, search, kind, owned, mastered, vaulted, build])
@@ -77,7 +80,7 @@ export default function FoundryPage() {
             <Choice label="Owned" value={owned} options={triOptions} onChange={setOwned}/>
             <Choice label="Mastered" value={mastered} options={triOptions} onChange={setMastered}/>
             <Choice label="Vaulted" value={vaulted} options={triOptions} onChange={setVaulted}/>
-            <Choice label="Build" value={build} options={[['any', 'Any'], ['ready', 'Ready'], ['missing', 'Missing parts']]} onChange={setBuild}/>
+            <Choice label="Build" value={build} options={[['any', 'Any'], ['ready', 'Ready'], ['missing', 'Missing parts'], ['uncraftable', 'Not crafted']]} onChange={setBuild}/>
           </div>
           <div className="register-bar">
             <span className="register-line">
@@ -114,6 +117,7 @@ function Choice<T extends string>({ label, value, options, onChange }: { label: 
 }
 
 function status(item: FoundryItem) {
+  if (!item.craftable) return <span className="foundry-missing">Not crafted: see how to get</span>
   if (item.ready) return <span className="foundry-ready">Ready to build</span>
   const parts = item.missing_parts ? `${item.missing_parts} part${item.missing_parts === 1 ? '' : 's'}` : ''
   const resources = item.missing_resources ? `${item.missing_resources} resource${item.missing_resources === 1 ? '' : 's'}` : ''
@@ -168,10 +172,10 @@ function FoundryDetail({ item, onClose }: { item: FoundryItem; onClose: () => vo
     <WikiGuide
       title={item.name}
       heading="How to get"
-      empty={item.prime ? 'Drops from relics: open a part below to see which ones.' : 'The wiki has no how-to-get section for this item.'}
+      empty={item.prime && item.craftable ? 'Drops from relics: open a part below to see which ones.' : 'The wiki has no how-to-get section for this item.'}
     />
 
-    <h3 className="foundry-subhead">Components</h3>
+    {item.craftable && <h3 className="foundry-subhead">Components</h3>}
     <ul className="foundry-components">
       {item.components.map(component => {
         const short = component.held < component.needed
