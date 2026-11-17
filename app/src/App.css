@@ -1775,3 +1775,7 @@ li.have .foundry-component b { color: #6fd28a; }
 .arsenal-fields summary { cursor: pointer; color: var(--platinum-dim); font-size: .8rem; }
 .arsenal-field-list { font-family: var(--face-register); font-size: .72rem; color: var(--platinum-deep); line-height: 1.5; }
 .riven-detail h2 small { font-size: .75rem; color: var(--platinum-deep); }
+.arsenal-slots > li.slot-helminth { border-left: 3px solid #e39a4f; }
+.arsenal-riven-card { padding: .6rem .7rem; background: var(--plate); border: 1px solid var(--rule); border-left: 3px solid #b79cf2; }
+.arsenal-riven-card .riven-stats { list-style: none; margin: 0; padding: 0; }
+.riven-title-name { color: #b79cf2; }

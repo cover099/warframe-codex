@@ -532,7 +532,7 @@ function App() {
         }} onSell={ordersSell} onUpdate={ordersUpdate} ordersBusy={ordersBusy}/>}
         {page === 'mastery' && <MasteryPage view={view} onOpenFoundry={next => { setFoundryFocus({ ...next, nonce: Date.now() }); openPage('foundry') }}/>}
         {page === 'foundry' && <FoundryPage focus={foundryFocus}/>}
-        {page === 'arsenal' && <ArsenalPage/>}
+        {page === 'arsenal' && <ArsenalPage syncedAt={view.collection.snapshot?.observed_at}/>}
         {page === 'rivens' && <RivensPage/>}
         {page === 'relics' && <RelicsPage/>}
         {page === 'rewards' && <RewardPage view={view} effectiveMode={effectiveMode}/>}

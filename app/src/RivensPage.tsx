@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { formatStat, gradeClass, valueAt } from './rivenFormat'
 import { getRivenPrices, getRivens, listRiven, type Riven, type RivenListing, type RivenPrices, type RivenStat, type RivensView } from './backend'
 
 /** A weapon's listings: loaded, not on the market (`null`), failed, or not asked yet (absent). */
@@ -17,18 +18,7 @@ const isPrices = (state: PriceState | undefined): state is RivenPrices => !!stat
 
 const IMAGE_BASE = 'https://raw.githubusercontent.com/WFCD/warframe-items/master/data/img/'
 
-/** The stat at `rank`, from its rank-8 value. */
-function valueAt(value: number, rank: number, max: number) {
-  return value * (rank + 1) / (max + 1)
-}
 
-function formatStat(stat: RivenStat, value: number) {
-  if (!stat.known) return '?'
-  if (stat.format === 'multiplier') return `x${(1 + value).toFixed(2)}`
-  const sign = value >= 0 ? '+' : ''
-  if (stat.format === 'percent') return `${sign}${(value * 100).toFixed(1)}%`
-  return `${sign}${value.toFixed(1)}`
-}
 
 /** Fuller is better: a positive's high roll, a negative's low one. */
 function quality(stat: RivenStat) {
@@ -42,10 +32,6 @@ function range(stat: RivenStat, rank: number, max: number): [number, number] {
   return stat.curse ? [centre * 1.1, centre * 0.9] : [centre * 0.9, centre * 1.1]
 }
 
-function gradeClass(grade: string) {
-  const letter = grade[0]
-  return letter === 'S' || letter === 'A' ? 'grade-a' : letter === 'B' ? 'grade-b' : letter === 'C' ? 'grade-c' : 'grade-f'
-}
 
 function syncedLabel(unix: number) {
   return new Date(unix * 1000).toLocaleString()

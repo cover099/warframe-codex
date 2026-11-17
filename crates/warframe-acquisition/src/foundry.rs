@@ -116,6 +116,10 @@ pub struct FoundryCatalog {
     names: std::collections::HashMap<String, String>,
     /// Quest, resource, node and planet names, for highlighting in how-to-get guides.
     glossary: Vec<(String, crate::SpanKind)>,
+    /// Ability path → name, from every frame's ability list.
+    abilities: std::collections::HashMap<String, String>,
+    /// Frame path → its four abilities' names, in order.
+    frame_abilities: std::collections::HashMap<String, Vec<String>>,
 }
 
 /// What building one crafted part takes, from DE's recipe export.
@@ -209,7 +213,35 @@ impl FoundryCatalog {
             Shape::Bare(rows) | Shape::Generation { catalog: rows } => rows,
         };
         let mut glossary = Vec::new();
+        let mut abilities = std::collections::HashMap::new();
+        let mut frame_abilities = std::collections::HashMap::new();
         for row in &rows {
+            if let (Some(path), Some(list)) = (
+                row.get("uniqueName").and_then(serde_json::Value::as_str),
+                row.get("abilities").and_then(serde_json::Value::as_array),
+            ) {
+                frame_abilities.insert(
+                    path.to_owned(),
+                    list.iter()
+                        .filter_map(|ability| Some(ability.get("name")?.as_str()?.to_owned()))
+                        .collect::<Vec<_>>(),
+                );
+            }
+            for ability in row
+                .get("abilities")
+                .and_then(serde_json::Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                if let (Some(path), Some(name)) = (
+                    ability
+                        .get("uniqueName")
+                        .and_then(serde_json::Value::as_str),
+                    ability.get("name").and_then(serde_json::Value::as_str),
+                ) {
+                    abilities.insert(path.to_owned(), name.to_owned());
+                }
+            }
             let field = |key: &str| row.get(key).and_then(serde_json::Value::as_str);
             let (Some(name), Some(path)) = (field("name"), field("uniqueName")) else {
                 continue;
@@ -266,6 +298,8 @@ impl FoundryCatalog {
             equipment,
             names,
             glossary,
+            abilities,
+            frame_abilities,
         };
         for (item, tab) in raws {
             let mut components: Vec<Component> = Vec::new();
@@ -342,6 +376,19 @@ impl FoundryCatalog {
                 .find(|component| component.role == ComponentRole::Blueprint)?;
             Some((blueprint.path.as_str(), cost))
         })
+    }
+
+    /// An ability's name, by its path.
+    pub fn ability_name(&self, path: &str) -> Option<&str> {
+        self.abilities.get(path).map(String::as_str)
+    }
+
+    /// The name of a frame's ability at a 0-based slot.
+    pub fn frame_ability(&self, frame: &str, index: usize) -> Option<&str> {
+        self.frame_abilities
+            .get(frame)?
+            .get(index)
+            .map(String::as_str)
     }
 
     /// A catalogue path's display name.

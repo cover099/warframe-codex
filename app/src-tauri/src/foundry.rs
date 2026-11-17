@@ -77,7 +77,7 @@ fn cached<T>(
     Some(parsed)
 }
 
-fn catalog(app_data: &Path) -> Option<Arc<FoundryCatalog>> {
+pub(crate) fn catalog(app_data: &Path) -> Option<Arc<FoundryCatalog>> {
     cached(&CATALOG, &app_data.join(CATALOG_FILE), |bytes| {
         FoundryCatalog::from_wfcd_json(bytes)
             .ok()

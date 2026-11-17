@@ -70,9 +70,19 @@ pub struct SlotView {
 }
 
 #[derive(Serialize)]
+pub struct HelminthView {
+    /// The subsumed ability.
+    ability: String,
+    /// The frame's own ability it replaces, and its 1-based slot.
+    replaces: Option<String>,
+    slot: u32,
+}
+
+#[derive(Serialize)]
 pub struct LoadoutView {
     name: Option<String>,
     slots: Vec<SlotView>,
+    helminth: Option<HelminthView>,
 }
 
 #[derive(Serialize)]
@@ -134,6 +144,147 @@ fn last_segment(path: &str) -> String {
     path.rsplit('/').next().unwrap_or(path).to_owned()
 }
 
+/// The arsenal as the tab shows it, from the last sync's file.
+fn build_view(
+    app_data: &Path,
+    catalog: Option<&warframe_acquisition::CatalogIndex>,
+) -> ArsenalView {
+    let Some(saved) = fs::read(app_data.join(ARSENAL_FILE))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<SavedArsenal>(&bytes).ok())
+    else {
+        return ArsenalView {
+            synced_unix: None,
+            seen_fields: Vec::new(),
+            items: Vec::new(),
+        };
+    };
+    let rivens: Vec<warframe_acquisition::RivenRecord> =
+        fs::read(app_data.join(crate::rivens::RIVENS_FILE))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<crate::rivens::SavedRivens>(&bytes).ok())
+            .map(|saved| saved.rivens)
+            .unwrap_or_default();
+    let riven_tables = crate::rivens::tables(app_data);
+    let foundry = crate::foundry::catalog(app_data);
+    let resolve = |path: &str| catalog.and_then(|catalog| catalog.resolve(path));
+
+    let arsenal = saved.arsenal;
+    let items = arsenal
+        .items
+        .iter()
+        .map(|item| {
+            let metadata = resolve(&item.item_type);
+            let name =
+                metadata.map_or_else(|| last_segment(&item.item_type), |m| m.name().to_owned());
+            let max_rank = metadata.map_or(30, |m| m.max_rank()).max(1);
+            let category =
+                metadata
+                    .and_then(|m| m.category())
+                    .unwrap_or(match item.section.as_str() {
+                        "warframe" | "companion" | "archwing" | "necramech" | "kdrive" => {
+                            Category::Frame
+                        }
+                        _ => Category::Weapon,
+                    });
+            let rank = (item.xp > 0)
+                .then(|| warframe_acquisition::mastery_rank(category, item.xp, max_rank))
+                .flatten();
+            let loadouts: Vec<LoadoutView> = item
+                .loadouts
+                .iter()
+                .map(|loadout| LoadoutView {
+                    helminth: loadout
+                        .ability_override
+                        .as_ref()
+                        .map(|helminth| HelminthView {
+                            ability: foundry
+                                .as_ref()
+                                .and_then(|catalog| catalog.ability_name(&helminth.ability))
+                                .map_or_else(|| last_segment(&helminth.ability), str::to_owned),
+                            replaces: foundry
+                                .as_ref()
+                                .and_then(|catalog| {
+                                    catalog.frame_ability(&item.item_type, helminth.index as usize)
+                                })
+                                .map(str::to_owned),
+                            slot: helminth.index + 1,
+                        }),
+                    name: loadout.name.clone(),
+                    slots: loadout
+                        .slots
+                        .iter()
+                        .filter_map(|slot| {
+                            let (path, rank, id) = match slot {
+                                SlotRef::Id(id) => {
+                                    let copy = arsenal.upgrades.get(id)?;
+                                    (copy.item_type.as_str(), copy.rank, Some(id))
+                                }
+                                SlotRef::Path(path) => (path.as_str(), 0, None),
+                            };
+                            let riven = id
+                                .filter(|_| path.contains("/Randomized/"))
+                                .and_then(|id| rivens.iter().find(|riven| &riven.id == id))
+                                .and_then(|record| riven_tables.as_ref()?.view(record));
+                            let kind = if path.contains("/Randomized/") {
+                                SlotKind::Riven
+                            } else if path.contains("/CosmeticEnhancers/") {
+                                SlotKind::Arcane
+                            } else {
+                                SlotKind::Mod
+                            };
+                            let meta = resolve(path);
+                            Some(SlotView {
+                                name: riven.as_ref().map_or_else(
+                                    || {
+                                        meta.map_or_else(
+                                            || last_segment(path),
+                                            |m| m.name().to_owned(),
+                                        )
+                                    },
+                                    |riven| format!("{} {}", riven.weapon, riven.name),
+                                ),
+                                kind,
+                                rank,
+                                max_rank: meta.and_then(|m| m.fusion_limit()),
+                                riven,
+                            })
+                        })
+                        .collect(),
+                })
+                .collect();
+            let has_riven = loadouts
+                .iter()
+                .flat_map(|loadout| &loadout.slots)
+                .any(|slot| matches!(slot.kind, SlotKind::Riven));
+            ArsenalItemView {
+                id: item.id.clone(),
+                section: item.section.clone(),
+                path: item.item_type.clone(),
+                name,
+                custom_name: item.custom_name.clone(),
+                image_name: metadata.and_then(|m| m.image_name()).map(str::to_owned),
+                rank,
+                max_rank,
+                forma: item.forma,
+                catalyst: item.features & features::DOUBLE_CAPACITY != 0,
+                exilus: item.features & features::UTILITY_SLOT != 0,
+                arcane_slot: item.features & features::ARCANE_SLOT != 0,
+                incarnon: item.features & features::INCARNON_GENESIS != 0,
+                gilded: item.features & features::GILDED != 0,
+                shards: item.shards.iter().map(|shard| shard_name(shard)).collect(),
+                loadouts,
+                has_riven,
+            }
+        })
+        .collect();
+    ArsenalView {
+        synced_unix: Some(saved.synced_unix),
+        seen_fields: arsenal.seen_fields.into_iter().collect(),
+        items,
+    }
+}
+
 #[tauri::command]
 pub async fn get_arsenal(state: State<'_, SharedRuntime>) -> Result<ArsenalView, String> {
     let shared = Arc::clone(state.inner());
@@ -144,123 +295,7 @@ pub async fn get_arsenal(state: State<'_, SharedRuntime>) -> Result<ArsenalView,
                 .map_err(|_| "application state is unavailable".to_owned())?;
             (runtime.app_data.clone(), runtime.core.catalog())
         };
-        let Some(saved) = fs::read(app_data.join(ARSENAL_FILE))
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<SavedArsenal>(&bytes).ok())
-        else {
-            return Ok(ArsenalView {
-                synced_unix: None,
-                seen_fields: Vec::new(),
-                items: Vec::new(),
-            });
-        };
-        let rivens: Vec<warframe_acquisition::RivenRecord> =
-            fs::read(app_data.join(crate::rivens::RIVENS_FILE))
-                .ok()
-                .and_then(|bytes| serde_json::from_slice::<crate::rivens::SavedRivens>(&bytes).ok())
-                .map(|saved| saved.rivens)
-                .unwrap_or_default();
-        let riven_tables = crate::rivens::tables(&app_data);
-        let resolve = |path: &str| catalog.as_ref().and_then(|catalog| catalog.resolve(path));
-
-        let arsenal = saved.arsenal;
-        let items = arsenal
-            .items
-            .iter()
-            .map(|item| {
-                let metadata = resolve(&item.item_type);
-                let name =
-                    metadata.map_or_else(|| last_segment(&item.item_type), |m| m.name().to_owned());
-                let max_rank = metadata.map_or(30, |m| m.max_rank()).max(1);
-                let category =
-                    metadata
-                        .and_then(|m| m.category())
-                        .unwrap_or(match item.section.as_str() {
-                            "warframe" | "companion" | "archwing" | "necramech" | "kdrive" => {
-                                Category::Frame
-                            }
-                            _ => Category::Weapon,
-                        });
-                let rank = (item.xp > 0)
-                    .then(|| warframe_acquisition::mastery_rank(category, item.xp, max_rank))
-                    .flatten();
-                let loadouts: Vec<LoadoutView> = item
-                    .loadouts
-                    .iter()
-                    .map(|loadout| LoadoutView {
-                        name: loadout.name.clone(),
-                        slots: loadout
-                            .slots
-                            .iter()
-                            .filter_map(|slot| {
-                                let (path, rank, id) = match slot {
-                                    SlotRef::Id(id) => {
-                                        let copy = arsenal.upgrades.get(id)?;
-                                        (copy.item_type.as_str(), copy.rank, Some(id))
-                                    }
-                                    SlotRef::Path(path) => (path.as_str(), 0, None),
-                                };
-                                let riven = id
-                                    .filter(|_| path.contains("/Randomized/"))
-                                    .and_then(|id| rivens.iter().find(|riven| &riven.id == id))
-                                    .and_then(|record| riven_tables.as_ref()?.view(record));
-                                let kind = if path.contains("/Randomized/") {
-                                    SlotKind::Riven
-                                } else if path.contains("/CosmeticEnhancers/") {
-                                    SlotKind::Arcane
-                                } else {
-                                    SlotKind::Mod
-                                };
-                                let meta = resolve(path);
-                                Some(SlotView {
-                                    name: riven.as_ref().map_or_else(
-                                        || {
-                                            meta.map_or_else(
-                                                || last_segment(path),
-                                                |m| m.name().to_owned(),
-                                            )
-                                        },
-                                        |riven| format!("{} {}", riven.weapon, riven.name),
-                                    ),
-                                    kind,
-                                    rank,
-                                    max_rank: meta.and_then(|m| m.fusion_limit()),
-                                    riven,
-                                })
-                            })
-                            .collect(),
-                    })
-                    .collect();
-                let has_riven = loadouts
-                    .iter()
-                    .flat_map(|loadout| &loadout.slots)
-                    .any(|slot| matches!(slot.kind, SlotKind::Riven));
-                ArsenalItemView {
-                    id: item.id.clone(),
-                    section: item.section.clone(),
-                    path: item.item_type.clone(),
-                    name,
-                    custom_name: item.custom_name.clone(),
-                    image_name: metadata.and_then(|m| m.image_name()).map(str::to_owned),
-                    rank,
-                    max_rank,
-                    forma: item.forma,
-                    catalyst: item.features & features::DOUBLE_CAPACITY != 0,
-                    exilus: item.features & features::UTILITY_SLOT != 0,
-                    arcane_slot: item.features & features::ARCANE_SLOT != 0,
-                    incarnon: item.features & features::INCARNON_GENESIS != 0,
-                    gilded: item.features & features::GILDED != 0,
-                    shards: item.shards.iter().map(|shard| shard_name(shard)).collect(),
-                    loadouts,
-                    has_riven,
-                }
-            })
-            .collect();
-        Ok(ArsenalView {
-            synced_unix: Some(saved.synced_unix),
-            seen_fields: arsenal.seen_fields.into_iter().collect(),
-            items,
-        })
+        Ok(build_view(&app_data, catalog.as_deref()))
     })
     .await
     .map_err(|_| "arsenal task failed".to_owned())?

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { getArsenal, getRivenPrices, type ArsenalItem, type ArsenalView, type RivenPrices } from './backend'
+import { getArsenal, getRivenPrices, type ArsenalItem, type ArsenalView, type Riven, type RivenPrices } from './backend'
+import { formatStat, gradeClass, valueAt } from './rivenFormat'
 
 const IMAGE_BASE = 'https://raw.githubusercontent.com/WFCD/warframe-items/master/data/img/'
 const sections: Array<[string, string]> = [
@@ -10,7 +11,7 @@ const sections: Array<[string, string]> = [
 const RIVEN_SECTIONS = new Set(['primary', 'secondary', 'melee', 'archgun'])
 type Sort = 'name' | 'rank' | 'forma'
 
-export default function ArsenalPage() {
+export default function ArsenalPage({ syncedAt }: { syncedAt?: number }) {
   const [data, setData] = useState<ArsenalView | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [section, setSection] = useState('all')
@@ -26,7 +27,7 @@ export default function ArsenalPage() {
       .then(next => { if (active) setData(next) })
       .catch(reason => { if (active) setError(String(reason)) })
     return () => { active = false }
-  }, [])
+  }, [syncedAt])
 
   const visible = useMemo(() => {
     const needle = search.trim().toLowerCase()
@@ -82,7 +83,7 @@ export default function ArsenalPage() {
                   <span className="foundry-level">{item.rank !== null ? `Rank ${item.rank}/${item.max_rank}` : 'Unranked'}{item.forma ? ` · ${item.forma} forma` : ''}</span>
                   <span className="foundry-badges">
                     {item.catalyst && <em className="badge-owned">{item.section === 'warframe' ? 'Reactor' : 'Catalyst'}</em>}
-                    {item.has_riven && <em className="badge-riven">Riven</em>}
+                    {item.has_riven && <em className="badge-riven">Riven{rivensOf(item)[0] ? `: ${rivensOf(item)[0].name}` : ''}</em>}
                     {item.incarnon && <em className="badge-mastered">Incarnon</em>}
                   </span>
                 </button>
@@ -125,6 +126,19 @@ function ArsenalDetail({ item, onClose }: { item: ArsenalItem; onClose: () => vo
       <button type="button" className="riven-close" aria-label="Close" onClick={onClose}>×</button>
     </div>
 
+    {rivensOf(item).map(riven => <RivenSummary key={riven.id} riven={riven}/>)}
+    {RIVEN_SECTIONS.has(item.section) && <RivenMarket path={item.path}/>}
+
+    {item.loadouts.some(entry => entry.helminth) && <section className="foundry-totals" aria-label="Helminth">
+      <h3 className="foundry-subhead">Helminth</h3>
+      <ul className="arsenal-slots">
+        {item.loadouts.map((entry, index) => entry.helminth && <li key={index} className="slot-helminth">
+          <span>{entry.helminth.ability}</span>
+          <small>replaces {entry.helminth.replaces ?? `ability ${entry.helminth.slot}`}{item.loadouts.length > 1 ? ` · ${entry.name ?? `Config ${'ABC'[index] ?? index + 1}`}` : ''}</small>
+        </li>)}
+      </ul>
+    </section>}
+
     {item.shards.length > 0 && <section className="foundry-totals" aria-label="Archon Shards">
       <h3 className="foundry-subhead">Archon Shards</h3>
       <ul className="arsenal-slots">{item.shards.map((shard, index) => <li key={index}><span>{shard}</span></li>)}</ul>
@@ -149,8 +163,6 @@ function ArsenalDetail({ item, onClose }: { item: ArsenalItem; onClose: () => vo
         </ul>
       </section>
       : <p className="book-note">Nothing slotted.</p>}
-
-    {RIVEN_SECTIONS.has(item.section) && <RivenMarket path={item.path}/>}
   </aside>
 }
 
@@ -187,5 +199,30 @@ function RivenMarket({ path }: { path: string }) {
               </li>)}
             </ul>
           </>}
+  </section>
+}
+
+/** Every distinct riven slotted on an item. */
+function rivensOf(item: ArsenalItem): Riven[] {
+  const seen = new Map<string, Riven>()
+  for (const loadout of item.loadouts) {
+    for (const slot of loadout.slots) {
+      if (slot.riven && !seen.has(slot.riven.id)) seen.set(slot.riven.id, slot.riven)
+    }
+  }
+  return [...seen.values()]
+}
+
+/** The riven on this weapon: its stats at its rank, each with its grade. */
+function RivenSummary({ riven }: { riven: Riven }) {
+  return <section className="foundry-totals arsenal-riven-card" aria-label={`Riven ${riven.name}`}>
+    <h3 className="foundry-subhead"><span className="riven-title-name">{riven.weapon} {riven.name}</span></h3>
+    <p className="book-note">Rank {riven.rank}/{riven.max_rank} · {riven.rerolls === 0 ? 'Unrolled' : `${riven.rerolls} rolls`} · MR {riven.mastery_req}</p>
+    <ul className="riven-stats">
+      {riven.stats.map(stat => <li key={stat.tag + String(stat.curse)} className={stat.curse ? 'riven-stat curse' : 'riven-stat'}>
+        <span className={`riven-grade ${gradeClass(stat.grade)}`}>{stat.grade}</span>
+        {formatStat(stat, valueAt(stat.max_rank_value, riven.rank, riven.max_rank))} {stat.label}
+      </li>)}
+    </ul>
   </section>
 }

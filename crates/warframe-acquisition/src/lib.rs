@@ -29,8 +29,8 @@ mod wiki;
 mod windows_proc;
 
 pub use arsenal::{
-    ARSENAL_SECTIONS, Arsenal, ArsenalItem, Loadout, SlotRef, UpgradeCopy, extract_arsenal,
-    features,
+    ARSENAL_SECTIONS, AbilityOverride, Arsenal, ArsenalItem, Loadout, SlotRef, UpgradeCopy,
+    extract_arsenal, features,
 };
 pub use authorization::AuthorizationScanner;
 pub use catalog::{

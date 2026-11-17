@@ -62,6 +62,16 @@ pub struct Loadout {
     /// The player's name for the config, where set.
     pub name: Option<String>,
     pub slots: Vec<SlotRef>,
+    /// A Helminth-subsumed ability in this config, and which of the frame's four it replaces.
+    #[serde(default)]
+    pub ability_override: Option<AbilityOverride>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AbilityOverride {
+    pub ability: String,
+    /// 0-based slot of the ability it replaces.
+    pub index: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -133,6 +143,18 @@ pub fn extract_arsenal(inventory: &serde_json::Value) -> Arsenal {
         for row in rows {
             if let Some(map) = row.as_object() {
                 arsenal.seen_fields.extend(map.keys().cloned());
+                // Per-loadout fields, marked as such.
+                for config in map
+                    .get("Configs")
+                    .and_then(serde_json::Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(serde_json::Value::as_object)
+                {
+                    arsenal
+                        .seen_fields
+                        .extend(config.keys().map(|key| format!("Configs.{key}")));
+                }
             }
             let Some(item_type) = row.get("ItemType").and_then(serde_json::Value::as_str) else {
                 continue;
@@ -157,8 +179,16 @@ pub fn extract_arsenal(inventory: &serde_json::Value) -> Arsenal {
                                 .and_then(serde_json::Value::as_array)
                                 .map(|slots| slots.iter().filter_map(slot).collect())
                                 .unwrap_or_default(),
+                            ability_override: config.get("AbilityOverride").and_then(|value| {
+                                Some(AbilityOverride {
+                                    ability: value.get("Ability")?.as_str()?.to_owned(),
+                                    index: u32::try_from(value.get("Index")?.as_u64()?).ok()?,
+                                })
+                            }),
                         })
-                        .filter(|loadout| !loadout.slots.is_empty())
+                        .filter(|loadout| {
+                            !loadout.slots.is_empty() || loadout.ability_override.is_some()
+                        })
                         .collect()
                 })
                 .unwrap_or_default();
@@ -239,7 +269,8 @@ mod tests {
             "Suits": [{
                 "ItemType": "/Lotus/Powersuits/Ninja/AshPrime",
                 "ItemId": {"$oid": "frame1"},
-                "ArchonCrystalUpgrades": [{"UpgradeType": "/Lotus/Upgrades/Invigorations/ArchonCrystalUpgrades/ArchonCrystalUpgradeWarframeAbilityStrength", "Color": "ACC_RED"}, {}]
+                "ArchonCrystalUpgrades": [{"UpgradeType": "/Lotus/Upgrades/Invigorations/ArchonCrystalUpgrades/ArchonCrystalUpgradeWarframeAbilityStrength", "Color": "ACC_RED"}, {}],
+                "Configs": [{"Upgrades": [], "AbilityOverride": {"Ability": "/Lotus/Powersuits/PowersuitAbilities/Helminth/RoarAbility", "Index": 2}}]
             }],
             "Upgrades": [
                 {"ItemType": "/Lotus/Upgrades/Mods/Rifle/Expert/WeaponFireIterationsModExpert", "ItemId": {"$oid": "mod1"}, "UpgradeFingerprint": "{\"lvl\":10}"},
@@ -275,6 +306,9 @@ mod tests {
             .find(|item| item.section == "warframe")
             .unwrap();
         assert_eq!(frame.shards.len(), 1);
+        let helminth = frame.loadouts[0].ability_override.as_ref().unwrap();
+        assert_eq!(helminth.index, 2);
+        assert!(arsenal.seen_fields.contains("Configs.AbilityOverride"));
         assert!(arsenal.seen_fields.contains("Polarized"));
         assert!(arsenal.seen_fields.contains("ArchonCrystalUpgrades"));
     }

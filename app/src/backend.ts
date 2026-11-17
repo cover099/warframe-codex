@@ -226,7 +226,9 @@ export interface VendorsView { ready: boolean; currencies: CurrencyPlan[] }
 export const getVendorPlan = () => invoke<VendorsView>('get_vendor_plan')
 
 export interface ArsenalSlot { name: string; kind: 'mod' | 'arcane' | 'riven'; rank: number; max_rank: number | null; riven: Riven | null }
-export interface ArsenalLoadout { name: string | null; slots: ArsenalSlot[] }
+/** A Helminth ability in a loadout, and the frame's own ability it replaces (slot is 1-based). */
+export interface Helminth { ability: string; replaces: string | null; slot: number }
+export interface ArsenalLoadout { name: string | null; slots: ArsenalSlot[]; helminth: Helminth | null }
 export interface ArsenalItem { id: string; section: string; path: string; name: string; custom_name: string | null; image_name: string | null; rank: number | null; max_rank: number; forma: number; catalyst: boolean; exilus: boolean; arcane_slot: boolean; incarnon: boolean; gilded: boolean; shards: string[]; loadouts: ArsenalLoadout[]; has_riven: boolean }
 export interface ArsenalView { synced_unix: number | null; seen_fields: string[]; items: ArsenalItem[] }
 export const getArsenal = () => invoke<ArsenalView>('get_arsenal')
