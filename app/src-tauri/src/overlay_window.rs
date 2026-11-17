@@ -311,7 +311,100 @@ fn logical_for_gtk(geometry: OverlayGeometry, scale_factor: i32) -> OverlayGeome
 /// splash, combo, dnd, or a popup/dropdown menu) instead of the default `NORMAL`. `Utility` is the
 /// closest fit for a strip that only ever displays, never accepts input.
 #[cfg(target_os = "linux")]
-fn show_over_game(window: &WebviewWindow, geometry: OverlayGeometry) -> bool {
+/// Where to put an overlay in GTK's own coordinates, by finding the monitor the game is on among
+/// the ones GTK sees: the one whose size, times its scale, is the game's.
+///
+/// `geometry` is in the capture's space, the same as `game`. Mapping it through the monitor rather
+/// than dividing by one scale factor is what holds up with monitors at different scales: there
+/// the capture's space and XWayland's do not share an origin or a scale, and the division put
+/// overlays in the wrong corner.
+#[cfg(target_os = "linux")]
+fn gdk_placement(
+    window: &gtk::ApplicationWindow,
+    game: WindowRect,
+    geometry: OverlayGeometry,
+) -> Option<OverlayGeometry> {
+    use gtk::prelude::{MonitorExt, WidgetExt};
+    let display = window.display();
+    let monitors: Vec<(gtk::gdk::Rectangle, i32)> = (0..display.n_monitors())
+        .filter_map(|index| display.monitor(index))
+        .map(|monitor| (monitor.geometry(), monitor.scale_factor()))
+        .collect();
+    log::info!(
+        "overlay: game {}x{} at {},{}; GTK monitors {:?}",
+        game.width,
+        game.height,
+        game.x,
+        game.y,
+        monitors
+            .iter()
+            .map(|(area, scale)| format!(
+                "{}x{}@{},{} x{scale}",
+                area.width(),
+                area.height(),
+                area.x(),
+                area.y()
+            ))
+            .collect::<Vec<_>>()
+    );
+    let size = |area: &gtk::gdk::Rectangle, scale: i32| {
+        (
+            (area.width() * scale) as u32,
+            (area.height() * scale) as u32,
+        )
+    };
+    let (area, _) = monitors
+        .iter()
+        .find(|(area, scale)| size(area, *scale) == (game.width, game.height))
+        // A game window not filling its monitor: the monitor of the closest shape.
+        .or_else(|| {
+            let want = game.width as f64 / game.height.max(1) as f64;
+            monitors.iter().min_by(|a, b| {
+                let ratio = |(area, _): &&(gtk::gdk::Rectangle, i32)| {
+                    (area.width() as f64 / area.height().max(1) as f64 - want).abs()
+                };
+                ratio(a).total_cmp(&ratio(b))
+            })
+        })?;
+    Some(map_onto_monitor(
+        game,
+        geometry,
+        WindowRect {
+            x: area.x(),
+            y: area.y(),
+            width: area.width().max(0) as u32,
+            height: area.height().max(0) as u32,
+        },
+    ))
+}
+
+/// `geometry`, placed relative to `game` in the capture's space, placed the same way relative to
+/// `monitor` in GTK's.
+#[cfg(any(target_os = "linux", test))]
+fn map_onto_monitor(
+    game: WindowRect,
+    geometry: OverlayGeometry,
+    monitor: WindowRect,
+) -> OverlayGeometry {
+    let across = |value: i32, from: i32, span: u32, to: i32, to_span: u32| {
+        to + ((value - from) as f64 / span.max(1) as f64 * to_span as f64).round() as i32
+    };
+    let scale = |length: u32, span: u32, to_span: u32| {
+        (length as f64 / span.max(1) as f64 * to_span as f64).round() as u32
+    };
+    OverlayGeometry {
+        x: across(geometry.x, game.x, game.width, monitor.x, monitor.width),
+        y: across(geometry.y, game.y, game.height, monitor.y, monitor.height),
+        width: scale(geometry.width, game.width, monitor.width),
+        height: scale(geometry.height, game.height, monitor.height),
+    }
+}
+
+fn show_over_game(
+    window: &WebviewWindow,
+    geometry: OverlayGeometry,
+    game: Option<WindowRect>,
+) -> bool {
     use gtk::prelude::{GtkWindowExt, WidgetExt};
 
     let Ok(gtk_window) = window.gtk_window() else {
@@ -328,7 +421,16 @@ fn show_over_game(window: &WebviewWindow, geometry: OverlayGeometry) -> bool {
     // Stops wlroots compositors (sway) from handing this window keyboard focus/activation on map
     // See the doc comment above for why that matters beyond just stealing input.
     gdk_window.set_type_hint(gtk::gdk::WindowTypeHint::Utility);
-    let logical = logical_for_gtk(geometry, gdk_window.scale_factor());
+    let logical = game
+        .and_then(|game| gdk_placement(&gtk_window, game, geometry))
+        .unwrap_or_else(|| logical_for_gtk(geometry, gdk_window.scale_factor()));
+    log::info!(
+        "overlay: placed at {},{} size {}x{} (GTK coordinates)",
+        logical.x,
+        logical.y,
+        logical.width,
+        logical.height
+    );
     let width = i32::try_from(logical.width).unwrap_or(966);
     let height = i32::try_from(logical.height).unwrap_or(180);
     // The overlay is one column per card, sized to the game's own card block, so extra width is
@@ -369,7 +471,7 @@ pub fn show_reward_overlay(app: &tauri::AppHandle, cards: usize) -> Option<&'sta
             trace_overlay(&format!("show cards={cards}"));
             #[cfg(target_os = "linux")]
             if let Ok(Some(geometry)) = overlay_geometry(&window, cards, game_rect) {
-                if show_over_game(&window, geometry) {
+                if show_over_game(&window, geometry, game_rect) {
                     trace_overlay(&format!(
                         "shown override-redirect {}x{} at {},{}",
                         geometry.width, geometry.height, geometry.x, geometry.y
@@ -417,7 +519,7 @@ pub fn show_riven_overlay(app: &tauri::AppHandle) {
                 width,
                 height,
             };
-            if show_over_game(&window, geometry) {
+            if show_over_game(&window, geometry, Some(rect)) {
                 log::info!(
                     "riven overlay: shown over the game at {},{}",
                     geometry.x,
@@ -447,7 +549,11 @@ pub fn show_kiosk_overlay(app: &tauri::AppHandle) {
             trace_overlay("show kiosk");
             #[cfg(target_os = "linux")]
             if let Ok(Some(geometry)) = kiosk_geometry(&window) {
-                if show_over_game(&window, geometry) {
+                if show_over_game(
+                    &window,
+                    geometry,
+                    warframe_window_rect_with_origin().map(|(rect, _)| rect),
+                ) {
                     trace_overlay(&format!(
                         "kiosk shown override-redirect {}x{} at {},{}",
                         geometry.width, geometry.height, geometry.x, geometry.y
@@ -491,6 +597,59 @@ pub fn hide_kiosk_overlay(app: &tauri::AppHandle) {
                 let _ = window.hide();
             },
         );
+    }
+}
+
+#[cfg(test)]
+mod placement_tests {
+    use super::{OverlayGeometry, WindowRect, map_onto_monitor};
+
+    /// The reported setup: a 1920x1080 monitor at scale 2 left of a 3440x1440 one at scale 1. The
+    /// capture puts the game at x=1920; GTK may see that monitor anywhere, at either scale.
+    #[test]
+    fn places_over_the_games_monitor_at_any_scale_or_origin() {
+        let game = WindowRect {
+            x: 1920,
+            y: 0,
+            width: 3440,
+            height: 1440,
+        };
+        let strip = OverlayGeometry {
+            x: 1920 + 928,
+            y: 86,
+            width: 1584,
+            height: 316,
+        };
+        let unscaled = map_onto_monitor(
+            game,
+            strip,
+            WindowRect {
+                x: 3840,
+                y: 0,
+                width: 3440,
+                height: 1440,
+            },
+        );
+        assert_eq!(
+            (unscaled.x, unscaled.y, unscaled.width),
+            (3840 + 928, 86, 1584)
+        );
+        let halved = map_onto_monitor(
+            game,
+            strip,
+            WindowRect {
+                x: 960,
+                y: 0,
+                width: 1720,
+                height: 720,
+            },
+        );
+        assert_eq!(
+            (halved.x, halved.y, halved.width, halved.height),
+            (960 + 464, 43, 792, 158)
+        );
+        // Centred on the monitor either way.
+        assert_eq!(halved.x - 960 + halved.width as i32 / 2, 1720 / 2);
     }
 }
 
