@@ -31,6 +31,7 @@ use warframe_acquisition::LinuxProc as GameMemory;
 use warframe_acquisition::WindowsProc as GameMemory;
 
 mod access;
+mod foundry;
 mod kiosk_geometry;
 mod kiosk_log;
 mod kiosk_ocr;
@@ -2240,6 +2241,8 @@ pub fn run() {
             market_book::get_order_book,
             relics::get_relics,
             mastery_progress::get_mastery_progress,
+            foundry::get_foundry,
+            foundry::get_foundry_sources,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             update::get_version_info,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]

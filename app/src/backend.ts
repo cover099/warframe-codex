@@ -184,3 +184,14 @@ export interface StarChartView { done: number; steel_done: number; total: number
 export interface IntrinsicsView { railjack: Array<{ name: string; rank: number }>; drifter: Array<{ name: string; rank: number }>; xp: number; max_xp: number }
 export interface MasteryProgressView { synced_unix: number | null; mastery_rank: number | null; items: Record<string, ItemLevel>; intrinsics: IntrinsicsView | null; star_chart: StarChartView | null; star_chart_error: string | null }
 export const getMasteryProgress = () => invoke<MasteryProgressView>('get_mastery_progress')
+
+export type ComponentRole = 'blueprint' | 'part' | 'item' | 'resource'
+export interface ComponentStatus { path: string; name: string; role: ComponentRole; needed: number; held: number; image_name: string | null; tradable: boolean }
+export type FoundryTab = 'warframe' | 'primary' | 'secondary' | 'melee' | 'companion' | 'archwing'
+export interface FoundryItem { path: string; name: string; tab: FoundryTab; prime: boolean; vaulted: boolean; image_name: string | null; mastery_req: number; credits: number; owned: boolean; mastered: boolean; ready: boolean; missing_parts: number; missing_resources: number; components: ComponentStatus[] }
+export interface FoundryView { catalog_ready: boolean; holdings_known: boolean; items: FoundryItem[] }
+/** Chances are percent at Intact, Exceptional, Flawless, Radiant; 0 where the relic does not list it. */
+export interface RelicOption { relic: string; chances: [number, number, number, number]; vaulted: boolean | null; held: number }
+export interface ComponentSourcesView { path: string; name: string; market_name: string | null; platinum: number | null; relics: RelicOption[]; missions: Array<{ location: string; chance: number }> }
+export const getFoundry = () => invoke<FoundryView>('get_foundry')
+export const getFoundrySources = (itemPath: string) => invoke<ComponentSourcesView[]>('get_foundry_sources', { itemPath })

@@ -1,0 +1,201 @@
+//! The Foundry tab: every buildable item, what it takes, what is missing and where to get it.
+
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::Path,
+    sync::{Arc, Mutex},
+    time::SystemTime,
+};
+
+use serde::Serialize;
+use tauri::State;
+use warframe_acquisition::{ComponentSources, FoundryCatalog, FoundryItem, Holdings, RelicTable};
+use warframe_domain::Category;
+
+use crate::SharedRuntime;
+
+const CATALOG_FILE: &str = "catalog/catalog-generation.json";
+const RELIC_FILE: &str = "catalog/relic-generation.json";
+
+type Cache<T> = Mutex<Option<(SystemTime, Arc<T>)>>;
+static CATALOG: Cache<FoundryCatalog> = Mutex::new(None);
+static RELICS: Cache<RelicTable> = Mutex::new(None);
+
+/// Parse a cached file once per change to it.
+fn cached<T>(
+    cache: &Cache<T>,
+    path: &Path,
+    parse: impl FnOnce(&[u8]) -> Option<T>,
+) -> Option<Arc<T>> {
+    let modified = fs::metadata(path).and_then(|meta| meta.modified()).ok()?;
+    let mut slot = cache.lock().ok()?;
+    if let Some((stamp, value)) = slot.as_ref()
+        && *stamp == modified
+    {
+        return Some(Arc::clone(value));
+    }
+    let parsed = Arc::new(parse(&fs::read(path).ok()?)?);
+    *slot = Some((modified, Arc::clone(&parsed)));
+    Some(parsed)
+}
+
+fn catalog(app_data: &Path) -> Option<Arc<FoundryCatalog>> {
+    cached(&CATALOG, &app_data.join(CATALOG_FILE), |bytes| {
+        FoundryCatalog::from_wfcd_json(bytes)
+            .ok()
+            .filter(|catalog| !catalog.is_empty())
+    })
+}
+
+fn relics(app_data: &Path) -> Option<Arc<RelicTable>> {
+    cached(&RELICS, &app_data.join(RELIC_FILE), |bytes| {
+        RelicTable::from_wfcd_json(bytes).ok()
+    })
+}
+
+#[derive(Serialize)]
+pub struct FoundryView {
+    catalog_ready: bool,
+    /// False before an inventory has been read: nothing can be marked owned or buildable.
+    holdings_known: bool,
+    items: Vec<FoundryItem>,
+}
+
+/// What the stored collection holds, and the relics in it by name ("Axi B1" → count).
+fn holdings(shared: &SharedRuntime) -> Result<(Holdings, BTreeMap<String, u32>, bool), String> {
+    let runtime = shared
+        .lock()
+        .map_err(|_| "application state is unavailable".to_owned())?;
+    let collection = runtime
+        .core
+        .collection_for_reconciliation()
+        .map_err(|error| error.to_string())?;
+    let mut relics_held = BTreeMap::new();
+    let mut any = false;
+    for entry in collection.entries() {
+        any = true;
+        if entry.item.category == Category::Relic && entry.quantity > 0 {
+            // "Axi B1 Radiant" → "Axi B1".
+            let base = entry
+                .item
+                .name
+                .rsplit_once(' ')
+                .map_or(entry.item.name.as_str(), |(base, _)| base);
+            *relics_held.entry(base.to_owned()).or_default() += entry.quantity;
+        }
+    }
+    Ok((
+        Holdings::from_entries(collection.entries()),
+        relics_held,
+        any,
+    ))
+}
+
+#[tauri::command]
+pub async fn get_foundry(state: State<'_, SharedRuntime>) -> Result<FoundryView, String> {
+    let shared = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let app_data = shared
+            .lock()
+            .map_err(|_| "application state is unavailable".to_owned())?
+            .app_data
+            .clone();
+        let Some(catalog) = catalog(&app_data) else {
+            return Ok(FoundryView {
+                catalog_ready: false,
+                holdings_known: false,
+                items: Vec::new(),
+            });
+        };
+        let (holdings, _, known) = holdings(&shared)?;
+        Ok(FoundryView {
+            catalog_ready: true,
+            holdings_known: known,
+            items: catalog.status(&holdings),
+        })
+    })
+    .await
+    .map_err(|_| "foundry task failed".to_owned())?
+}
+
+/// One relic that drops a component, with what the account knows about it.
+#[derive(Serialize)]
+pub struct RelicOption {
+    relic: String,
+    chances: [f64; 4],
+    vaulted: Option<bool>,
+    /// Copies of this relic held, any refinement.
+    held: u32,
+}
+
+#[derive(Serialize)]
+pub struct SourcesView {
+    path: String,
+    name: String,
+    market_name: Option<String>,
+    /// What the part sold for on the last day of trades.
+    platinum: Option<u32>,
+    relics: Vec<RelicOption>,
+    missions: Vec<warframe_acquisition::MissionSource>,
+}
+
+#[tauri::command]
+pub async fn get_foundry_sources(
+    item_path: String,
+    state: State<'_, SharedRuntime>,
+) -> Result<Vec<SourcesView>, String> {
+    let shared = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let (app_data, prices) = {
+            let runtime = shared
+                .lock()
+                .map_err(|_| "application state is unavailable".to_owned())?;
+            (runtime.app_data.clone(), runtime.core.collection_prices())
+        };
+        let catalog = catalog(&app_data).ok_or("the item catalog is not loaded")?;
+        let sources = catalog
+            .sources(&item_path)
+            .ok_or("that item is not in the catalog")?;
+        let relic_table = relics(&app_data);
+        let (_, relics_held, _) = holdings(&shared)?;
+        Ok(sources
+            .into_iter()
+            .map(|component: ComponentSources| {
+                let mut relics: Vec<RelicOption> = component
+                    .relics
+                    .into_iter()
+                    .map(|source| RelicOption {
+                        vaulted: relic_table
+                            .as_ref()
+                            .and_then(|table| table.vaulted(&source.relic)),
+                        held: relics_held.get(&source.relic).copied().unwrap_or(0),
+                        relic: source.relic,
+                        chances: source.chances,
+                    })
+                    .collect();
+                // Relics in hand first, then those still dropping, then the rest.
+                relics.sort_by(|a, b| {
+                    (b.held > 0)
+                        .cmp(&(a.held > 0))
+                        .then((a.vaulted == Some(true)).cmp(&(b.vaulted == Some(true))))
+                        .then(b.chances[3].total_cmp(&a.chances[3]))
+                        .then(a.relic.cmp(&b.relic))
+                });
+                SourcesView {
+                    platinum: component
+                        .market_name
+                        .as_deref()
+                        .and_then(|name| prices.as_ref().and_then(|prices| prices.price_for(name))),
+                    path: component.path,
+                    name: component.name,
+                    market_name: component.market_name,
+                    relics,
+                    missions: component.missions,
+                }
+            })
+            .collect())
+    })
+    .await
+    .map_err(|_| "foundry task failed".to_owned())?
+}

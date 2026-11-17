@@ -114,6 +114,14 @@ impl RelicTable {
         self.by_path.is_empty()
     }
 
+    /// Whether the relic named `base` ("Axi B1") is vaulted. `None` when the table lacks it.
+    pub fn vaulted(&self, base: &str) -> Option<bool> {
+        self.by_path
+            .values()
+            .find(|entry| entry.base == base)
+            .map(|entry| entry.vaulted)
+    }
+
     /// Value the relics held. `holdings` is (relic path, count) for every relic stack; `price`
     /// and `ducats` answer per reward name, `None` where the item has none.
     pub fn value_holdings<'a>(

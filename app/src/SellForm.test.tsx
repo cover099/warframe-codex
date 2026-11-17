@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CollectionItem, MarketOrder } from './backend'
@@ -168,9 +168,9 @@ describe('live order book', () => {
     render(<SellForm item={braton} busy={false} {...handlers} onDone={vi.fn()}/>)
     expect(await screen.findByText('ingame-seller')).toBeInTheDocument()
     expect(backend.getOrderBook).toHaveBeenCalledWith({ kind: 'row', collectionId: braton.id })
-    expect(screen.getByLabelText('Platinum')).toHaveValue(11)
+    await waitFor(() => expect(screen.getByLabelText('Platinum')).toHaveValue(11))
     await userEvent.click(screen.getByRole('button', { name: /buyer/ }))
-    expect(screen.getByLabelText('Platinum')).toHaveValue(7)
+    await waitFor(() => expect(screen.getByLabelText('Platinum')).toHaveValue(7))
   })
 
   it('keeps an edited order at its own price', async () => {

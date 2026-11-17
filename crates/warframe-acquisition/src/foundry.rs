@@ -1,0 +1,512 @@
+//! The Foundry: every buildable piece of equipment, what it takes, and what is missing.
+//!
+//! Read straight from WFCD's item catalogue, which lists each item's components with counts,
+//! resources included, and where each one drops: relics with their refinement and chance, or
+//! mission rotations. The prime-only recipe index in `catalog` skips resources and normal gear,
+//! so this keeps its own.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+/// The equipment categories the Foundry shows, as WFCD names them, and the tab each goes under.
+const CATEGORIES: [(&str, &str); 9] = [
+    ("Warframes", "warframe"),
+    ("Primary", "primary"),
+    ("Secondary", "secondary"),
+    ("Melee", "melee"),
+    ("Sentinels", "companion"),
+    ("Pets", "companion"),
+    ("Archwing", "archwing"),
+    ("Arch-Gun", "archwing"),
+    ("Arch-Melee", "archwing"),
+];
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawItem {
+    unique_name: String,
+    name: String,
+    category: Option<String>,
+    #[serde(default)]
+    is_prime: bool,
+    vaulted: Option<bool>,
+    #[serde(default)]
+    masterable: bool,
+    image_name: Option<String>,
+    mastery_req: Option<u32>,
+    build_price: Option<u64>,
+    #[serde(default)]
+    components: Vec<RawComponent>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawComponent {
+    unique_name: String,
+    name: String,
+    item_count: Option<u32>,
+    image_name: Option<String>,
+    #[serde(default)]
+    tradable: bool,
+    #[serde(default)]
+    drops: Vec<RawDrop>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct RawDrop {
+    location: String,
+    #[serde(rename = "type")]
+    reward: Option<String>,
+    chance: Option<f64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ComponentRole {
+    Blueprint,
+    /// A crafted part: a frame's Chassis, a weapon's Barrel.
+    Part,
+    /// A whole item the build consumes: Akbronco Prime takes Bronco Prime.
+    Item,
+    Resource,
+}
+
+#[derive(Clone, Debug)]
+struct Component {
+    path: String,
+    name: String,
+    role: ComponentRole,
+    count: u32,
+    image_name: Option<String>,
+    tradable: bool,
+    /// What the market and relic tables call it: "Ash Prime Chassis Blueprint".
+    market_name: Option<String>,
+    drops: Vec<RawDrop>,
+}
+
+#[derive(Clone, Debug)]
+struct Buildable {
+    path: String,
+    name: String,
+    tab: &'static str,
+    prime: bool,
+    vaulted: bool,
+    image_name: Option<String>,
+    mastery_req: u32,
+    credits: u64,
+    components: Vec<Component>,
+}
+
+/// Every buildable item WFCD knows, with its recipe.
+#[derive(Clone, Debug, Default)]
+pub struct FoundryCatalog {
+    items: Vec<Buildable>,
+    /// Whole-item paths, so a component that is itself equipment is recognised as one.
+    equipment: std::collections::BTreeSet<String>,
+}
+
+fn role_of(
+    component: &RawComponent,
+    equipment: &std::collections::BTreeSet<String>,
+) -> ComponentRole {
+    if component.name == "Blueprint" {
+        ComponentRole::Blueprint
+    } else if equipment.contains(&component.unique_name) {
+        ComponentRole::Item
+    } else if component.unique_name.contains("/Recipes/") {
+        ComponentRole::Part
+    } else {
+        ComponentRole::Resource
+    }
+}
+
+impl FoundryCatalog {
+    /// Read WFCD's catalogue: the bare array, or the app's cached generation file.
+    pub fn from_wfcd_json(bytes: &[u8]) -> Result<Self, serde_json::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Shape {
+            Bare(Vec<serde_json::Value>),
+            Generation { catalog: Vec<serde_json::Value> },
+        }
+        let rows = match serde_json::from_slice::<Shape>(bytes)? {
+            Shape::Bare(rows) | Shape::Generation { catalog: rows } => rows,
+        };
+        let raws: Vec<(RawItem, &'static str)> = rows
+            .into_iter()
+            .filter(|row| {
+                row.get("category")
+                    .and_then(serde_json::Value::as_str)
+                    .is_some_and(|category| CATEGORIES.iter().any(|(name, _)| *name == category))
+            })
+            .filter_map(|row| serde_json::from_value::<RawItem>(row).ok())
+            .filter(|item| item.masterable && !item.components.is_empty())
+            .filter_map(|item| {
+                let tab = CATEGORIES
+                    .iter()
+                    .find(|(name, _)| Some(*name) == item.category.as_deref())?
+                    .1;
+                Some((item, tab))
+            })
+            .collect();
+        let equipment = raws
+            .iter()
+            .map(|(item, _)| item.unique_name.clone())
+            .collect();
+        let mut catalog = Self {
+            items: Vec::new(),
+            equipment,
+        };
+        for (item, tab) in raws {
+            let mut components: Vec<Component> = Vec::new();
+            for raw in item.components {
+                let role = role_of(&raw, &catalog.equipment);
+                let count = raw.item_count.unwrap_or(1).max(1);
+                // WFCD repeats some entries instead of counting them: sum by path.
+                if let Some(existing) = components.iter_mut().find(|c| c.path == raw.unique_name) {
+                    existing.count += count;
+                    continue;
+                }
+                let market_name = raw
+                    .drops
+                    .iter()
+                    .find_map(|drop| drop.reward.clone())
+                    .filter(|_| raw.tradable)
+                    .or_else(|| {
+                        raw.tradable.then(|| match role {
+                            ComponentRole::Blueprint => format!("{} Blueprint", item.name),
+                            _ => format!("{} {}", item.name, raw.name),
+                        })
+                    });
+                components.push(Component {
+                    path: raw.unique_name,
+                    name: raw.name,
+                    role,
+                    count,
+                    image_name: raw.image_name,
+                    tradable: raw.tradable,
+                    market_name,
+                    drops: raw.drops,
+                });
+            }
+            // Blueprint first, then parts, whole items, and resources last.
+            components.sort_by_key(|component| match component.role {
+                ComponentRole::Blueprint => 0,
+                ComponentRole::Part => 1,
+                ComponentRole::Item => 2,
+                ComponentRole::Resource => 3,
+            });
+            catalog.items.push(Buildable {
+                path: item.unique_name,
+                name: item.name,
+                tab,
+                prime: item.is_prime,
+                vaulted: item.vaulted.unwrap_or(false),
+                image_name: item.image_name,
+                mastery_req: item.mastery_req.unwrap_or(0),
+                credits: item.build_price.unwrap_or(0),
+                components,
+            });
+        }
+        catalog.items.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(catalog)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
+    /// Every item with what the account holds against its recipe.
+    pub fn status(&self, holdings: &dyn FoundryHoldings) -> Vec<FoundryItem> {
+        self.items
+            .iter()
+            .map(|item| {
+                let components: Vec<ComponentStatus> = item
+                    .components
+                    .iter()
+                    .map(|component| ComponentStatus {
+                        path: component.path.clone(),
+                        name: component.name.clone(),
+                        role: component.role,
+                        needed: component.count,
+                        held: held(component, holdings),
+                        image_name: component.image_name.clone(),
+                        tradable: component.tradable,
+                    })
+                    .collect();
+                let missing_parts = components
+                    .iter()
+                    .filter(|c| c.role != ComponentRole::Resource && c.held < c.needed)
+                    .count();
+                let missing_resources = components
+                    .iter()
+                    .filter(|c| c.role == ComponentRole::Resource && c.held < c.needed)
+                    .count();
+                FoundryItem {
+                    path: item.path.clone(),
+                    name: item.name.clone(),
+                    tab: item.tab.to_owned(),
+                    prime: item.prime,
+                    vaulted: item.vaulted,
+                    image_name: item.image_name.clone(),
+                    mastery_req: item.mastery_req,
+                    credits: item.credits,
+                    owned: holdings.quantity(&item.path) > 0,
+                    mastered: holdings.mastered(&item.path),
+                    ready: missing_parts == 0 && missing_resources == 0,
+                    missing_parts,
+                    missing_resources,
+                    components,
+                }
+            })
+            .collect()
+    }
+
+    /// Where each of an item's components comes from. `None` for an unknown path.
+    pub fn sources(&self, item_path: &str) -> Option<Vec<ComponentSources>> {
+        let item = self.items.iter().find(|item| item.path == item_path)?;
+        Some(
+            item.components
+                .iter()
+                .map(|component| {
+                    let mut relics: BTreeMap<String, RelicSource> = BTreeMap::new();
+                    let mut missions = Vec::new();
+                    for drop in &component.drops {
+                        let chance = drop.chance.unwrap_or(0.0);
+                        if let Some((relic, refinement)) = relic_location(&drop.location) {
+                            let entry =
+                                relics
+                                    .entry(relic.to_owned())
+                                    .or_insert_with(|| RelicSource {
+                                        relic: relic.to_owned(),
+                                        chances: [0.0; 4],
+                                    });
+                            entry.chances[refinement] = chance;
+                        } else {
+                            missions.push(MissionSource {
+                                location: drop.location.clone(),
+                                chance,
+                            });
+                        }
+                    }
+                    missions.sort_by(|a, b| b.chance.total_cmp(&a.chance));
+                    ComponentSources {
+                        path: component.path.clone(),
+                        name: component.name.clone(),
+                        market_name: component.market_name.clone(),
+                        relics: relics.into_values().collect(),
+                        missions,
+                    }
+                })
+                .collect(),
+        )
+    }
+}
+
+/// "Axi B1 Relic (Radiant)" → ("Axi B1", 3); "Lith S3 Relic" → ("Lith S3", 0).
+fn relic_location(location: &str) -> Option<(&str, usize)> {
+    let (base, rest) = location.split_once(" Relic")?;
+    let refinement = match rest.trim() {
+        "" | "(Intact)" => 0,
+        "(Exceptional)" => 1,
+        "(Flawless)" => 2,
+        "(Radiant)" => 3,
+        _ => return None,
+    };
+    Some((base, refinement))
+}
+
+/// What the account holds, by catalogue path.
+pub trait FoundryHoldings {
+    fn quantity(&self, path: &str) -> u32;
+    fn mastered(&self, path: &str) -> bool;
+}
+
+impl FoundryHoldings for crate::Holdings {
+    fn quantity(&self, path: &str) -> u32 {
+        crate::Holdings::quantity(self, path)
+    }
+    fn mastered(&self, path: &str) -> bool {
+        crate::Holdings::mastered(self, path)
+    }
+}
+
+/// A part counts built copies and its unbuilt blueprint (`…Component` / `…Blueprint`).
+fn held(component: &Component, holdings: &dyn FoundryHoldings) -> u32 {
+    let own = holdings.quantity(&component.path);
+    match component.role {
+        ComponentRole::Part => {
+            own + component
+                .path
+                .strip_suffix("Component")
+                .map(|stem| holdings.quantity(&format!("{stem}Blueprint")))
+                .unwrap_or(0)
+        }
+        _ => own,
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ComponentStatus {
+    pub path: String,
+    pub name: String,
+    pub role: ComponentRole,
+    pub needed: u32,
+    pub held: u32,
+    pub image_name: Option<String>,
+    pub tradable: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct FoundryItem {
+    pub path: String,
+    pub name: String,
+    /// warframe, primary, secondary, melee, companion or archwing.
+    pub tab: String,
+    pub prime: bool,
+    pub vaulted: bool,
+    pub image_name: Option<String>,
+    pub mastery_req: u32,
+    pub credits: u64,
+    pub owned: bool,
+    pub mastered: bool,
+    /// Every component and resource is in hand.
+    pub ready: bool,
+    pub missing_parts: usize,
+    pub missing_resources: usize,
+    pub components: Vec<ComponentStatus>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct RelicSource {
+    /// "Axi B1".
+    pub relic: String,
+    /// Percent chance at Intact, Exceptional, Flawless, Radiant; 0 where WFCD lists none.
+    pub chances: [f64; 4],
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct MissionSource {
+    pub location: String,
+    pub chance: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ComponentSources {
+    pub path: String,
+    pub name: String,
+    pub market_name: Option<String>,
+    pub relics: Vec<RelicSource>,
+    /// Highest chance first.
+    pub missions: Vec<MissionSource>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    struct Held(BTreeMap<&'static str, u32>, BTreeSet<&'static str>);
+    impl FoundryHoldings for Held {
+        fn quantity(&self, path: &str) -> u32 {
+            self.0.get(path).copied().unwrap_or(0)
+        }
+        fn mastered(&self, path: &str) -> bool {
+            self.1.contains(path)
+        }
+    }
+
+    fn catalog() -> FoundryCatalog {
+        let rows = serde_json::json!([
+            {"uniqueName": "/Lotus/Powersuits/Ninja/AshPrime", "name": "Ash Prime", "category": "Warframes",
+             "isPrime": true, "vaulted": true, "masterable": true, "buildPrice": 25000,
+             "components": [
+                {"uniqueName": "/Lotus/Types/Recipes/WarframeRecipes/AshPrimeBlueprint", "name": "Blueprint", "itemCount": 1, "tradable": true,
+                 "drops": [{"location": "Lith S3 Relic", "type": "Ash Prime Blueprint", "chance": 11}]},
+                {"uniqueName": "/Lotus/Types/Recipes/WarframeRecipes/AshPrimeChassisComponent", "name": "Chassis", "itemCount": 1, "tradable": true,
+                 "drops": [{"location": "Axi B1 Relic", "type": "Ash Prime Chassis Blueprint", "chance": 11},
+                           {"location": "Axi B1 Relic (Radiant)", "type": "Ash Prime Chassis Blueprint", "chance": 20}]},
+                {"uniqueName": "/Lotus/Types/Items/MiscItems/OrokinCell", "name": "Orokin Cell", "itemCount": 1, "tradable": false}
+             ]},
+            {"uniqueName": "/Lotus/Weapons/Tenno/Akimbo/AkBroncoPrime", "name": "Akbronco Prime", "category": "Secondary",
+             "isPrime": true, "masterable": true,
+             "components": [
+                {"uniqueName": "/Lotus/Weapons/Tenno/Pistol/BroncoPrime", "name": "Bronco Prime", "itemCount": 1},
+                {"uniqueName": "/Lotus/Weapons/Tenno/Pistol/BroncoPrime", "name": "Bronco Prime", "itemCount": 1},
+                {"uniqueName": "/Lotus/Types/Recipes/Weapons/AkBroncoPrimeBlueprint", "name": "Blueprint", "itemCount": 1,
+                 "drops": [{"location": "Venus/Somewhere, Rotation A", "chance": 5}]}
+             ]},
+            {"uniqueName": "/Lotus/Weapons/Tenno/Pistol/BroncoPrime", "name": "Bronco Prime", "category": "Secondary",
+             "masterable": true, "components": [{"uniqueName": "/Lotus/Types/Recipes/Weapons/BroncoPrimeBlueprint", "name": "Blueprint"}]},
+            {"uniqueName": "/Lotus/Skins/Thing", "name": "Not Gear", "category": "Skins", "masterable": false}
+        ]);
+        FoundryCatalog::from_wfcd_json(&serde_json::to_vec(&rows).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn reads_what_each_build_takes_and_what_is_missing() {
+        let held = Held(
+            [
+                ("/Lotus/Types/Recipes/WarframeRecipes/AshPrimeBlueprint", 1),
+                // An unbuilt part blueprint counts towards the part.
+                (
+                    "/Lotus/Types/Recipes/WarframeRecipes/AshPrimeChassisBlueprint",
+                    1,
+                ),
+                ("/Lotus/Weapons/Tenno/Pistol/BroncoPrime", 1),
+            ]
+            .into_iter()
+            .collect(),
+            ["/Lotus/Powersuits/Ninja/AshPrime"].into_iter().collect(),
+        );
+        let items = catalog().status(&held);
+        assert_eq!(items.len(), 3, "skins and other non-gear are left out");
+        let ash = items.iter().find(|item| item.name == "Ash Prime").unwrap();
+        assert!(ash.mastered && !ash.owned && ash.vaulted);
+        assert_eq!(ash.tab, "warframe");
+        assert_eq!((ash.missing_parts, ash.missing_resources), (0, 1));
+        assert!(!ash.ready);
+        assert_eq!(ash.components[1].role, ComponentRole::Part);
+        assert_eq!(ash.components.last().unwrap().role, ComponentRole::Resource);
+
+        let akbronco = items
+            .iter()
+            .find(|item| item.name == "Akbronco Prime")
+            .unwrap();
+        let bronco = akbronco
+            .components
+            .iter()
+            .find(|c| c.role == ComponentRole::Item)
+            .unwrap();
+        assert_eq!(
+            (bronco.needed, bronco.held),
+            (2, 1),
+            "repeated entries are summed"
+        );
+        assert_eq!(akbronco.missing_parts, 2);
+    }
+
+    #[test]
+    fn groups_relic_drops_by_relic_and_keeps_mission_drops() {
+        let sources = catalog()
+            .sources("/Lotus/Powersuits/Ninja/AshPrime")
+            .unwrap();
+        let chassis = &sources[1];
+        assert_eq!(
+            chassis.market_name.as_deref(),
+            Some("Ash Prime Chassis Blueprint")
+        );
+        assert_eq!(chassis.relics.len(), 1);
+        assert_eq!(chassis.relics[0].relic, "Axi B1");
+        assert_eq!(chassis.relics[0].chances, [11.0, 0.0, 0.0, 20.0]);
+        let akbronco = catalog()
+            .sources("/Lotus/Weapons/Tenno/Akimbo/AkBroncoPrime")
+            .unwrap();
+        let blueprint = akbronco.iter().find(|c| c.name == "Blueprint").unwrap();
+        assert_eq!(
+            blueprint.missions[0].location,
+            "Venus/Somewhere, Rotation A"
+        );
+    }
+}

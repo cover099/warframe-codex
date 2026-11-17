@@ -160,7 +160,7 @@
 
 /* Navigation as a full-width row of hallmark cartouches. Six equal destinations fit without
    horizontal scrolling at the regular desktop width. */
-.hallmark-row { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: var(--hair); min-width: 0; }
+.hallmark-row { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: var(--hair); min-width: 0; }
 
 .punch {
   flex: none; padding: 1px 0 0; border: 0; border-radius: 0; background: var(--rule);
@@ -1643,3 +1643,47 @@ svg.set-glyph { background: none; fill: currentColor; padding: .125rem; }
 .intrinsic-group b.maxed { color: #6fd28a; }
 .intrinsic-bar { height: .45rem; background: var(--well); border: 1px solid var(--rule); }
 .intrinsic-bar > span { display: block; height: 100%; background: #6fd28a; }
+
+/* Foundry */
+.foundry-tabs { flex-wrap: wrap; }
+.foundry-filters { display: flex; flex-wrap: wrap; gap: var(--tight) var(--step); }
+.foundry-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--tight); grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); }
+.foundry-grid > li { display: grid; }
+.foundry-card { display: grid; gap: .3rem; align-content: start; justify-items: center; text-align: center; padding: .6rem; background: var(--plate); border: 1px solid var(--rule); color: var(--platinum-dim); font: inherit; cursor: pointer; }
+.foundry-card:hover { border-color: var(--rule-bright); }
+.foundry-card.active { border-color: var(--platinum-deep); background: var(--raised); }
+.foundry-art { width: 5rem; height: 5rem; display: grid; place-items: center; }
+.foundry-art img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.foundry-name { color: var(--platinum); font-family: var(--face-mark); font-size: .95rem; }
+.foundry-badges { display: flex; flex-wrap: wrap; justify-content: center; gap: .25rem; min-height: 1rem; }
+.foundry-badges em { font-style: normal; font-size: .6rem; text-transform: uppercase; letter-spacing: .05em; padding: 0 .3rem; border: 1px solid currentColor; }
+.badge-mastered { color: #6fd28a; }
+.badge-owned { color: var(--platinum-dim); }
+.badge-vaulted { color: var(--gold); }
+.foundry-ready { color: #6fd28a; font-size: .75rem; }
+.foundry-missing { color: var(--platinum-deep); font-size: .75rem; }
+.foundry-more { margin-top: var(--step); }
+.foundry-status { margin: .3rem 0 0; }
+.foundry-components { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.foundry-components li { background: var(--plate); border: 1px solid var(--rule); }
+.foundry-components li.short { border-left: 3px solid var(--oxblood); }
+.foundry-components li.have { border-left: 3px solid #6fd28a; }
+.foundry-component { width: 100%; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr) auto; gap: .5rem; align-items: center; padding: .4rem .55rem; background: none; border: 0; color: var(--platinum); font: inherit; font-size: .85rem; text-align: left; cursor: pointer; }
+.foundry-role { font-size: .62rem; text-transform: uppercase; letter-spacing: .05em; color: var(--platinum-deep); }
+.foundry-component b { font-family: var(--face-register); font-weight: 400; }
+li.short .foundry-component b { color: var(--oxblood); }
+li.have .foundry-component b { color: #6fd28a; }
+.foundry-sources { padding: 0 .55rem .55rem; display: grid; gap: .45rem; }
+.foundry-price { margin: 0; font-size: .8rem; color: var(--platinum-dim); }
+.foundry-price b { color: var(--platinum); font-family: var(--face-register); }
+.foundry-relics { width: 100%; border-collapse: collapse; font-size: .75rem; }
+.foundry-relics th, .foundry-relics td { padding: .2rem .35rem; text-align: right; border-bottom: 1px solid var(--rule); }
+.foundry-relics th[scope="row"], .foundry-relics thead th:first-child { text-align: left; font-weight: 400; color: var(--platinum); }
+.foundry-relics thead th { font-size: .62rem; text-transform: uppercase; color: var(--platinum-deep); font-weight: 400; }
+.foundry-relics td { font-family: var(--face-register); color: var(--platinum-dim); }
+.foundry-relics tr.held th, .foundry-relics tr.held td:last-child { color: #6fd28a; }
+.foundry-relics small { color: var(--gold); }
+.foundry-toggle { justify-self: start; background: none; border: 0; padding: 0; color: var(--platinum-dim); font: inherit; font-size: .75rem; text-decoration: underline; cursor: pointer; }
+.foundry-missions { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: .75rem; color: var(--platinum-dim); }
+.foundry-missions li { display: flex; justify-content: space-between; gap: .5rem; }
+.foundry-missions b { font-family: var(--face-register); color: var(--platinum); font-weight: 400; }

@@ -9,6 +9,7 @@ mod authorization;
 mod catalog;
 mod catalog_cache;
 mod collection_prices;
+mod foundry;
 mod inventory;
 #[cfg(target_os = "linux")]
 mod linux_proc;
@@ -38,6 +39,10 @@ pub use collection_prices::{
     CollectionPriceCache, CollectionPriceSource, DUMP_LOOKBACK_DAYS, MAX_DUMP_BYTES,
     PriceDumpError, PriceFetch, PriceTable, RELICS_RUN_HISTORY_URL, RelicsRunHttp, civil_date,
     dump_is_current, latest_dump, relic_base,
+};
+pub use foundry::{
+    ComponentRole, ComponentSources, ComponentStatus, FoundryCatalog, FoundryHoldings, FoundryItem,
+    MissionSource, RelicSource,
 };
 pub use inventory::{
     AccountProgress, INVENTORY_ENDPOINT, InventoryHttpTransport, InventoryJsonDecoder,

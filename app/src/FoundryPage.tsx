@@ -1,0 +1,221 @@
+import { useEffect, useMemo, useState } from 'react'
+import { getFoundry, getFoundrySources, type ComponentSourcesView, type ComponentStatus, type FoundryItem, type FoundryTab, type FoundryView } from './backend'
+
+const IMAGE_BASE = 'https://raw.githubusercontent.com/WFCD/warframe-items/master/data/img/'
+const PAGE_SIZE = 60
+const tabs: Array<[FoundryTab | 'all', string]> = [
+  ['all', 'All'], ['warframe', 'Warframes'], ['primary', 'Primary'], ['secondary', 'Secondary'],
+  ['melee', 'Melee'], ['companion', 'Companions'], ['archwing', 'Archwing'],
+]
+type Tri = 'any' | 'yes' | 'no'
+type Kind = 'any' | 'prime' | 'normal'
+type Build = 'any' | 'ready' | 'missing'
+
+const matches = (filter: Tri, value: boolean) => filter === 'any' || (filter === 'yes') === value
+
+export default function FoundryPage() {
+  const [data, setData] = useState<FoundryView | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [tab, setTab] = useState<FoundryTab | 'all'>('warframe')
+  const [search, setSearch] = useState('')
+  const [kind, setKind] = useState<Kind>('any')
+  const [owned, setOwned] = useState<Tri>('any')
+  const [mastered, setMastered] = useState<Tri>('any')
+  const [vaulted, setVaulted] = useState<Tri>('any')
+  const [build, setBuild] = useState<Build>('any')
+  const [shown, setShown] = useState(PAGE_SIZE)
+  const [selected, setSelected] = useState<string | null>(null)
+
+  useEffect(() => {
+    let active = true
+    getFoundry()
+      .then(next => { if (active) setData(next) })
+      .catch(reason => { if (active) setError(String(reason)) })
+    return () => { active = false }
+  }, [])
+
+  const visible = useMemo(() => {
+    const needle = search.trim().toLowerCase()
+    return (data?.items ?? [])
+      .filter(item => tab === 'all' || item.tab === tab)
+      .filter(item => kind === 'any' || (kind === 'prime') === item.prime)
+      .filter(item => matches(owned, item.owned) && matches(mastered, item.mastered) && matches(vaulted, item.vaulted))
+      .filter(item => build === 'any' || (build === 'ready') === item.ready)
+      .filter(item => !needle || item.name.toLowerCase().includes(needle)
+        || item.components.some(component => `${item.name} ${component.name}`.toLowerCase().includes(needle)))
+  }, [data, tab, search, kind, owned, mastered, vaulted, build])
+  useEffect(() => setShown(PAGE_SIZE), [tab, search, kind, owned, mastered, vaulted, build])
+
+  const chosen = data?.items.find(item => item.path === selected) ?? null
+
+  return <section className="page" aria-labelledby="foundry-title">
+    <div className="mark-head">
+      <h1 id="foundry-title" className="mark">Foundry</h1>
+      <p className="prose">Every Warframe, weapon and companion: what it takes to build, what you hold, what is missing and where to get it.</p>
+    </div>
+
+    {error && <p className="error-banner" role="alert">{error}</p>}
+
+    {!data
+      ? !error && <p className="prose">Loading the foundry…</p>
+      : !data.catalog_ready
+        ? <Empty title="The item catalog is not downloaded yet" detail="Refresh the inventory once while online."/>
+        : <div className="register">
+          <div className="tally foundry-tabs" role="group" aria-label="Category">
+            {tabs.map(([value, label]) => <button type="button" key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>{label}</button>)}
+          </div>
+          <div className="register-controls">
+            <label className="search-slot">
+              <svg className="punch-glyph" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="square"><circle cx="10.5" cy="10.5" r="7"/><path d="M15.5 15.5 22 22"/></svg>
+              <span className="sr-only">Search the foundry</span>
+              <input type="search" aria-label="Search the foundry" placeholder="Search items or parts…" value={search} onChange={event => setSearch(event.target.value)}/>
+            </label>
+          </div>
+          <div className="foundry-filters">
+            <Choice label="Type" value={kind} options={[['any', 'Any'], ['prime', 'Prime'], ['normal', 'Normal']]} onChange={setKind}/>
+            <Choice label="Owned" value={owned} options={triOptions} onChange={setOwned}/>
+            <Choice label="Mastered" value={mastered} options={triOptions} onChange={setMastered}/>
+            <Choice label="Vaulted" value={vaulted} options={triOptions} onChange={setVaulted}/>
+            <Choice label="Build" value={build} options={[['any', 'Any'], ['ready', 'Ready'], ['missing', 'Missing parts']]} onChange={setBuild}/>
+          </div>
+          <div className="register-bar">
+            <span className="register-line">
+              {visible.length} items{!data.holdings_known && ' · read the inventory once to see what you hold'}
+            </span>
+          </div>
+
+          <div className={chosen ? 'riven-layout open' : 'riven-layout'}>
+            {visible.length
+              ? <div>
+                <ul className="foundry-grid" aria-label="Foundry items">
+                  {visible.slice(0, shown).map(item => <li key={item.path}>
+                    <FoundryCard item={item} active={item.path === selected} onSelect={() => setSelected(current => current === item.path ? null : item.path)}/>
+                  </li>)}
+                </ul>
+                {shown < visible.length && <button type="button" className="stamp foundry-more" onClick={() => setShown(count => count + PAGE_SIZE)}>Show more ({visible.length - shown} left)</button>}
+              </div>
+              : <Empty title="Nothing matches" detail="Try another search or filter."/>}
+            {chosen && <FoundryDetail key={chosen.path} item={chosen} onClose={() => setSelected(null)}/>}
+          </div>
+        </div>}
+  </section>
+}
+
+const triOptions: Array<[Tri, string]> = [['any', 'Any'], ['yes', 'Yes'], ['no', 'No']]
+
+function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: Array<[T, string]>; onChange: (value: T) => void }) {
+  return <div className="sort-slot" role="group" aria-label={label}>
+    <span>{label}</span>
+    <div className="tally">
+      {options.map(([option, text]) => <button type="button" key={option} aria-pressed={value === option} onClick={() => onChange(option)}>{text}</button>)}
+    </div>
+  </div>
+}
+
+function status(item: FoundryItem) {
+  if (item.ready) return <span className="foundry-ready">Ready to build</span>
+  const parts = item.missing_parts ? `${item.missing_parts} part${item.missing_parts === 1 ? '' : 's'}` : ''
+  const resources = item.missing_resources ? `${item.missing_resources} resource${item.missing_resources === 1 ? '' : 's'}` : ''
+  return <span className="foundry-missing">Missing {[parts, resources].filter(Boolean).join(' · ')}</span>
+}
+
+function FoundryCard({ item, active, onSelect }: { item: FoundryItem; active: boolean; onSelect: () => void }) {
+  const [artFailed, setArtFailed] = useState(false)
+  return <button type="button" className={active ? 'foundry-card active' : 'foundry-card'} aria-pressed={active} onClick={onSelect}>
+    <span className="foundry-art">{item.image_name && !artFailed && <img src={IMAGE_BASE + item.image_name} alt="" loading="lazy" onError={() => setArtFailed(true)}/>}</span>
+    <span className="foundry-name">{item.name}</span>
+    <span className="foundry-badges">
+      {item.mastered && <em className="badge-mastered">Mastered</em>}
+      {item.owned && <em className="badge-owned">Owned</em>}
+      {item.vaulted && <em className="badge-vaulted">Vaulted</em>}
+    </span>
+    {status(item)}
+  </button>
+}
+
+function roleLabel(component: ComponentStatus) {
+  return component.role === 'blueprint' ? 'Blueprint' : component.role === 'part' ? 'Part' : component.role === 'item' ? 'Item' : 'Resource'
+}
+
+function FoundryDetail({ item, onClose }: { item: FoundryItem; onClose: () => void }) {
+  const [sources, setSources] = useState<ComponentSourcesView[] | null>(null)
+  const [sourceError, setSourceError] = useState<string | null>(null)
+  const [open, setOpen] = useState<string | null>(item.components.find(component => component.role !== 'resource' && component.held < component.needed)?.path ?? null)
+  useEffect(() => {
+    let active = true
+    getFoundrySources(item.path)
+      .then(next => { if (active) setSources(next) })
+      .catch(reason => { if (active) setSourceError(String(reason)) })
+    return () => { active = false }
+  }, [item.path])
+
+  return <aside className="riven-detail foundry-detail" aria-label={item.name}>
+    <div className="riven-detail-head">
+      {item.image_name ? <img src={IMAGE_BASE + item.image_name} alt=""/> : <span/>}
+      <div>
+        <h2>{item.name}</h2>
+        <dl className="riven-facts">
+          <div><dt>MR</dt><dd>{item.mastery_req}</dd></div>
+          <div><dt>Credits</dt><dd>{item.credits.toLocaleString()}</dd></div>
+          {item.vaulted && <div><dt>Vaulted</dt><dd>Yes</dd></div>}
+        </dl>
+        <p className="foundry-status">{status(item)}</p>
+      </div>
+      <button type="button" className="riven-close" aria-label="Close item details" onClick={onClose}>×</button>
+    </div>
+
+    <ul className="foundry-components">
+      {item.components.map(component => {
+        const short = component.held < component.needed
+        const source = sources?.find(entry => entry.path === component.path)
+        const hasSources = !!source && (source.relics.length > 0 || source.missions.length > 0 || source.platinum !== null)
+        const expanded = open === component.path
+        return <li key={component.path} className={short ? 'short' : 'have'}>
+          <button type="button" className="foundry-component" aria-expanded={expanded} onClick={() => setOpen(current => current === component.path ? null : component.path)}>
+            <span className="foundry-role">{roleLabel(component)}</span>
+            <span className="foundry-component-name">{component.name}</span>
+            <b>{component.held.toLocaleString()}/{component.needed.toLocaleString()}</b>
+          </button>
+          {expanded && <div className="foundry-sources">
+            {!sources
+              ? <p className="book-note">{sourceError ? `Sources unavailable: ${sourceError}` : 'Loading sources…'}</p>
+              : !hasSources
+                ? <p className="book-note">No drop source listed: usually the market, a dojo lab, a quest or a vendor.</p>
+                : <Sources source={source!}/>}
+          </div>}
+        </li>
+      })}
+    </ul>
+  </aside>
+}
+
+function Sources({ source }: { source: ComponentSourcesView }) {
+  const [allRelics, setAllRelics] = useState(false)
+  const relics = allRelics ? source.relics : source.relics.slice(0, 6)
+  return <>
+    {source.platinum !== null && <p className="foundry-price">Sold for about <b>{source.platinum}p</b> on warframe.market</p>}
+    {source.relics.length > 0 && <table className="foundry-relics">
+      <thead><tr><th scope="col">Relic</th><th scope="col">Intact</th><th scope="col">Radiant</th><th scope="col">You have</th></tr></thead>
+      <tbody>
+        {relics.map(relic => <tr key={relic.relic} className={relic.held ? 'held' : undefined}>
+          <th scope="row">{relic.relic}{relic.vaulted === true && <small> vaulted</small>}</th>
+          <td>{relic.chances[0] ? `${relic.chances[0]}%` : '–'}</td>
+          <td>{relic.chances[3] ? `${relic.chances[3]}%` : '–'}</td>
+          <td>{relic.held || '–'}</td>
+        </tr>)}
+      </tbody>
+    </table>}
+    {source.relics.length > 6 && <button type="button" className="foundry-toggle" onClick={() => setAllRelics(value => !value)}>{allRelics ? 'Fewer relics' : `All ${source.relics.length} relics`}</button>}
+    {source.missions.length > 0 && <ul className="foundry-missions">
+      {source.missions.slice(0, 6).map(mission => <li key={mission.location}><span>{mission.location}</span><b>{mission.chance}%</b></li>)}
+    </ul>}
+  </>
+}
+
+function Empty({ title, detail }: { title: string; detail: string }) {
+  return <div className="empty-state">
+    <span className="void-mark" aria-hidden="true"/>
+    <h2>{title}</h2>
+    <p>{detail}</p>
+  </div>
+}
