@@ -1742,3 +1742,20 @@ li.have .foundry-component b { color: #6fd28a; }
 .part-seller-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--platinum); }
 .part-sellers b { font-family: var(--face-register); color: var(--platinum); font-weight: 400; }
 .part-sellers small { color: var(--platinum-deep); }
+
+/* Foundry resources */
+.foundry-views { justify-self: start; }
+.resource-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.resource-row { width: 100%; display: grid; grid-template-columns: minmax(10rem, 1.6fr) repeat(4, minmax(4.5rem, 1fr)); gap: var(--tight); align-items: center; padding: .5rem .75rem; background: var(--plate); border: 1px solid var(--rule); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.resource-row:hover { border-color: var(--rule-bright); }
+.resource-row.active { border-color: var(--platinum-deep); background: var(--raised); }
+@media (max-width: 760px) { .resource-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } .resource-name { grid-column: 1 / -1; } }
+.resource-name { color: var(--platinum); font-family: var(--face-mark); }
+.relic-figure.short b { color: var(--oxblood); }
+.resource-needs { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.resource-needs button { width: 100%; display: flex; justify-content: space-between; gap: .5rem; padding: .3rem .5rem; background: var(--plate); border: 1px solid var(--rule); color: var(--platinum-dim); font: inherit; font-size: .8rem; text-align: left; cursor: pointer; }
+.resource-needs button:hover { border-color: var(--rule-bright); color: var(--platinum); }
+.resource-needs li.short b { color: var(--oxblood); }
+.resource-needs li.enough b { color: #6fd28a; }
+.resource-needs b { font-family: var(--face-register); font-weight: 400; }
+.resource-needs em { font-style: normal; font-size: .65rem; text-transform: uppercase; letter-spacing: .05em; color: var(--gold); margin-left: .4rem; }

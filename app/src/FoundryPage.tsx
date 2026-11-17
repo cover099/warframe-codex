@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { writeText } from '@tauri-apps/plugin-clipboard-manager'
 import { openUrl } from '@tauri-apps/plugin-opener'
+import { FoundryResources } from './FoundryResources'
 import type { FoundryFocus } from './MasteryPage'
 import { getFoundry, getFoundrySources, getPartSellers, getWikiGuide, type PartSellers, type ComponentSourcesView, type FoundryEntry, type GuidePoint, type Ingredient, type WikiGuideView, type ComponentStatus, type FoundryItem, type FoundryTab, type FoundryView } from './backend'
 
@@ -55,6 +56,7 @@ export default function FoundryPage({ focus }: { focus?: FoundryFocus | null }) 
   const [shown, setShown] = useState(PAGE_SIZE)
   const [selected, setSelected] = useState<string | null>(null)
   const [sort, setSort] = useState<Sort>('name')
+  const [view, setView] = useState<'items' | 'resources'>('items')
 
   // Sent here from Mastery: open on what it pointed at.
   useEffect(() => {
@@ -68,6 +70,7 @@ export default function FoundryPage({ focus }: { focus?: FoundryFocus | null }) 
     setKind('any')
     setBuild('any')
     setSelected(focus.select ?? null)
+    setView('items')
   }, [focus])
 
   useEffect(() => {
@@ -108,7 +111,18 @@ export default function FoundryPage({ focus }: { focus?: FoundryFocus | null }) 
       ? !error && <p className="prose">Loading the foundry…</p>
       : !data.catalog_ready
         ? <Empty title="The item catalog is not downloaded yet" detail="Refresh the inventory once while online."/>
-        : <div className="register">
+        : <>
+        <div className="tally foundry-views" role="group" aria-label="Foundry view">
+          <button type="button" aria-pressed={view === 'items'} onClick={() => setView('items')}>Items</button>
+          <button type="button" aria-pressed={view === 'resources'} onClick={() => setView('resources')}>Resources</button>
+        </div>
+        {view === 'resources'
+          ? <FoundryResources
+            items={data.items}
+            renderGuide={name => <WikiGuide title={name} heading="How to get" empty="The wiki has no how-to-get section for this."/>}
+            onOpenItem={path => { setView('items'); setSelected(path) }}
+          />
+          : <div className="register">
           <div className="tally foundry-tabs" role="group" aria-label="Category">
             {tabs.map(([value, label]) => <button type="button" key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>{label}</button>)}
           </div>
@@ -147,6 +161,7 @@ export default function FoundryPage({ focus }: { focus?: FoundryFocus | null }) 
             {chosen && <FoundryDetail key={chosen.path} item={chosen} onClose={() => setSelected(null)}/>}
           </div>
         </div>}
+        </>}
   </section>
 }
 
