@@ -175,3 +175,11 @@ export interface RelicReward { name: string; rarity: 'common' | 'uncommon' | 'ra
 export interface RelicValue { name: string; era: string; vaulted: boolean; image_name: string | null; held: [number, number, number, number]; platinum_per_run: [number, number, number, number]; ducats_per_run: [number, number, number, number]; refine_gain: number; radshare: number; unpriced: number; rewards: RelicReward[] }
 export interface RelicsView { table_ready: boolean; prices_ready: boolean; prices_date: string | null; relics: RelicValue[] }
 export const getRelics = () => invoke<RelicsView>('get_relics')
+
+export interface ItemLevel { rank: number; max_rank: number; xp_left: number }
+export interface MissingNode { name: string; junction: boolean; normal: boolean; steel_path: boolean }
+export interface PlanetProgress { planet: string; done: number; total: number; steel_done: number; steel_total: number; missing: MissingNode[] }
+export interface StarChartView { done: number; total: number; steel_done: number; steel_total: number; planets: PlanetProgress[] }
+export interface IntrinsicsView { railjack: Array<{ name: string; rank: number }>; drifter: Array<{ name: string; rank: number }>; xp: number; max_xp: number }
+export interface MasteryProgressView { synced_unix: number | null; mastery_rank: number | null; items: Record<string, ItemLevel>; intrinsics: IntrinsicsView | null; star_chart: StarChartView | null; star_chart_error: string | null }
+export const getMasteryProgress = () => invoke<MasteryProgressView>('get_mastery_progress')

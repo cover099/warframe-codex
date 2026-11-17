@@ -40,6 +40,7 @@ mod kiosk_view;
 pub mod linux_renderer;
 pub mod market_account;
 mod market_book;
+mod mastery_progress;
 pub mod monitor;
 mod overlay_window;
 mod preferences;
@@ -1766,6 +1767,7 @@ impl AcquisitionPort for ProductionAcquisition {
         match attempt {
             Ok(result) => {
                 rivens::save(&self.app_data, result.mastery_facts().rivens());
+                mastery_progress::save(&self.app_data, result.mastery_facts());
                 let meta = SnapshotMeta::new(
                     observed_at,
                     "unknown".to_owned(),
@@ -2237,6 +2239,7 @@ pub fn run() {
             rivens::list_riven,
             market_book::get_order_book,
             relics::get_relics,
+            mastery_progress::get_mastery_progress,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             update::get_version_info,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]

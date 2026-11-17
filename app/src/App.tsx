@@ -29,6 +29,8 @@ import {
   type SetupStatus,
   type MarketOrder,
   type Presence,
+  type MasteryProgressView,
+  getMasteryProgress,
 } from './backend'
 import { hideRewardOverlay, showRewardOverlay } from './overlay'
 import { copyReport, openIssue, saveReport } from './report'
@@ -45,6 +47,7 @@ import { bootUpdateChecks } from './updateStore'
 import { version as APP_VERSION } from '../package.json'
 import { UpdateMark, UpdatesSetting } from './UpdateSettings'
 import { reportBlockVisible } from './reportable'
+import { IntrinsicsPanel, StarChartPanel } from './MasteryExtras'
 import RelicsPage from './RelicsPage'
 import RivensPage from './RivensPage'
 import { AccessSelector } from './AccessSelector'
@@ -824,11 +827,14 @@ function figure(value: number): string {
 // The worth cell sits in a row of plain counts, where a bare number reads as one more count.
 // `aside` takes the slot the other cells put their note in, so four labels still strike one line
 // across the band: a second figure wedged between mark and label would drop this label alone.
-type MasterySort = 'arsenal-first' | 'name-asc' | 'category-asc'
+type MasterySort = 'arsenal-first' | 'closest' | 'most-left' | 'name-asc' | 'category-asc'
+type MasterySection = 'equipment' | 'star-chart' | 'intrinsics'
 
 // What is held can be ranked tonight; what was never held is a hunt. The default order says so.
 const masterySortOptions: Array<{ value: MasterySort; label: string }> = [
   { value: 'arsenal-first', label: 'In arsenal first' },
+  { value: 'closest', label: 'Closest to done' },
+  { value: 'most-left', label: 'Most XP left' },
   { value: 'name-asc', label: 'Name A–Z' },
   { value: 'category-asc', label: 'Category' },
 ]
@@ -838,21 +844,45 @@ function MasteryPage({ view, onSell, onUpdate, ordersBusy }: { view: AppView; on
   const [category, setCategory] = useState<ItemCategory | 'all'>('all')
   const [sort, setSort] = useState<MasterySort>('arsenal-first')
   const [page, setPage] = useState(1)
-  const { available, items, totals } = view.mastery
+  const [section, setSection] = useState<MasterySection>('equipment')
+  const [progress, setProgress] = useState<MasteryProgressView | null>(null)
+  useEffect(() => {
+    let active = true
+    Promise.resolve()
+      .then(() => getMasteryProgress())
+      .then(next => { if (active && next) setProgress(next) })
+      .catch(() => {})
+    return () => { active = false }
+  }, [])
+  const { available, totals } = view.mastery
+  // Each item carries its level, so its card reads "Rank 34/40" like a mod's does.
+  const items = useMemo(() => view.mastery.items.map(item => {
+    const level = progress?.items[item.id]
+    return level ? { ...item, rank: level.rank, max_rank: level.max_rank } : item
+  }), [view.mastery.items, progress])
+  const levels = progress?.items
+  const xpLeft = (item: { id: string }) => levels?.[item.id]?.xp_left
+  const heldXpLeft = items.reduce((sum, item) => sum + (item.quantity > 0 ? xpLeft(item) ?? 0 : 0), 0)
   const mastered = totals.reduce((sum, entry) => sum + entry.mastered, 0)
   const total = totals.reduce((sum, entry) => sum + entry.total, 0)
   const inArsenal = items.filter(item => item.quantity > 0).length
   const filtered = useMemo(() => {
     const query = search.trim().toLocaleLowerCase()
+    const xpOf = (item: { id: string }) => levels?.[item.id]?.xp_left
     return items
       .filter(item => !query || item.name.toLocaleLowerCase().includes(query))
       .filter(item => category === 'all' || item.category === category)
       .toSorted((left, right) => sort === 'arsenal-first'
         ? Number(right.quantity > 0) - Number(left.quantity > 0) || left.name.localeCompare(right.name)
+        : sort === 'closest' || sort === 'most-left'
+          // Levelled items first, by what is left on them; never-levelled ones after, by name.
+          ? Number(xpOf(left) === undefined) - Number(xpOf(right) === undefined)
+            || (sort === 'closest' ? 1 : -1) * ((xpOf(left) ?? 0) - (xpOf(right) ?? 0))
+            || left.name.localeCompare(right.name)
         : sort === 'category-asc'
           ? left.category.localeCompare(right.category) || left.name.localeCompare(right.name)
           : left.name.localeCompare(right.name))
-  }, [items, search, category, sort])
+  }, [items, search, category, sort, levels])
   const totalPages = pageCount(filtered.length)
   const currentPage = clampPage(page, filtered.length)
   const visibleItems = pageItems(filtered, currentPage)
@@ -867,7 +897,22 @@ function MasteryPage({ view, onSell, onUpdate, ordersBusy }: { view: AppView; on
       <p className="prose">Every piece of masterable equipment this account has yet to master: rank what it holds, find what it has never held.</p>
     </div>
 
-    {!available
+    <div className="tally mastery-sections" role="group" aria-label="Mastery section">
+      {([['equipment', 'Equipment'], ['star-chart', 'Star chart'], ['intrinsics', 'Intrinsics']] as const).map(([value, label]) => <button
+        type="button"
+        key={value}
+        aria-pressed={section === value}
+        onClick={() => setSection(value)}
+      >{label}</button>)}
+    </div>
+
+    {section !== 'equipment'
+      ? !progress?.synced_unix
+        ? <EmptyState title="Progress is read on the next inventory sync" detail="Refresh the inventory once under Full access with Warframe running. The star chart and intrinsics are kept from then on."/>
+        : section === 'star-chart'
+          ? <StarChartPanel chart={progress.star_chart} error={progress.star_chart_error}/>
+          : progress.intrinsics && <IntrinsicsPanel intrinsics={progress.intrinsics}/>
+      : !available
       ? <EmptyState title="Mastery needs an inventory read under Full access" detail="Refresh the inventory once under Full access. Companion and Overlay show the saved snapshot only."/>
       : <>
         <div className="assay-band">
@@ -875,6 +920,7 @@ function MasteryPage({ view, onSell, onUpdate, ordersBusy }: { view: AppView; on
           <BandCell kind="mastered" value={mastered} label="Mastered" note={total ? `${Math.round(mastered / total * 100)}% of ${total} masterable items` : 'No masterable items'}/>
           <BandCell kind="arsenal" value={inArsenal} label="In arsenal" note="Held and unranked: the quickest progress"/>
           <BandCell kind="missing" value={items.length - inArsenal} label="Never held"/>
+          {progress?.synced_unix ? <BandCell kind="xp-left" value={heldXpLeft} label="XP left on held items" note="Mastery still to earn from what you already own"/> : null}
         </div>
 
         <div className="register">

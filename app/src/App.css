@@ -1618,3 +1618,28 @@ svg.set-glyph { background: none; fill: currentColor; padding: .125rem; }
 .rarity-dot.uncommon { background: #c7cdd6; }
 .rarity-dot.rare { background: var(--gold); }
 .relic-note { margin: .5rem 0 0; font-size: .75rem; color: var(--platinum-deep); }
+
+/* Mastery extras */
+.mastery-sections { justify-self: start; }
+.planet-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--tight); grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); }
+.planet { background: var(--plate); border: 1px solid var(--rule); padding: .6rem .75rem; display: grid; gap: .4rem; align-content: start; }
+.planet-head { display: flex; gap: .6rem; align-items: baseline; }
+.planet-head b { color: var(--platinum); font-family: var(--face-mark); font-size: 1rem; flex: 1; }
+.planet-head span { font-family: var(--face-register); font-size: .8rem; color: var(--platinum-dim); }
+.planet-head .planet-steel { color: var(--platinum-deep); }
+.node-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.node-list li { display: flex; gap: .4rem; align-items: baseline; font-size: .8rem; color: var(--platinum-dim); }
+.node-list li > span { flex: 1; }
+.node-list small { color: var(--platinum-deep); }
+.node-list em { font-style: normal; font-size: .65rem; text-transform: uppercase; letter-spacing: .05em; padding: 0 .3rem; border: 1px solid currentColor; }
+.node-normal { color: var(--oxblood); }
+.node-steel { color: var(--gold); }
+.intrinsic-groups { display: grid; gap: var(--step); grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+.intrinsic-group { background: var(--plate); border: 1px solid var(--rule); padding: .75rem; }
+.intrinsic-group h3 { margin: 0 0 .5rem; font-family: var(--face-mark); color: var(--platinum); font-size: 1rem; }
+.intrinsic-group ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.intrinsic-group li { display: grid; grid-template-columns: 6.5rem 1fr 3rem; gap: .5rem; align-items: center; font-size: .82rem; color: var(--platinum-dim); }
+.intrinsic-group b { font-family: var(--face-register); text-align: right; color: var(--platinum); }
+.intrinsic-group b.maxed { color: #6fd28a; }
+.intrinsic-bar { height: .45rem; background: var(--well); border: 1px solid var(--rule); }
+.intrinsic-bar > span { display: block; height: 100%; background: #6fd28a; }

@@ -794,3 +794,53 @@ fn every_section_that_holds_a_build_is_read() {
         );
     }
 }
+
+#[test]
+fn decoding_with_facts_reads_star_chart_intrinsics_and_rank() {
+    let mut payload: serde_json::Value = serde_json::from_slice(&complete_payload()).unwrap();
+    let extra = serde_json::json!({
+        "PlayerLevel": 30,
+        "Missions": [
+            {"Tag": "SolNode1", "Completes": 4},
+            {"Tag": "SolNode2", "Completes": 1, "Tier": 1},
+            {"Completes": 9}
+        ],
+        "PlayerSkills": {"LPP_SPACE": 7, "LPS_PILOTING": 10, "LPS_DRIFT_COMBAT": 4}
+    });
+    payload
+        .as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().unwrap().clone());
+    let (_, facts) = InventoryJsonDecoder::default()
+        .decode_with_facts(&serde_json::to_vec(&payload).unwrap())
+        .expect("decodes");
+    let progress = facts.progress();
+    assert_eq!(progress.mastery_rank, Some(30));
+    assert_eq!(progress.nodes.len(), 2, "a row without a tag is skipped");
+    assert!(!progress.nodes[0].steel_path);
+    assert!(progress.nodes[1].steel_path);
+    assert_eq!(
+        progress.intrinsics.len(),
+        2,
+        "unspent point pools are not ranks"
+    );
+    assert_eq!(progress.intrinsics["LPS_PILOTING"], 10);
+}
+
+#[test]
+fn an_odd_progress_shape_does_not_fail_the_inventory() {
+    let mut payload: serde_json::Value = serde_json::from_slice(&complete_payload()).unwrap();
+    let extra = serde_json::json!({
+        "PlayerLevel": "thirty",
+        "Missions": "none",
+        "PlayerSkills": [1, 2]
+    });
+    payload
+        .as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().unwrap().clone());
+    let (_, facts) = InventoryJsonDecoder::default()
+        .decode_with_facts(&serde_json::to_vec(&payload).unwrap())
+        .expect("decodes");
+    assert_eq!(facts.progress(), &Default::default());
+}

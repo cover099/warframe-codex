@@ -112,6 +112,69 @@ pub struct MasteryFacts {
     pending: BTreeMap<String, u32>,
     /// Unveiled rivens with their rolled stats, which the snapshot collapses to a rank.
     rivens: Vec<crate::RivenRecord>,
+    /// Star chart, intrinsics and account rank. Boxed: it is carried inside every refresh result.
+    progress: Box<AccountProgress>,
+}
+
+/// One star chart node the account has completed.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, Deserialize)]
+pub struct NodeCompletion {
+    pub node: String,
+    pub completes: u32,
+    pub steel_path: bool,
+}
+
+/// What the account has done outside its equipment that mastery counts.
+#[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize, Deserialize)]
+pub struct AccountProgress {
+    pub nodes: Vec<NodeCompletion>,
+    /// Intrinsic skill → rank, as the game keys them (`LPS_PILOTING`, `LPS_DRIFT_COMBAT`).
+    pub intrinsics: BTreeMap<String, u32>,
+    pub mastery_rank: Option<u32>,
+}
+
+impl AccountProgress {
+    fn from_raw(
+        missions: &[serde_json::Value],
+        skills: &serde_json::Value,
+        level: &serde_json::Value,
+    ) -> Self {
+        let nodes = missions
+            .iter()
+            .filter_map(|row| {
+                Some(NodeCompletion {
+                    node: row.get("Tag")?.as_str()?.to_owned(),
+                    completes: row
+                        .get("Completes")
+                        .and_then(serde_json::Value::as_u64)
+                        .and_then(|count| u32::try_from(count).ok())
+                        .unwrap_or(0),
+                    steel_path: row
+                        .get("Tier")
+                        .and_then(serde_json::Value::as_u64)
+                        .is_some_and(|tier| tier >= 1),
+                })
+            })
+            .collect();
+        let intrinsics = skills
+            .as_object()
+            .map(|skills| {
+                skills
+                    .iter()
+                    // `LPP_` keys are unspent point pools, not ranks.
+                    .filter(|(key, _)| key.starts_with("LPS_"))
+                    .filter_map(|(key, value)| {
+                        Some((key.clone(), u32::try_from(value.as_u64()?).ok()?))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        Self {
+            nodes,
+            intrinsics,
+            mastery_rank: level.as_u64().and_then(|rank| u32::try_from(rank).ok()),
+        }
+    }
 }
 
 impl MasteryFacts {
@@ -120,7 +183,22 @@ impl MasteryFacts {
             xp,
             pending,
             rivens: Vec::new(),
+            progress: Box::default(),
         }
+    }
+
+    pub fn with_progress(mut self, progress: AccountProgress) -> Self {
+        self.progress = Box::new(progress);
+        self
+    }
+
+    pub fn progress(&self) -> &AccountProgress {
+        &self.progress
+    }
+
+    /// Affinity per item path, for every item the inventory reported any for.
+    pub fn all_xp(&self) -> &BTreeMap<String, u64> {
+        &self.xp
     }
 
     pub fn with_rivens(mut self, rivens: Vec<crate::RivenRecord>) -> Self {
@@ -186,6 +264,15 @@ struct RawXpEntry {
 #[serde(rename_all = "PascalCase")]
 struct RawInventory {
     last_inventory_sync: serde_json::Value,
+    /// Star chart progress: one row per node completed, `Tier` 1 once done on the Steel Path.
+    #[serde(default, deserialize_with = "rows")]
+    missions: Vec<serde_json::Value>,
+    /// Railjack and Drifter intrinsics, by skill. Read as a value so a shape this does not
+    /// expect costs these and not the inventory.
+    #[serde(default)]
+    player_skills: serde_json::Value,
+    #[serde(default)]
+    player_level: serde_json::Value,
     #[serde(default, deserialize_with = "rows")]
     suits: Vec<serde_json::Value>,
     #[serde(default, deserialize_with = "rows")]
@@ -396,6 +483,8 @@ impl InventoryJsonDecoder<'_> {
         // Before the `add_*` calls below take the sections.
         let installed = installed_copies(&raw);
         let rivens = crate::riven::extract_rivens(&raw.upgrades);
+        let progress =
+            AccountProgress::from_raw(&raw.missions, &raw.player_skills, &raw.player_level);
         let mut entries = BTreeMap::<String, AccumulatedEntry>::new();
         let report = &mut DecodeReport::default();
 
@@ -624,7 +713,9 @@ impl InventoryJsonDecoder<'_> {
             .map_err(|_| AcquisitionError::SnapshotInvalid)?;
         Ok((
             snapshot,
-            MasteryFacts::from_parts(affinity, pending).with_rivens(rivens),
+            MasteryFacts::from_parts(affinity, pending)
+                .with_rivens(rivens)
+                .with_progress(progress),
         ))
     }
 }

@@ -20,6 +20,7 @@ mod relic_values;
 mod reward_memory;
 mod reward_ui_memory;
 mod riven;
+mod star_chart;
 #[cfg(windows)]
 mod windows_proc;
 
@@ -39,8 +40,8 @@ pub use collection_prices::{
     dump_is_current, latest_dump, relic_base,
 };
 pub use inventory::{
-    INVENTORY_ENDPOINT, InventoryHttpTransport, InventoryJsonDecoder, MAX_INVENTORY_RESPONSE_BYTES,
-    MasteryFacts, mastery_rank,
+    AccountProgress, INVENTORY_ENDPOINT, InventoryHttpTransport, InventoryJsonDecoder,
+    MAX_INVENTORY_RESPONSE_BYTES, MasteryFacts, NodeCompletion, mastery_rank,
 };
 #[cfg(target_os = "linux")]
 pub use linux_proc::LinuxProc;
@@ -61,6 +62,10 @@ pub use reward_ui_memory::PersistentRewardResolver;
 pub use riven::{
     RIVEN_MAX_RANK, RivenRecord, RivenRoll, RivenStatView, RivenTables, RivenView, StatFormat,
     extract_rivens,
+};
+pub use star_chart::{
+    EXPORT_REGIONS_URL, IntrinsicRank, IntrinsicsView, MissingNode, PlanetProgress, StarChart,
+    StarChartView, fetch_export_regions, intrinsics,
 };
 #[cfg(windows)]
 pub use windows_proc::WindowsProc;
