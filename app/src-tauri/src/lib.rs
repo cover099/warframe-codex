@@ -49,6 +49,7 @@ mod reward_observer;
 mod reward_ocr;
 pub mod reward_recognition;
 mod reward_source;
+mod rivens;
 // The updater serves desktop bundles only (AppImage, NSIS); its dependency
 // is likewise absent on mobile, so everything referencing it gates together.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -1762,6 +1763,7 @@ impl AcquisitionPort for ProductionAcquisition {
         let attempt = InventoryAcquirer::new(&procfs, &procfs, transport).acquire(catalog.index());
         match attempt {
             Ok(result) => {
+                rivens::save(&self.app_data, result.mastery_facts().rivens());
                 let meta = SnapshotMeta::new(
                     observed_at,
                     "unknown".to_owned(),
@@ -2228,6 +2230,9 @@ pub fn run() {
             create_order,
             set_order_quantity,
             update_order,
+            rivens::get_rivens,
+            rivens::get_riven_prices,
+            rivens::list_riven,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             update::get_version_info,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]

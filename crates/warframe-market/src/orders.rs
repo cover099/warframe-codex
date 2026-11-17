@@ -310,7 +310,7 @@ pub fn create_order(
     write_outcome(response, token)
 }
 
-fn write_outcome(
+pub(crate) fn write_outcome(
     response: crate::MarketResponse,
     token: &MarketToken,
 ) -> Result<MarketToken, MarketError> {

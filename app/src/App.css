@@ -160,7 +160,7 @@
 
 /* Navigation as a full-width row of hallmark cartouches. Six equal destinations fit without
    horizontal scrolling at the regular desktop width. */
-.hallmark-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--hair); min-width: 0; }
+.hallmark-row { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: var(--hair); min-width: 0; }
 
 .punch {
   flex: none; padding: 1px 0 0; border: 0; border-radius: 0; background: var(--rule);
@@ -1503,3 +1503,78 @@ svg.set-glyph { background: none; fill: currentColor; padding: .125rem; }
 .update-channel summary { cursor: pointer; padding: .3em 0; min-height: 24px; }
 .update-channel .check-row { margin-top: .4em; }
 .capture-status:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
+/* Rivens */
+.riven-layout { display: grid; gap: var(--step); grid-template-columns: minmax(0, 1fr); align-items: start; }
+.riven-layout.open { grid-template-columns: minmax(0, 1fr) minmax(20rem, 28rem); }
+@media (max-width: 900px) { .riven-layout.open { grid-template-columns: minmax(0, 1fr); } }
+.riven-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--tight); grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); }
+.riven-grid > li { display: grid; }
+.riven-card { display: grid; gap: var(--tight); align-content: start; text-align: left; padding: .75rem .85rem; background: var(--plate); border: 1px solid var(--rule); color: var(--platinum-dim); font: inherit; cursor: pointer; }
+.riven-card:hover { border-color: var(--rule-bright); }
+.riven-card.active { border-color: var(--platinum-deep); background: var(--raised); }
+.riven-title { color: var(--platinum); font-family: var(--face-mark); font-size: 1.05rem; }
+.riven-title b, .riven-detail h2 span { color: #b79cf2; font-weight: 600; }
+.riven-stats { display: grid; gap: 2px; font-size: .85rem; }
+.riven-stat { display: flex; gap: .45rem; align-items: baseline; color: #8fd39a; }
+.riven-stat.curse, .riven-rolls .curse .riven-roll-name { color: var(--oxblood); }
+.riven-foot { display: flex; justify-content: space-between; gap: var(--tight); font-family: var(--face-register); font-size: .75rem; color: var(--platinum-deep); border-top: 1px solid var(--rule); padding-top: .4rem; }
+.riven-grade { display: inline-block; min-width: 1.9rem; text-align: center; font-family: var(--face-register); font-size: .72rem; font-weight: 700; padding: 0 .2rem; border: 1px solid currentColor; }
+.grade-a { color: #6fd28a; }
+.grade-b { color: var(--gold); }
+.grade-c { color: #e39a4f; }
+.grade-f { color: var(--oxblood); }
+.riven-bar > .grade-a { background: #6fd28a; }
+.riven-bar > .grade-b { background: var(--gold); }
+.riven-bar > .grade-c { background: #e39a4f; }
+.riven-bar > .grade-f { background: var(--oxblood); }
+.riven-detail { position: sticky; top: var(--step); display: grid; gap: var(--step); padding: var(--step); background: var(--raised); border: 1px solid var(--rule-bright); }
+.riven-detail-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--step); align-items: start; }
+.riven-detail-head img { width: 5rem; height: 5rem; object-fit: contain; background: var(--well); border: 1px solid var(--rule); }
+.riven-detail h2 { margin: 0 0 .4rem; font-family: var(--face-mark); font-size: 1.3rem; color: var(--platinum); }
+.riven-facts { display: flex; flex-wrap: wrap; gap: .3rem var(--step); margin: 0; font-size: .8rem; }
+.riven-facts div { display: flex; gap: .3rem; }
+.riven-facts dt { color: var(--platinum-deep); }
+.riven-facts dd { margin: 0; color: var(--platinum); font-family: var(--face-register); }
+.riven-close { background: none; border: 1px solid var(--rule); color: var(--platinum-dim); width: 2rem; height: 2rem; font-size: 1.1rem; cursor: pointer; }
+.riven-close:hover { color: var(--platinum); border-color: var(--rule-bright); }
+.riven-level { display: flex; flex-wrap: wrap; align-items: center; gap: var(--tight); font-size: .8rem; color: var(--platinum-deep); }
+.riven-level .tally button { min-width: 1.9rem; padding: .2rem .4rem; }
+.riven-rolls { list-style: none; margin: 0; padding: 0; display: grid; gap: .55rem; }
+.riven-rolls li { display: grid; gap: .3rem .5rem; padding: .55rem .65rem; background: var(--plate); border: 1px solid var(--rule); }
+.riven-roll-name { grid-area: name; color: #8fd39a; font-size: .9rem; }
+.riven-rolls .riven-grade { grid-area: grade; }
+.riven-rolls li { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "name name grade" "lo bar hi"; }
+.riven-bar-end { font-family: var(--face-register); font-size: .72rem; color: var(--platinum-deep); }
+.riven-bar-end.lo { grid-area: lo; }
+.riven-bar-end.hi { grid-area: hi; text-align: right; }
+.riven-bar { grid-area: bar; align-self: center; height: .45rem; background: var(--well); border: 1px solid var(--rule); }
+.riven-bar > span { display: block; height: 100%; }
+.riven-price-line { font-size: .8rem; color: var(--platinum-dim); }
+.riven-price-line b { color: var(--platinum); font-family: var(--face-register); }
+.riven-market { display: grid; gap: var(--tight); border-top: 1px solid var(--rule); padding-top: var(--step); }
+.riven-market h3 { margin: 0; font-family: var(--face-mark); font-size: 1rem; color: var(--platinum); }
+.riven-market h4 { margin: 0 0 .3rem; font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--platinum-deep); }
+.riven-market-note { margin: 0; font-size: .78rem; color: var(--platinum-deep); }
+.riven-listings ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.riven-listings li { display: grid; grid-template-columns: 3.6rem minmax(0, 1fr) auto; gap: .6rem; align-items: start; padding: .4rem .55rem; background: var(--plate); border: 1px solid var(--rule); font-size: .76rem; }
+.riven-listing-price { font-family: var(--face-register); font-size: .9rem; font-weight: 700; color: var(--platinum); }
+.riven-listing-price small { font-size: .65rem; color: var(--gold); font-weight: 400; }
+.riven-listing-body { display: grid; gap: 1px; min-width: 0; }
+.riven-listing-name { color: #b79cf2; text-transform: capitalize; }
+.riven-listing-stats { display: flex; flex-wrap: wrap; gap: 0 .6rem; color: #8fd39a; }
+.riven-listing-stats .curse { color: var(--oxblood); }
+.riven-listing-seller { display: grid; grid-template-columns: auto 1fr; gap: 0 .35rem; align-items: center; color: var(--platinum-dim); text-align: right; max-width: 9rem; overflow-wrap: anywhere; }
+.riven-listing-seller small { grid-column: 1 / -1; color: var(--platinum-deep); font-size: .68rem; }
+.seller-dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--platinum-deep); }
+.seller-dot.ingame { background: #b79cf2; }
+.seller-dot.online { background: #6fd28a; }
+.riven-unrolled { color: var(--gold); }
+.tally button small { color: var(--platinum-deep); margin-left: .25rem; }
+.riven-sell { display: grid; gap: var(--tight); border-top: 1px solid var(--rule); padding-top: var(--step); }
+.riven-sell h3 { margin: 0; font-family: var(--face-mark); font-size: 1rem; color: var(--platinum); }
+.riven-sell form { display: flex; gap: var(--tight); align-items: center; flex-wrap: wrap; }
+.riven-sell label { display: flex; align-items: center; gap: .4rem; font-size: .85rem; color: var(--platinum-dim); }
+.riven-sell input { width: 7rem; padding: .4rem .5rem; background: var(--well); border: 1px solid var(--rule-bright); color: var(--platinum); font-family: var(--face-register); font-size: .95rem; }
+.riven-sell-ok { margin: 0; font-size: .8rem; color: #6fd28a; }
+.riven-sell-error { margin: 0; font-size: .8rem; color: var(--oxblood); }

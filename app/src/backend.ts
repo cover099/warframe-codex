@@ -145,3 +145,19 @@ export const getVersionInfo = () => invoke<VersionInfo>('get_version_info')
 export const updateCheck = (feed: string) => invoke<CheckResult>('update_check', { feed })
 export const updateDownloadAndInstall = (feed: string, expectedVersion: string) =>
   invoke<UpdateSummary>('update_download_and_install', { feed, expectedVersion })
+
+export type RivenStatFormat = 'percent' | 'multiplier' | 'plain'
+/** Values are at rank 8, as fractions (0.262 is 26.2%); scale by (rank + 1) / 9 for another rank. */
+export interface RivenStat { tag: string; label: string; format: RivenStatFormat; curse: boolean; max_rank_value: number; max_rank_min: number; max_rank_max: number; roll_percent: number; grade: string; known: boolean }
+export interface Riven { id: string; weapon: string; weapon_path: string; weapon_image: string | null; name: string; rank: number; max_rank: number; rerolls: number; mastery_req: number; polarity: string | null; drain: number; disposition: number; stats: RivenStat[] }
+export interface RivensView { synced_unix: number | null; catalog_ready: boolean; rivens: Riven[]; unreadable: number }
+export const getRivens = () => invoke<RivensView>('get_rivens')
+
+export type SellerStatus = 'ingame' | 'online' | 'offline'
+export interface RivenListing { id: string; price: number; auction: boolean; seller: string; status: SellerStatus; reputation: number; name: string; stats: Array<{ name: string; value: number; positive: boolean }>; mastery_req: number | null; rerolls: number | null; rank: number | null; polarity: string | null }
+export interface RivenPrices { slug: string; cheapest: RivenListing[]; cheapest_ingame: RivenListing[]; listed: number }
+/** `null` when warframe.market lists no rivens for the weapon. */
+/** `opened`: the player opened one of this weapon's rivens, so fetch now and fresher. */
+export const getRivenPrices = (weaponPath: string, opened = false) => invoke<RivenPrices | null>('get_riven_prices', { weaponPath, opened })
+/** List one of the player's own rivens for direct sale at a fixed price. */
+export const listRiven = (rivenId: string, platinum: number) => invoke<void>('list_riven', { rivenId, platinum })

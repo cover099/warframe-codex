@@ -18,6 +18,7 @@ mod orchestrator;
 mod relic_catalog;
 mod reward_memory;
 mod reward_ui_memory;
+mod riven;
 #[cfg(windows)]
 mod windows_proc;
 
@@ -55,6 +56,10 @@ pub use reward_memory::{
     RewardResolution, resolve_reward_choices,
 };
 pub use reward_ui_memory::PersistentRewardResolver;
+pub use riven::{
+    RIVEN_MAX_RANK, RivenRecord, RivenRoll, RivenStatView, RivenTables, RivenView, StatFormat,
+    extract_rivens,
+};
 #[cfg(windows)]
 pub use windows_proc::WindowsProc;
 

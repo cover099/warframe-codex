@@ -31,6 +31,12 @@ pub use credential_store::{
 mod items;
 pub use items::{Listing, MAX_ITEMS_BYTES, MarketItems};
 
+mod rivens;
+pub use rivens::{
+    NewRivenAttribute, NewRivenAuction, RivenListing, RivenListingStat, RivenPrices,
+    RivenReference, SellerStatus, create_riven_auction,
+};
+
 mod orders;
 pub use orders::{
     MAX_ORDERS_BYTES, MarketOrder, NewSellOrder, OrderKind, create_order, delete_order, list_mine,

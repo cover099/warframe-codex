@@ -45,10 +45,11 @@ import { bootUpdateChecks } from './updateStore'
 import { version as APP_VERSION } from '../package.json'
 import { UpdateMark, UpdatesSetting } from './UpdateSettings'
 import { reportBlockVisible } from './reportable'
+import RivensPage from './RivensPage'
 import { AccessSelector } from './AccessSelector'
 import { accessMode } from './access'
 
-type Page = 'collection' | 'mastery' | 'rewards' | 'orders' | 'diagnostics' | 'settings' | 'about'
+type Page = 'collection' | 'mastery' | 'rivens' | 'rewards' | 'orders' | 'diagnostics' | 'settings' | 'about'
 type Ownership = 'all' | 'owned' | 'mastered' | 'missing' | 'tradeable'
 type Sort = 'name-asc' | 'quantity-desc' | 'category-asc' | 'mastery-asc' | 'platinum-desc' | 'ducats-desc'
 
@@ -92,6 +93,7 @@ function shortDumpDate(isoDate: string): string {
 const pageLabel: Record<Page, string> = {
   collection: 'Collection',
   mastery: 'Mastery',
+  rivens: 'Rivens',
   rewards: 'Rewards',
   orders: 'Orders',
   diagnostics: 'Diagnostics',
@@ -108,6 +110,8 @@ function Mark({ name, className = 'punch-glyph' }: { name: Page | 'refresh' | 's
     collection: <><path d="M3 4h18M3 10h13M3 16h18M3 22h9"/></>,
     // A ledger with its ticks: three rules, each struck off where the account has mastered it.
     mastery: <><path d="M3 5.5l2.5 2.5L10 3.5M13 6h8"/><path d="M3 13l2.5 2.5L10 11M13 13.5h8"/><path d="M3 20.5l2.5 2.5L10 18.5M13 21h8"/></>,
+    // A riven's own silhouette: a twisted shard.
+    rivens: <><path d="M9 2l6 4-3 6 5 4-6 6 1-7-5-3z"/></>,
     rewards: <><circle cx="12" cy="14.5" r="7.5"/><path d="M12 7V1.5M9 4h6"/></>,
     orders: <><path d="M3 3h18v6H3z"/><path d="M6 9v12h12V9M10 13h4"/></>,
     diagnostics: <><path d="M2 21h20M6 21 14 3M11 21 19 3"/></>,
@@ -456,14 +460,14 @@ function App() {
           message or refresh action from clipping the active page. */}
       <div className="masthead-top" data-tauri-drag-region="deep">
         <div className="office">
-          <span className="office-name">TennoScope</span>
+          <span className="office-name">TennoScope Local</span>
           <span className="office-role">Local assay register</span>
         </div>
         <WindowControls/>
       </div>
       <div className="masthead-work">
         <nav className="hallmark-row" aria-label="Primary">
-          {(['collection', 'mastery', 'rewards', 'orders', 'diagnostics', 'settings', 'about'] as const).map(item => <button
+          {(['collection', 'mastery', 'rivens', 'rewards', 'orders', 'diagnostics', 'settings', 'about'] as const).map(item => <button
             key={item}
             type="button"
             aria-label={pageLabel[item]}
@@ -513,6 +517,7 @@ function App() {
           })
         }} onSell={ordersSell} onUpdate={ordersUpdate} ordersBusy={ordersBusy}/>}
         {page === 'mastery' && <MasteryPage view={view} onSell={ordersSell} onUpdate={ordersUpdate} ordersBusy={ordersBusy}/>}
+        {page === 'rivens' && <RivensPage/>}
         {page === 'rewards' && <RewardPage view={view} effectiveMode={effectiveMode}/>}
         {page === 'orders' && <OrdersView
           account={view.market_account}
@@ -547,7 +552,7 @@ function SetupScreen({ selected, busy, error, onSelect, onContinue }: { selected
   return <main className="certificate">
     <section className="certificate-sheet" aria-labelledby="setup-title">
       <div className="office">
-        <span className="office-name">TennoScope</span>
+        <span className="office-name">TennoScope Local</span>
         <span className="office-role">One-time setup</span>
       </div>
       <h1 id="setup-title" className="mark">Choose Warframe access</h1>

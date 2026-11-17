@@ -110,11 +110,27 @@ impl<'a> InventoryJsonDecoder<'a> {
 pub struct MasteryFacts {
     xp: BTreeMap<String, u64>,
     pending: BTreeMap<String, u32>,
+    /// Unveiled rivens with their rolled stats, which the snapshot collapses to a rank.
+    rivens: Vec<crate::RivenRecord>,
 }
 
 impl MasteryFacts {
     pub fn from_parts(xp: BTreeMap<String, u64>, pending: BTreeMap<String, u32>) -> Self {
-        Self { xp, pending }
+        Self {
+            xp,
+            pending,
+            rivens: Vec::new(),
+        }
+    }
+
+    pub fn with_rivens(mut self, rivens: Vec<crate::RivenRecord>) -> Self {
+        self.rivens = rivens;
+        self
+    }
+
+    /// The unveiled rivens the inventory reported.
+    pub fn rivens(&self) -> &[crate::RivenRecord] {
+        &self.rivens
     }
 
     /// The affinity the inventory reports for an item, or 0 when it reports none.
@@ -379,6 +395,7 @@ impl InventoryJsonDecoder<'_> {
         }
         // Before the `add_*` calls below take the sections.
         let installed = installed_copies(&raw);
+        let rivens = crate::riven::extract_rivens(&raw.upgrades);
         let mut entries = BTreeMap::<String, AccumulatedEntry>::new();
         let report = &mut DecodeReport::default();
 
@@ -605,7 +622,10 @@ impl InventoryJsonDecoder<'_> {
         }
         let snapshot = InventorySnapshot::coherent(domain_entries)
             .map_err(|_| AcquisitionError::SnapshotInvalid)?;
-        Ok((snapshot, MasteryFacts::from_parts(affinity, pending)))
+        Ok((
+            snapshot,
+            MasteryFacts::from_parts(affinity, pending).with_rivens(rivens),
+        ))
     }
 }
 

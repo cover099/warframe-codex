@@ -1,9 +1,9 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "TennoScope",
-  "mainBinaryName": "tennoscope",
+  "productName": "TennoScope Local",
+  "mainBinaryName": "tennoscope-local",
   "version": "0.14.0",
-  "identifier": "io.github.deftera186.tennoscope",
+  "identifier": "local.tennoscope-local",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:5173",
