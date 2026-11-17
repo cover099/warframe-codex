@@ -37,6 +37,13 @@ where known, where to start.
 - **Star chart node names for Railjack** are not resolved (none of them give mastery, so they are
   not listed, but a future completion view would need them).
 
+## Arsenal
+
+- **Arsenal and Underframe builds "could use some work"** (user, 2026-11-17): no specifics yet;
+  ask what bothers them before changing it. Candidates: compare a build's mods with the item's own
+  loadout, show builds for frames not owned, slot layout instead of a flat list, polarities
+  (`Polarity` field is read but not shown), Incarnon evolutions (`SkillTree`), focus lens.
+
 ## Rivens
 
 - **Riven roll overlay** (grade a riven while rerolling, over the game): not started. Needs OCR of
