@@ -17,13 +17,13 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 use warframe_acquisition::{RivenRecord, RivenTables, RivenView};
 
-const RIVENS_FILE: &str = "rivens.json";
+pub(crate) const RIVENS_FILE: &str = "rivens.json";
 const CATALOG_FILE: &str = "catalog/catalog-generation.json";
 
 #[derive(Serialize, Deserialize)]
-struct SavedRivens {
+pub(crate) struct SavedRivens {
     synced_unix: u64,
-    rivens: Vec<RivenRecord>,
+    pub(crate) rivens: Vec<RivenRecord>,
 }
 
 /// Write the rivens one sync found. A failure is logged and otherwise ignored: losing the riven
@@ -59,7 +59,7 @@ pub fn save(app_data: &Path, rivens: &[RivenRecord]) {
 type TableCache = Mutex<Option<(SystemTime, Arc<RivenTables>)>>;
 static TABLES: TableCache = Mutex::new(None);
 
-fn tables(app_data: &Path) -> Option<Arc<RivenTables>> {
+pub(crate) fn tables(app_data: &Path) -> Option<Arc<RivenTables>> {
     let path: PathBuf = app_data.join(CATALOG_FILE);
     let modified = fs::metadata(&path).and_then(|meta| meta.modified()).ok()?;
     let mut cache = TABLES.lock().ok()?;

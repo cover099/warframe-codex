@@ -114,6 +114,8 @@ pub struct MasteryFacts {
     rivens: Vec<crate::RivenRecord>,
     /// Star chart, intrinsics and account rank. Boxed: it is carried inside every refresh result.
     progress: Box<AccountProgress>,
+    /// Gear with its loadouts.
+    arsenal: Box<crate::Arsenal>,
 }
 
 /// One star chart node the account has completed.
@@ -206,6 +208,7 @@ impl MasteryFacts {
             pending,
             rivens: Vec::new(),
             progress: Box::default(),
+            arsenal: Box::default(),
         }
     }
 
@@ -216,6 +219,15 @@ impl MasteryFacts {
 
     pub fn progress(&self) -> &AccountProgress {
         &self.progress
+    }
+
+    pub fn with_arsenal(mut self, arsenal: crate::Arsenal) -> Self {
+        self.arsenal = Box::new(arsenal);
+        self
+    }
+
+    pub fn arsenal(&self) -> &crate::Arsenal {
+        &self.arsenal
     }
 
     /// Affinity per item path, for every item the inventory reported any for.
@@ -510,6 +522,26 @@ impl InventoryJsonDecoder<'_> {
         // Before the `add_*` calls below take the sections.
         let installed = installed_copies(&raw);
         let rivens = crate::riven::extract_rivens(&raw.upgrades);
+        // The gear sections, by the names the inventory uses, before the holdings take them.
+        let arsenal = crate::arsenal::extract_arsenal(&serde_json::json!({
+            "Suits": raw.suits,
+            "LongGuns": raw.long_guns,
+            "Pistols": raw.pistols,
+            "Melee": raw.melee,
+            "Sentinels": raw.sentinels,
+            "SentinelWeapons": raw.sentinel_weapons,
+            "KubrowPets": raw.kubrow_pets,
+            "MoaPets": raw.moa_pets,
+            "SpaceSuits": raw.space_suits,
+            "SpaceGuns": raw.space_guns,
+            "SpaceMelee": raw.space_melee,
+            "MechSuits": raw.mech_suits,
+            "OperatorAmps": raw.operator_amps,
+            "Hoverboards": raw.hoverboards,
+            "SpecialItems": raw.special_items,
+            "CrewShipWeapons": raw.crew_ship_weapons,
+            "Upgrades": raw.upgrades,
+        }));
         let progress = AccountProgress::from_raw(
             &raw.missions,
             &raw.player_skills,
@@ -747,7 +779,8 @@ impl InventoryJsonDecoder<'_> {
             snapshot,
             MasteryFacts::from_parts(affinity, pending)
                 .with_rivens(rivens)
-                .with_progress(progress),
+                .with_progress(progress)
+                .with_arsenal(arsenal),
         ))
     }
 }

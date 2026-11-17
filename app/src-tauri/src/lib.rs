@@ -31,6 +31,7 @@ use warframe_acquisition::LinuxProc as GameMemory;
 use warframe_acquisition::WindowsProc as GameMemory;
 
 mod access;
+mod arsenal;
 mod foundry;
 mod kiosk_geometry;
 mod kiosk_log;
@@ -1769,6 +1770,7 @@ impl AcquisitionPort for ProductionAcquisition {
             Ok(result) => {
                 rivens::save(&self.app_data, result.mastery_facts().rivens());
                 mastery_progress::save(&self.app_data, result.mastery_facts());
+                arsenal::save(&self.app_data, result.mastery_facts().arsenal());
                 let meta = SnapshotMeta::new(
                     observed_at,
                     "unknown".to_owned(),
@@ -2246,6 +2248,7 @@ pub fn run() {
             foundry::get_foundry_sources,
             foundry::get_wiki_guide,
             foundry::get_vendor_plan,
+            arsenal::get_arsenal,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             update::get_version_info,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]

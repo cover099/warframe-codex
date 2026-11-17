@@ -46,13 +46,14 @@ import { version as APP_VERSION } from '../package.json'
 import { UpdateMark, UpdatesSetting } from './UpdateSettings'
 import { reportBlockVisible } from './reportable'
 import MasteryPage, { type FoundryFocus } from './MasteryPage'
+import ArsenalPage from './ArsenalPage'
 import FoundryPage from './FoundryPage'
 import RelicsPage from './RelicsPage'
 import RivensPage from './RivensPage'
 import { AccessSelector } from './AccessSelector'
 import { accessMode } from './access'
 
-type Page = 'collection' | 'mastery' | 'foundry' | 'rivens' | 'relics' | 'rewards' | 'orders' | 'diagnostics' | 'settings' | 'about'
+type Page = 'collection' | 'mastery' | 'foundry' | 'arsenal' | 'rivens' | 'relics' | 'rewards' | 'orders' | 'diagnostics' | 'settings' | 'about'
 type Ownership = 'all' | 'owned' | 'mastered' | 'missing' | 'tradeable'
 type Sort = 'name-asc' | 'quantity-desc' | 'category-asc' | 'mastery-asc' | 'platinum-desc' | 'ducats-desc'
 
@@ -97,6 +98,7 @@ const pageLabel: Record<Page, string> = {
   collection: 'Collection',
   mastery: 'Mastery',
   foundry: 'Foundry',
+  arsenal: 'Arsenal',
   rivens: 'Rivens',
   relics: 'Relics',
   rewards: 'Rewards',
@@ -117,6 +119,8 @@ function Mark({ name, className = 'punch-glyph' }: { name: Page | 'refresh' | 's
     mastery: <><path d="M3 5.5l2.5 2.5L10 3.5M13 6h8"/><path d="M3 13l2.5 2.5L10 11M13 13.5h8"/><path d="M3 20.5l2.5 2.5L10 18.5M13 21h8"/></>,
     // A riven's own silhouette: a twisted shard.
     rivens: <><path d="M9 2l6 4-3 6 5 4-6 6 1-7-5-3z"/></>,
+    // A crossed blade and barrel.
+    arsenal: <><path d="M4 20 18 6M15 3h6v6"/><path d="M3 9h9v3H3zM6 12v5"/></>,
     // An anvil.
     foundry: <><path d="M3 7h14l4 3h-6v4H7v-4L3 7z"/><path d="M8 14l-2 7h12l-2-7"/></>,
     // A relic's hexagonal casing around its core.
@@ -477,7 +481,7 @@ function App() {
       </div>
       <div className="masthead-work">
         <nav className="hallmark-row" aria-label="Primary">
-          {(['collection', 'mastery', 'foundry', 'rivens', 'relics', 'rewards', 'orders', 'diagnostics', 'settings', 'about'] as const).map(item => <button
+          {(['collection', 'mastery', 'foundry', 'arsenal', 'rivens', 'relics', 'rewards', 'orders', 'diagnostics', 'settings', 'about'] as const).map(item => <button
             key={item}
             type="button"
             aria-label={pageLabel[item]}
@@ -528,6 +532,7 @@ function App() {
         }} onSell={ordersSell} onUpdate={ordersUpdate} ordersBusy={ordersBusy}/>}
         {page === 'mastery' && <MasteryPage view={view} onOpenFoundry={next => { setFoundryFocus({ ...next, nonce: Date.now() }); openPage('foundry') }}/>}
         {page === 'foundry' && <FoundryPage focus={foundryFocus}/>}
+        {page === 'arsenal' && <ArsenalPage/>}
         {page === 'rivens' && <RivensPage/>}
         {page === 'relics' && <RelicsPage/>}
         {page === 'rewards' && <RewardPage view={view} effectiveMode={effectiveMode}/>}

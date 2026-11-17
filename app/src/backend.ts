@@ -224,3 +224,9 @@ export interface VendorPurchase { item_path: string; item: string; part: string 
 export interface CurrencyPlan { currency: VendorCurrency; held: number | null; cost: number; credits: number; frame_parts: number; weapon_parts: number; whole: number; vendors: string[]; purchases: VendorPurchase[] }
 export interface VendorsView { ready: boolean; currencies: CurrencyPlan[] }
 export const getVendorPlan = () => invoke<VendorsView>('get_vendor_plan')
+
+export interface ArsenalSlot { name: string; kind: 'mod' | 'arcane' | 'riven'; rank: number; max_rank: number | null; riven: Riven | null }
+export interface ArsenalLoadout { name: string | null; slots: ArsenalSlot[] }
+export interface ArsenalItem { id: string; section: string; path: string; name: string; custom_name: string | null; image_name: string | null; rank: number | null; max_rank: number; forma: number; catalyst: boolean; exilus: boolean; arcane_slot: boolean; incarnon: boolean; gilded: boolean; shards: string[]; loadouts: ArsenalLoadout[]; has_riven: boolean }
+export interface ArsenalView { synced_unix: number | null; seen_fields: string[]; items: ArsenalItem[] }
+export const getArsenal = () => invoke<ArsenalView>('get_arsenal')

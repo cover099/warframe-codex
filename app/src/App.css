@@ -160,7 +160,7 @@
 
 /* Navigation as a full-width row of hallmark cartouches. Six equal destinations fit without
    horizontal scrolling at the regular desktop width. */
-.hallmark-row { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: var(--hair); min-width: 0; }
+.hallmark-row { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: var(--hair); min-width: 0; }
 
 .punch {
   flex: none; padding: 1px 0 0; border: 0; border-radius: 0; background: var(--rule);
@@ -1762,3 +1762,16 @@ li.have .foundry-component b { color: #6fd28a; }
 .vendor-row .resource-name { display: grid; gap: 1px; }
 .vendor-row .resource-name small { font-family: var(--face-text); font-size: .7rem; color: var(--platinum-deep); }
 .vendor-meta { color: var(--platinum-deep); font-size: .7rem; }
+
+/* Arsenal */
+.badge-riven { color: #b79cf2; }
+.arsenal-slots { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.arsenal-slots > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem .5rem; padding: .35rem .55rem; background: var(--plate); border: 1px solid var(--rule); font-size: .82rem; color: var(--platinum); }
+.arsenal-slots > li small { color: var(--platinum-deep); font-family: var(--face-register); font-size: .7rem; }
+.arsenal-slots > li.slot-riven { border-left: 3px solid #b79cf2; }
+.arsenal-slots > li.slot-arcane { border-left: 3px solid var(--gold); }
+.arsenal-riven { grid-column: 1 / -1; list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; font-size: .74rem; color: #8fd39a; }
+.arsenal-riven .curse { color: var(--oxblood); }
+.arsenal-fields summary { cursor: pointer; color: var(--platinum-dim); font-size: .8rem; }
+.arsenal-field-list { font-family: var(--face-register); font-size: .72rem; color: var(--platinum-deep); line-height: 1.5; }
+.riven-detail h2 small { font-size: .75rem; color: var(--platinum-deep); }

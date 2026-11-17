@@ -5,6 +5,7 @@ use std::{error::Error, fmt};
 use warframe_domain::InventorySnapshot;
 use zeroize::Zeroizing;
 
+mod arsenal;
 mod authorization;
 mod catalog;
 mod catalog_cache;
@@ -27,6 +28,10 @@ mod wiki;
 #[cfg(windows)]
 mod windows_proc;
 
+pub use arsenal::{
+    ARSENAL_SECTIONS, Arsenal, ArsenalItem, Loadout, SlotRef, UpgradeCopy, extract_arsenal,
+    features,
+};
 pub use authorization::AuthorizationScanner;
 pub use catalog::{
     CatalogError, CatalogIndex, CatalogMetadata, ComponentKind, DucatTable, Recipe,
