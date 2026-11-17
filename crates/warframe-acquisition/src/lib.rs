@@ -22,6 +22,7 @@ mod reward_memory;
 mod reward_ui_memory;
 mod riven;
 mod star_chart;
+mod wiki;
 #[cfg(windows)]
 mod windows_proc;
 
@@ -72,6 +73,7 @@ pub use star_chart::{
     EXPORT_REGIONS_URL, IntrinsicRank, IntrinsicsView, MissingNode, PlanetProgress, StarChart,
     StarChartView, fetch_export_regions, intrinsics,
 };
+pub use wiki::{GuideLine, WIKI_BASE, fetch_page_text, guide_from_text, page_url};
 #[cfg(windows)]
 pub use windows_proc::WindowsProc;
 

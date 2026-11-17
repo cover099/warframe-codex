@@ -199,3 +199,91 @@ pub async fn get_foundry_sources(
     .await
     .map_err(|_| "foundry task failed".to_owned())?
 }
+
+const WIKI_FILE: &str = "wiki-guides.json";
+/// How long a guide, or the lack of one, is reused before the wiki is asked again.
+const WIKI_TTL_SECS: u64 = 7 * 24 * 60 * 60;
+
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+struct WikiCache {
+    guides: std::collections::HashMap<String, (u64, Option<Vec<warframe_acquisition::GuideLine>>)>,
+}
+static WIKI_LOCK: Mutex<()> = Mutex::new(());
+
+#[derive(Serialize)]
+pub struct WikiGuideView {
+    url: String,
+    /// `None` when the page has no how-to-get section, or there is no such page.
+    guide: Option<Vec<warframe_acquisition::GuideLine>>,
+}
+
+fn now_unix() -> u64 {
+    SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or(0)
+}
+
+/// The wiki's how-to-get section for a page, cached on disk for a week.
+#[tauri::command]
+pub async fn get_wiki_guide(
+    title: String,
+    state: State<'_, SharedRuntime>,
+) -> Result<WikiGuideView, String> {
+    let app_data = state
+        .lock()
+        .map_err(|_| "application state is unavailable".to_owned())?
+        .app_data
+        .clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = app_data.join(WIKI_FILE);
+        let url = warframe_acquisition::page_url(&title);
+        let read_cache = || -> WikiCache {
+            fs::read(&path)
+                .ok()
+                .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+                .unwrap_or_default()
+        };
+        let cached = {
+            let _guard = WIKI_LOCK.lock().map_err(|_| "wiki cache unavailable")?;
+            read_cache().guides.remove(&title)
+        };
+        if let Some((fetched, guide)) = &cached
+            && now_unix().saturating_sub(*fetched) < WIKI_TTL_SECS
+        {
+            return Ok(WikiGuideView {
+                url,
+                guide: guide.clone(),
+            });
+        }
+        let guide = match warframe_acquisition::fetch_page_text(&title) {
+            Ok(text) => text
+                .as_deref()
+                .and_then(warframe_acquisition::guide_from_text),
+            // Offline: an old guide beats none.
+            Err(error) => {
+                return cached
+                    .map(|(_, guide)| WikiGuideView {
+                        url: url.clone(),
+                        guide,
+                    })
+                    .ok_or(error);
+            }
+        };
+        let _guard = WIKI_LOCK.lock().map_err(|_| "wiki cache unavailable")?;
+        let mut cache = read_cache();
+        cache.guides.insert(title, (now_unix(), guide.clone()));
+        if let Ok(bytes) = serde_json::to_vec(&cache)
+            && let Err(error) = atomicwrites::AtomicFile::new(
+                &path,
+                atomicwrites::OverwriteBehavior::AllowOverwrite,
+            )
+            .write(|file| std::io::Write::write_all(file, &bytes))
+        {
+            log::warn!("foundry: wiki cache write failed: {error}");
+        }
+        Ok(WikiGuideView { url, guide })
+    })
+    .await
+    .map_err(|_| "wiki task failed".to_owned())?
+}

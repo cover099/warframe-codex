@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { getFoundry, getFoundrySources, type ComponentSourcesView, type ComponentStatus, type FoundryItem, type FoundryTab, type FoundryView } from './backend'
+import { openUrl } from '@tauri-apps/plugin-opener'
+import { getFoundry, getFoundrySources, getWikiGuide, type ComponentSourcesView, type WikiGuideView, type ComponentStatus, type FoundryItem, type FoundryTab, type FoundryView } from './backend'
 
 const IMAGE_BASE = 'https://raw.githubusercontent.com/WFCD/warframe-items/master/data/img/'
 const PAGE_SIZE = 60
@@ -164,6 +165,13 @@ function FoundryDetail({ item, onClose }: { item: FoundryItem; onClose: () => vo
       <button type="button" className="riven-close" aria-label="Close item details" onClick={onClose}>×</button>
     </div>
 
+    <WikiGuide
+      title={item.name}
+      heading="How to get"
+      empty={item.prime ? 'Drops from relics: open a part below to see which ones.' : 'The wiki has no how-to-get section for this item.'}
+    />
+
+    <h3 className="foundry-subhead">Components</h3>
     <ul className="foundry-components">
       {item.components.map(component => {
         const short = component.held < component.needed
@@ -182,6 +190,7 @@ function FoundryDetail({ item, onClose }: { item: FoundryItem; onClose: () => vo
               : !hasSources
                 ? <p className="book-note">No drop source listed: usually the market, a dojo lab, a quest or a vendor.</p>
                 : <Sources source={source!}/>}
+            {(component.role === 'resource' || component.role === 'item') && <WikiGuide title={component.name} heading={`Getting ${component.name}`} empty="The wiki has no how-to-get section for this." compact/>}
           </div>}
         </li>
       })}
@@ -218,4 +227,33 @@ function Empty({ title, detail }: { title: string; detail: string }) {
     <h2>{title}</h2>
     <p>{detail}</p>
   </div>
+}
+
+/** The wiki's own how-to-get text for a page: vendors, quests, missions and costs. */
+function WikiGuide({ title, heading, empty, compact = false }: { title: string; heading: string; empty: string; compact?: boolean }) {
+  const [view, setView] = useState<WikiGuideView | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    let active = true
+    Promise.resolve()
+      .then(() => getWikiGuide(title))
+      .then(next => { if (active) setView(next) })
+      .catch(reason => { if (active) setError(String(reason)) })
+    return () => { active = false }
+  }, [title])
+  return <section className={compact ? 'wiki-guide compact' : 'wiki-guide'} aria-label={heading}>
+    <div className="wiki-guide-head">
+      <h3>{heading}</h3>
+      {view && <button type="button" className="foundry-toggle" onClick={() => { void openUrl(view.url) }}>Open on wiki</button>}
+    </div>
+    {error
+      ? <p className="book-note">Wiki unavailable: {error}</p>
+      : !view
+        ? <p className="book-note">Loading from the wiki…</p>
+        : view.guide
+          ? view.guide.map((line, index) => line.kind === 'heading'
+            ? <h4 key={index}>{line.text}</h4>
+            : <p key={index}>{line.text}</p>)
+          : <p className="book-note">{empty}</p>}
+  </section>
 }

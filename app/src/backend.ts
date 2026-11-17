@@ -195,3 +195,8 @@ export interface RelicOption { relic: string; chances: [number, number, number, 
 export interface ComponentSourcesView { path: string; name: string; market_name: string | null; platinum: number | null; relics: RelicOption[]; missions: Array<{ location: string; chance: number }> }
 export const getFoundry = () => invoke<FoundryView>('get_foundry')
 export const getFoundrySources = (itemPath: string) => invoke<ComponentSourcesView[]>('get_foundry_sources', { itemPath })
+
+export type GuideLine = { kind: 'heading'; text: string } | { kind: 'text'; text: string }
+/** `guide` is null when the wiki page has no how-to-get section, or there is no page. */
+export interface WikiGuideView { url: string; guide: GuideLine[] | null }
+export const getWikiGuide = (title: string) => invoke<WikiGuideView>('get_wiki_guide', { title })
