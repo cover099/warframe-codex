@@ -2239,6 +2239,7 @@ pub fn run() {
             rivens::get_riven_prices,
             rivens::list_riven,
             market_book::get_order_book,
+            market_book::get_part_sellers,
             relics::get_relics,
             mastery_progress::get_mastery_progress,
             foundry::get_foundry,

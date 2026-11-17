@@ -90,3 +90,95 @@ mod tests {
         ));
     }
 }
+
+/// One player selling a part right now.
+#[derive(serde::Serialize)]
+pub struct PartSeller {
+    user: String,
+    /// Per unit.
+    platinum: u32,
+    quantity: u32,
+    status: warframe_market::SellerStatus,
+    reputation: i64,
+}
+
+#[derive(serde::Serialize)]
+pub struct PartSellers {
+    /// The market's name for it, which is what a whisper asks for.
+    market_name: String,
+    /// Cheapest first, players in game ahead of those only online.
+    sellers: Vec<PartSeller>,
+}
+
+/// Who is selling a foundry part on warframe.market right now. `None` when the market does not
+/// list it. A frame part is listed under its blueprint, so `…Component` falls back to
+/// `…Blueprint`.
+#[tauri::command]
+pub async fn get_part_sellers(
+    part_path: String,
+    state: State<'_, SharedRuntime>,
+) -> Result<Option<PartSellers>, String> {
+    let shared = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let failure = |error| market_account::failure_message(error).to_owned();
+        let (pacer, cached) = {
+            let runtime = shared
+                .lock()
+                .map_err(|_| "application state is unavailable".to_owned())?;
+            (runtime.live_prices.pacer(), runtime.market.cached_items())
+        };
+        let transport = warframe_market::MarketHttp::new(pacer).map_err(failure)?;
+        let items = match cached {
+            Some(items) => items,
+            None => {
+                let items =
+                    Arc::new(warframe_market::MarketItems::fetch(&transport).map_err(failure)?);
+                if let Ok(mut runtime) = shared.lock() {
+                    runtime.market.set_items(Arc::clone(&items));
+                }
+                items
+            }
+        };
+        let sibling = part_path
+            .strip_suffix("Component")
+            .map(|stem| format!("{stem}Blueprint"));
+        let Some(listing) = items.listing_for(&part_path, false).or_else(|| {
+            sibling
+                .as_deref()
+                .and_then(|path| items.listing_for(path, false))
+        }) else {
+            return Ok(None);
+        };
+        let market_name = items.name(listing.item_id).unwrap_or(&part_path).to_owned();
+        let book = warframe_market::OrderBook::fetch(
+            &transport,
+            listing.item_id,
+            listing.rank,
+            listing.subtype,
+        )
+        .map_err(failure)?;
+        let mut sellers: Vec<PartSeller> = book
+            .sell
+            .into_iter()
+            .map(|order| PartSeller {
+                user: order.user,
+                platinum: order.unit_price,
+                quantity: order.quantity,
+                status: order.status,
+                reputation: order.reputation,
+            })
+            .collect();
+        sellers.sort_by_key(|seller| {
+            (
+                seller.status != warframe_market::SellerStatus::Ingame,
+                seller.platinum,
+            )
+        });
+        Ok(Some(PartSellers {
+            market_name,
+            sellers,
+        }))
+    })
+    .await
+    .map_err(|_| "seller lookup failed".to_owned())?
+}

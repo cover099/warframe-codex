@@ -208,3 +208,9 @@ export interface GuidePoint { text: string; depth: number; heading: boolean; spa
 /** `points` is the guide condensed to short bullets; `guide` the wiki's own wording. */
 export interface WikiGuideView { url: string; guide: GuideLine[] | null; points: GuidePoint[] | null }
 export const getWikiGuide = (title: string) => invoke<WikiGuideView>('get_wiki_guide', { title })
+
+export interface PartSeller { user: string; platinum: number; quantity: number; status: SellerStatus; reputation: number }
+/** Sellers cheapest first, players in game ahead of those only online. */
+export interface PartSellers { market_name: string; sellers: PartSeller[] }
+/** Who sells a foundry part right now; null when warframe.market does not list it. */
+export const getPartSellers = (partPath: string) => invoke<PartSellers | null>('get_part_sellers', { partPath })

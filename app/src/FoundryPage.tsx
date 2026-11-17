@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
+import { writeText } from '@tauri-apps/plugin-clipboard-manager'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import type { FoundryFocus } from './MasteryPage'
-import { getFoundry, getFoundrySources, getWikiGuide, type ComponentSourcesView, type FoundryEntry, type GuidePoint, type Ingredient, type WikiGuideView, type ComponentStatus, type FoundryItem, type FoundryTab, type FoundryView } from './backend'
+import { getFoundry, getFoundrySources, getPartSellers, getWikiGuide, type PartSellers, type ComponentSourcesView, type FoundryEntry, type GuidePoint, type Ingredient, type WikiGuideView, type ComponentStatus, type FoundryItem, type FoundryTab, type FoundryView } from './backend'
 
 const IMAGE_BASE = 'https://raw.githubusercontent.com/WFCD/warframe-items/master/data/img/'
 const PAGE_SIZE = 60
@@ -240,6 +241,7 @@ function FoundryDetail({ item, onClose }: { item: FoundryEntry; onClose: () => v
           </button>
           {component.recipe && <PartRecipe recipe={component.recipe} needed={component.needed}/>}
           {expanded && <div className="foundry-sources">
+            {short && component.tradable && component.role !== 'resource' && <Sellers path={component.path} missing={component.needed - component.held}/>}
             {!sources
               ? <p className="book-note">{sourceError ? `Sources unavailable: ${sourceError}` : 'Loading sources…'}</p>
               : !hasSources
@@ -355,4 +357,59 @@ function GuidePoints({ points }: { points: GuidePoint[] }) {
           : point.text}
       </li>)}
   </ul>
+}
+
+/** warframe.market's own whisper, pasted into the game's chat to message a seller. */
+function whisper(user: string, item: string, platinum: number) {
+  return `/w ${user} Hi! I want to buy: "${item}" for ${platinum} platinum. (warframe.market)`
+}
+
+/** Who is selling a missing part right now, with the message to send them. */
+function Sellers({ path, missing }: { path: string; missing: number }) {
+  const [view, setView] = useState<PartSellers | null | undefined>(undefined)
+  const [error, setError] = useState<string | null>(null)
+  const [copied, setCopied] = useState<string | null>(null)
+  useEffect(() => {
+    let active = true
+    Promise.resolve()
+      .then(() => getPartSellers(path))
+      .then(next => { if (active) setView(next) })
+      .catch(reason => { if (active) setError(String(reason)) })
+    return () => { active = false }
+  }, [path])
+
+  async function copy(user: string, item: string, platinum: number) {
+    try {
+      await writeText(whisper(user, item, platinum))
+      setCopied(user)
+    } catch (reason) {
+      setError(`Could not copy: ${String(reason)}`)
+    }
+  }
+
+  return <section className="part-sellers" aria-label="Buy now">
+    <h4>Buy now{missing > 1 ? ` (you need ${missing})` : ''}</h4>
+    {error
+      ? <p className="book-note">{error}</p>
+      : view === undefined
+        ? <p className="book-note">Finding sellers…</p>
+        : view === null
+          ? <p className="book-note">warframe.market does not list this part.</p>
+          : view.sellers.length === 0
+            ? <p className="book-note">Nobody online is selling it right now.</p>
+            : <>
+              <ul>
+                {view.sellers.slice(0, 5).map(seller => <li key={seller.user}>
+                  <span className={`seller-dot ${seller.status}`} title={seller.status}/>
+                  <span className="part-seller-name">{seller.user}</span>
+                  <b>{seller.platinum}p</b>
+                  <small>×{seller.quantity}</small>
+                  <button type="button" className="foundry-toggle" onClick={() => { void copy(seller.user, view.market_name, seller.platinum) }}>
+                    {copied === seller.user ? 'Copied' : 'Copy message'}
+                  </button>
+                </li>)}
+              </ul>
+              <p className="book-note">Paste the copied message into Warframe's chat to whisper the seller.</p>
+            </>}
+  </section>
 }

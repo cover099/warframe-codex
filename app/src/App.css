@@ -1735,3 +1735,10 @@ li.have .foundry-component b { color: #6fd28a; }
 @media (max-width: 640px) { .wins-list button { grid-template-columns: 1fr auto; } .win-detail { grid-column: 1 / -1; } }
 .foundry-level { font-size: .72rem; color: var(--platinum-dim); font-family: var(--face-register); }
 .foundry-plat { font-size: .72rem; color: var(--gold); }
+.part-sellers { display: grid; gap: .3rem; padding: .5rem .6rem; background: var(--well); border: 1px solid var(--rule); border-left: 3px solid #6fd28a; }
+.part-sellers h4 { margin: 0; font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: var(--platinum); }
+.part-sellers ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.part-sellers li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; gap: .5rem; align-items: center; font-size: .78rem; color: var(--platinum-dim); }
+.part-seller-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--platinum); }
+.part-sellers b { font-family: var(--face-register); color: var(--platinum); font-weight: 400; }
+.part-sellers small { color: var(--platinum-deep); }
