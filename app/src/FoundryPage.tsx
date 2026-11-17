@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { getFoundry, getFoundrySources, getWikiGuide, type ComponentSourcesView, type Ingredient, type WikiGuideView, type ComponentStatus, type FoundryItem, type FoundryTab, type FoundryView } from './backend'
+import { getFoundry, getFoundrySources, getWikiGuide, type ComponentSourcesView, type GuidePoint, type Ingredient, type WikiGuideView, type ComponentStatus, type FoundryItem, type FoundryTab, type FoundryView } from './backend'
 
 const IMAGE_BASE = 'https://raw.githubusercontent.com/WFCD/warframe-items/master/data/img/'
 const PAGE_SIZE = 60
@@ -240,6 +240,7 @@ function Empty({ title, detail }: { title: string; detail: string }) {
 function WikiGuide({ title, heading, empty, compact = false }: { title: string; heading: string; empty: string; compact?: boolean }) {
   const [view, setView] = useState<WikiGuideView | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [original, setOriginal] = useState(false)
   useEffect(() => {
     let active = true
     Promise.resolve()
@@ -251,17 +252,22 @@ function WikiGuide({ title, heading, empty, compact = false }: { title: string; 
   return <section className={compact ? 'wiki-guide compact' : 'wiki-guide'} aria-label={heading}>
     <div className="wiki-guide-head">
       <h3>{heading}</h3>
-      {view && <button type="button" className="foundry-toggle" onClick={() => { void openUrl(view.url) }}>Open on wiki</button>}
+      <span className="wiki-guide-links">
+        {view?.points && view.guide && <button type="button" className="foundry-toggle" onClick={() => setOriginal(value => !value)}>{original ? 'Show summary' : 'Show wiki text'}</button>}
+        {view && <button type="button" className="foundry-toggle" onClick={() => { void openUrl(view.url) }}>Open on wiki</button>}
+      </span>
     </div>
     {error
       ? <p className="book-note">Wiki unavailable: {error}</p>
       : !view
         ? <p className="book-note">Loading from the wiki…</p>
-        : view.guide
-          ? view.guide.map((line, index) => line.kind === 'heading'
-            ? <h4 key={index}>{line.text}</h4>
-            : <p key={index}>{line.text}</p>)
-          : <p className="book-note">{empty}</p>}
+        : !view.guide
+          ? <p className="book-note">{empty}</p>
+          : original || !view.points
+            ? view.guide.map((line, index) => line.kind === 'heading'
+              ? <h4 key={index}>{line.text}</h4>
+              : <p key={index}>{line.text}</p>)
+            : <GuidePoints points={view.points}/>}
   </section>
 }
 
@@ -279,4 +285,13 @@ function IngredientRow({ ingredient }: { ingredient: Ingredient }) {
     <span>{ingredient.name}</span>
     <b>{ingredient.held.toLocaleString()}/{ingredient.needed.toLocaleString()}</b>
   </li>
+}
+
+/** Condensed points, with a point's details nested under it. */
+function GuidePoints({ points }: { points: GuidePoint[] }) {
+  return <ul className="guide-points">
+    {points.map((point, index) => point.heading
+      ? <li key={index} className="guide-heading">{point.text}</li>
+      : <li key={index} className={point.depth ? 'guide-detail' : undefined}>{point.text}</li>)}
+  </ul>
 }

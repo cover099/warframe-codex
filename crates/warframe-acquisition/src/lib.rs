@@ -74,7 +74,9 @@ pub use star_chart::{
     EXPORT_REGIONS_URL, IntrinsicRank, IntrinsicsView, MissingNode, PlanetProgress, StarChart,
     StarChartView, fetch_export_regions, fetch_public_export, intrinsics,
 };
-pub use wiki::{GuideLine, WIKI_BASE, fetch_page_text, guide_from_text, page_url};
+pub use wiki::{
+    GuideLine, GuidePoint, WIKI_BASE, condense, fetch_page_text, guide_from_text, page_url,
+};
 #[cfg(windows)]
 pub use windows_proc::WindowsProc;
 

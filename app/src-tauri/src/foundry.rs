@@ -257,6 +257,18 @@ pub struct WikiGuideView {
     url: String,
     /// `None` when the page has no how-to-get section, or there is no such page.
     guide: Option<Vec<warframe_acquisition::GuideLine>>,
+    /// The same guide as short points.
+    points: Option<Vec<warframe_acquisition::GuidePoint>>,
+}
+
+impl WikiGuideView {
+    fn new(url: String, guide: Option<Vec<warframe_acquisition::GuideLine>>, title: &str) -> Self {
+        let points = guide
+            .as_deref()
+            .map(|guide| warframe_acquisition::condense(guide, title))
+            .filter(|points| !points.is_empty());
+        Self { url, guide, points }
+    }
 }
 
 fn now_unix() -> u64 {
@@ -293,10 +305,7 @@ pub async fn get_wiki_guide(
         if let Some((fetched, guide)) = &cached
             && now_unix().saturating_sub(*fetched) < WIKI_TTL_SECS
         {
-            return Ok(WikiGuideView {
-                url,
-                guide: guide.clone(),
-            });
+            return Ok(WikiGuideView::new(url, guide.clone(), &title));
         }
         let guide = match warframe_acquisition::fetch_page_text(&title) {
             Ok(text) => text
@@ -305,16 +314,15 @@ pub async fn get_wiki_guide(
             // Offline: an old guide beats none.
             Err(error) => {
                 return cached
-                    .map(|(_, guide)| WikiGuideView {
-                        url: url.clone(),
-                        guide,
-                    })
+                    .map(|(_, guide)| WikiGuideView::new(url.clone(), guide, &title))
                     .ok_or(error);
             }
         };
         let _guard = WIKI_LOCK.lock().map_err(|_| "wiki cache unavailable")?;
         let mut cache = read_cache();
-        cache.guides.insert(title, (now_unix(), guide.clone()));
+        cache
+            .guides
+            .insert(title.clone(), (now_unix(), guide.clone()));
         if let Ok(bytes) = serde_json::to_vec(&cache)
             && let Err(error) = atomicwrites::AtomicFile::new(
                 &path,
@@ -324,7 +332,7 @@ pub async fn get_wiki_guide(
         {
             log::warn!("foundry: wiki cache write failed: {error}");
         }
-        Ok(WikiGuideView { url, guide })
+        Ok(WikiGuideView::new(url, guide, &title))
     })
     .await
     .map_err(|_| "wiki task failed".to_owned())?

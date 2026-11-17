@@ -201,5 +201,7 @@ export const getFoundrySources = (itemPath: string) => invoke<ComponentSourcesVi
 
 export type GuideLine = { kind: 'heading'; text: string } | { kind: 'text'; text: string }
 /** `guide` is null when the wiki page has no how-to-get section, or there is no page. */
-export interface WikiGuideView { url: string; guide: GuideLine[] | null }
+export interface GuidePoint { text: string; depth: number; heading: boolean }
+/** `points` is the guide condensed to short bullets; `guide` the wiki's own wording. */
+export interface WikiGuideView { url: string; guide: GuideLine[] | null; points: GuidePoint[] | null }
 export const getWikiGuide = (title: string) => invoke<WikiGuideView>('get_wiki_guide', { title })
