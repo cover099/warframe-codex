@@ -53,6 +53,22 @@
         "skipTaskbar": true,
         "resizable": false,
         "fullscreen": false
+      },
+      {
+        "label": "riven-overlay",
+        "title": "TennoScope: Riven Cycle",
+        "url": "/riven",
+        "width": 1100,
+        "height": 220,
+        "visible": false,
+        "transparent": true,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "focus": false,
+        "focusable": false,
+        "skipTaskbar": true,
+        "resizable": false,
+        "fullscreen": false
       }
     ],
     "security": {

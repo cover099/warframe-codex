@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { RivenPlanner } from './RivenPlanner'
 import { formatStat, gradeClass, valueAt } from './rivenFormat'
-import { getRivenPrices, getRivens, listRiven, type Riven, type RivenListing, type RivenPrices, type RivenStat, type RivensView } from './backend'
+import { getRivenPrices, getRivens, listRiven, rivenWatchState, setRivenWatch, type Riven, type RivenListing, type RivenPrices, type RivenStat, type RivensView } from './backend'
 
 /** A weapon's listings: loaded, not on the market (`null`), failed, or not asked yet (absent). */
 type PriceState = RivenPrices | null | { error: string }
@@ -45,6 +45,17 @@ export default function RivensPage() {
   const [selected, setSelected] = useState<string | null>(null)
   const [prices, setPrices] = useState<Record<string, PriceState>>({})
   const [rollFilter, setRollFilter] = useState<RollFilter>('all')
+  const [watching, setWatching] = useState(false)
+  const [watchProblem, setWatchProblem] = useState<string | null>(null)
+  // While watching, check every few seconds whether the screen can be read at all.
+  useEffect(() => {
+    let active = true
+    const check = () => { void rivenWatchState().then(state => { if (active) { setWatching(state.watching); setWatchProblem(state.problem) } }).catch(() => {}) }
+    check()
+    const timer = setInterval(check, 4000)
+    return () => { active = false; clearInterval(timer) }
+  }, [])
+  const toggleWatch = () => { void setRivenWatch(!watching).then(setWatching).catch(() => {}) }
   const [sort, setSort] = useState<{ key: SortKey; descending: boolean }>({ key: 'name', descending: false })
   // A new key starts at its useful end (most plat, most rolls first); the same key again flips it.
   const chooseSort = (key: SortKey) => setSort(current => current.key === key
@@ -130,6 +141,14 @@ export default function RivensPage() {
     <div className="mark-head">
       <h1 id="rivens-title" className="mark">Rivens</h1>
       <p className="prose">Every unveiled riven from the last inventory read, with each stat graded by where its roll landed in its range.</p>
+    </div>
+
+    <div className="riven-watch">
+      <button type="button" className="stamp" aria-pressed={watching} onClick={toggleWatch}>{watching ? 'Stop watching cycle screen' : 'Watch cycle screen'}</button>
+      <p className="book-note">{watching
+        ? 'Reading the screen every couple of seconds. Open a riven\'s Cycle screen in game and the overlay shows each stat\'s roll for both versions.'
+        : 'Shows the roll % of every stat on both versions while you cycle a riven, over the game. Reads screen pixels only.'}</p>
+      {watching && watchProblem && <p className="riven-sell-error">{watchProblem}</p>}
     </div>
 
     {error && <p className="error-banner" role="alert">{error}</p>}

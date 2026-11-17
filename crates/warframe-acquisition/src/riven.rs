@@ -164,6 +164,20 @@ struct Weapon {
     name: String,
     disposition: f64,
     image_name: Option<String>,
+    /// The riven type that fits it, where its category says.
+    riven_type: Option<&'static str>,
+}
+
+/// The riven type a weapon takes, from WFCD's category and type.
+fn riven_type_for(category: Option<&str>, kind: Option<&str>) -> Option<&'static str> {
+    Some(match (category?, kind.unwrap_or("")) {
+        ("Primary", "Shotgun") => "/Lotus/Upgrades/Mods/Randomized/LotusShotgunRandomModRare",
+        ("Primary", _) => "/Lotus/Upgrades/Mods/Randomized/LotusRifleRandomModRare",
+        ("Secondary", _) => "/Lotus/Upgrades/Mods/Randomized/LotusPistolRandomModRare",
+        ("Melee", _) => "/Lotus/Upgrades/Mods/Randomized/PlayerMeleeWeaponRandomModRare",
+        ("Arch-Gun", _) => "/Lotus/Upgrades/Mods/Randomized/LotusArchgunRandomModRare",
+        _ => return None,
+    })
 }
 
 /// The riven stat tables and weapon facts, read from a WFCD item catalog.
@@ -181,6 +195,9 @@ struct WfcdRow {
     image_name: Option<String>,
     omega_attenuation: Option<f64>,
     base_drain: Option<i64>,
+    category: Option<String>,
+    #[serde(rename = "type")]
+    kind: Option<String>,
     #[serde(default)]
     upgrade_entries: Vec<WfcdUpgradeEntry>,
 }
@@ -270,6 +287,7 @@ impl RivenTables {
                 tables.weapons.insert(
                     path,
                     Weapon {
+                        riven_type: riven_type_for(row.category.as_deref(), row.kind.as_deref()),
                         name,
                         disposition,
                         image_name: row.image_name,
@@ -604,5 +622,365 @@ mod tests {
                                "UpgradeFingerprint": "{\"lvl\":10}"}),
         ];
         assert!(extract_rivens(&rows).is_empty());
+    }
+}
+
+/// One stat line as read off the screen: "+138.7% Cold", "x1.68 Damage to Corpus".
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReadLine {
+    pub text: String,
+    /// The value as shown, sign and unit included: "+138.7%", "x1.68".
+    pub shown: String,
+    /// The number as read, which OCR may have prefixed with a stray digit.
+    pub value: f64,
+    pub negative: bool,
+    pub multiplier: bool,
+    pub label: String,
+}
+
+/// Parse OCR'd lines into stat lines; titles and noise are dropped.
+pub fn parse_read_lines(text: &str) -> Vec<ReadLine> {
+    static LINE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let line = LINE.get_or_init(|| {
+        regex::Regex::new(r"(?P<sign>[+\-x×~])?\s*(?P<num>\d[\d,]*(?:\.\d+)?)\s*(?P<pct>%)?\s*[^A-Za-z]*(?P<label>[A-Za-z][A-Za-z ']+[A-Za-z])")
+            .expect("line pattern")
+    });
+    text.lines()
+        .filter_map(|raw| {
+            let captures = line.captures(raw)?;
+            let sign = captures.name("sign").map(|m| m.as_str());
+            let value: f64 = captures["num"].replace(',', "").parse().ok()?;
+            Some(ReadLine {
+                text: raw.trim().to_owned(),
+                shown: format!(
+                    "{}{}{}",
+                    sign.unwrap_or(""),
+                    &captures["num"],
+                    captures.name("pct").map_or("", |m| m.as_str())
+                ),
+                value,
+                negative: matches!(sign, Some("-" | "~")),
+                multiplier: matches!(sign, Some("x" | "×")),
+                label: captures["label"].trim().to_owned(),
+            })
+        })
+        .collect()
+}
+
+/// A read stat, graded.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ReadStat {
+    pub label: String,
+    /// As shown, e.g. "+138.7%".
+    pub shown: String,
+    pub curse: bool,
+    /// Where the roll landed in its range, 0 (lowest) to 100 (highest).
+    pub roll: f64,
+    pub grade: String,
+    /// Whether the stat was recognised and its value made sense; otherwise `roll` is meaningless.
+    pub known: bool,
+}
+
+fn letters(text: &str) -> String {
+    text.chars()
+        .filter(char::is_ascii_alphabetic)
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+fn edit_distance(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut previous: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.chars().enumerate() {
+        let mut current = vec![i + 1; b.len() + 1];
+        for (j, cb) in b.iter().enumerate() {
+            current[j + 1] = (previous[j] + usize::from(ca != *cb))
+                .min(previous[j + 1] + 1)
+                .min(current[j] + 1);
+        }
+        previous = current;
+    }
+    previous[b.len()]
+}
+
+impl RivenTables {
+    /// Grade stats read off the cycle screen for a riven of `riven_type` at `rank`.
+    pub fn grade_read(&self, riven_type: &str, rank: u32, lines: &[ReadLine]) -> Vec<ReadStat> {
+        let Some(kind) = self.types.get(riven_type) else {
+            return Vec::new();
+        };
+        // Lines naming no stat this riven has are noise from the card art, and must not count
+        // towards the layout that sets every other stat's multiplier.
+        let names = |label: &str| {
+            let wanted = letters(label);
+            kind.stats.values().any(|template| {
+                let name = letters(&clean_label(&template.label));
+                name.starts_with(&wanted)
+                    || wanted.starts_with(&name)
+                    || edit_distance(&wanted, &name) <= 2
+            })
+        };
+        let lines: Vec<&ReadLine> = lines.iter().filter(|line| names(&line.label)).collect();
+        let curses = lines
+            .iter()
+            .filter(|line| line.negative || (line.multiplier && line.value < 1.0))
+            .count();
+        let buffs = lines.len() - curses;
+        let (buff_mult, curse_mult) = slot_multipliers(buffs, curses);
+        let scale = f64::from(rank.min(RIVEN_MAX_RANK) + 1) / f64::from(RIVEN_MAX_RANK + 1);
+        lines
+            .into_iter()
+            .map(|line| {
+                let curse = line.negative || (line.multiplier && line.value < 1.0);
+                let wanted = letters(&line.label);
+                let template = kind
+                    .stats
+                    .values()
+                    .map(|template| {
+                        let name = letters(&clean_label(&template.label));
+                        // A label can carry a note the screen drops: "Fire Rate (x2 for Bows)". A
+                        // prefix counts by how much it leaves over, so "Damage to Corpus" picks
+                        // itself and not "Damage".
+                        let distance = if name == wanted {
+                            0
+                        } else if name.starts_with(&wanted) || wanted.starts_with(&name) {
+                            name.len().abs_diff(wanted.len())
+                        } else {
+                            100 + edit_distance(&wanted, &name)
+                        };
+                        (distance, template)
+                    })
+                    .min_by_key(|(distance, _)| *distance)
+                    .filter(|(distance, _)| *distance < 100 || *distance <= 102)
+                    .map(|(_, template)| template);
+                let mult = if curse { curse_mult } else { buff_mult };
+                let shown = line.shown.clone();
+                let Some(template) = template else {
+                    return ReadStat {
+                        label: line.label.clone(),
+                        shown,
+                        curse,
+                        roll: 0.0,
+                        grade: "?".into(),
+                        known: false,
+                    };
+                };
+                let label = clean_label(&template.label);
+                let centre =
+                    (template.base * TABLE_SCALE * mult * DEFAULT_DISPOSITION * scale).abs();
+                // The number in the stat's own unit: a fraction for %, the bonus for a multiplier.
+                let magnitude = |value: f64| {
+                    if line.multiplier {
+                        (value - 1.0).abs()
+                    } else if label_is_plain(&template.label) {
+                        value
+                    } else {
+                        value / 100.0
+                    }
+                };
+                // OCR reads a "+" as a leading "1" now and then; drop it if that makes sense of it.
+                let candidates = number_variants(&line.shown, line.value);
+                let found = candidates
+                    .iter()
+                    .filter(|value| value.is_finite())
+                    .map(|value| (*value, magnitude(*value) / centre))
+                    .find(|(_, factor)| (0.89..=1.11).contains(factor));
+                match found {
+                    Some((value, factor)) => {
+                        // Shown as the game shows it, with any OCR slip undone.
+                        let shown = if line.multiplier {
+                            format!("x{value}")
+                        } else {
+                            let unit = if line.shown.ends_with('%') { "%" } else { "" };
+                            format!("{}{value}{unit}", if curse { "-" } else { "+" })
+                        };
+                        let factor = factor.clamp(0.9, 1.1);
+                        let roll_percent = (factor - 1.0) * 100.0;
+                        let quality = if curse { -roll_percent } else { roll_percent };
+                        ReadStat {
+                            label,
+                            shown,
+                            curse,
+                            roll: (factor - 0.9) / 0.2 * 100.0,
+                            grade: grade(quality).to_owned(),
+                            known: true,
+                        }
+                    }
+                    None => ReadStat {
+                        label,
+                        shown,
+                        curse,
+                        roll: 0.0,
+                        grade: "?".into(),
+                        known: false,
+                    },
+                }
+            })
+            .collect()
+    }
+
+    /// The riven type for a card title that starts with a weapon's name ("Astilla Gelitron"), and
+    /// that weapon's name. The longest weapon name that fits wins, so "Kuva Bramma" beats "Kuva".
+    pub fn riven_type_for_title(&self, title: &str) -> Option<(&str, &str)> {
+        let title = title.to_lowercase();
+        self.weapons
+            .values()
+            .filter(|weapon| {
+                let name = weapon.name.to_lowercase();
+                title.starts_with(&name) && title[name.len()..].starts_with(' ')
+            })
+            .filter_map(|weapon| Some((weapon.riven_type?, weapon.name.as_str())))
+            .max_by_key(|(_, name)| name.len())
+    }
+
+    /// The riven types in the tables, for a reading whose riven is not known.
+    pub fn riven_types(&self) -> impl Iterator<Item = &str> {
+        self.types.keys().map(String::as_str)
+    }
+}
+
+/// `|val|% Critical Chance` → `Critical Chance`.
+fn clean_label(label: &str) -> String {
+    label
+        .replace("|val|%", "")
+        .replace("|val|s", "")
+        .replace("|STAT1|%", "")
+        .replace("|val|", "")
+        .trim()
+        .to_owned()
+}
+
+fn label_is_plain(label: &str) -> bool {
+    !label.contains("|val|%")
+}
+
+/// The value as read, then readings of it with one OCR slip undone: a "+" read as a leading "1",
+/// or one digit read as a look-alike. Only a variant that lands inside the stat's range is used,
+/// and that range is ±10%, so a wrong guess rarely survives.
+fn number_variants(shown: &str, value: f64) -> Vec<f64> {
+    const LOOKALIKES: [(char, &[char]); 8] = [
+        ('0', &['6', '8', '9']),
+        ('6', &['0', '8', '5']),
+        ('8', &['0', '6', '3']),
+        ('5', &['6', '3']),
+        ('1', &['7', '4']),
+        ('7', &['1']),
+        ('3', &['8', '5']),
+        ('9', &['0', '8']),
+    ];
+    let digits: String = shown
+        .chars()
+        .filter(|c| c.is_ascii_digit() || *c == '.')
+        .collect();
+    let mut out = vec![value, strip_leading_one(value)];
+    for (index, ch) in digits.char_indices() {
+        let Some((_, swaps)) = LOOKALIKES.iter().find(|(from, _)| *from == ch) else {
+            continue;
+        };
+        for swap in *swaps {
+            let mut variant = digits.clone();
+            variant.replace_range(index..index + 1, &swap.to_string());
+            if let Ok(parsed) = variant.parse::<f64>() {
+                out.push(parsed);
+            }
+        }
+    }
+    out
+}
+
+/// "1107.9" → 107.9: the value without its first digit.
+fn strip_leading_one(value: f64) -> f64 {
+    let text = format!("{value}");
+    text.strip_prefix('1')
+        .filter(|rest| !rest.is_empty() && !rest.starts_with('.'))
+        .and_then(|rest| rest.parse().ok())
+        .unwrap_or(f64::NAN)
+}
+
+#[cfg(test)]
+mod read_tests {
+    use super::*;
+
+    const SHOTGUN: &str = "/Lotus/Upgrades/Mods/Randomized/LotusShotgunRandomModRare";
+
+    fn tables() -> RivenTables {
+        let catalog = serde_json::json!([{
+            "uniqueName": SHOTGUN,
+            "upgradeEntries": [
+                {"tag": "WeaponFreezeDamageMod", "prefixTag": "geli", "suffixTag": "do", "upgradeValues": [{"value": 0.01, "locTag": "|val|% <DT_FREEZE_COLOR>Cold"}]},
+                {"tag": "WeaponFactionDamageCorpus", "prefixTag": "manti", "suffixTag": "tron", "upgradeValues": [{"value": 0.005, "locTag": "|val| Damage to Corpus"}]},
+                {"tag": "WeaponProcTimeMod", "prefixTag": "deci", "suffixTag": "des", "upgradeValues": [{"value": 0.0111, "locTag": "|val|% Status Duration"}]},
+                {"tag": "WeaponCritChanceMod", "prefixTag": "crita", "suffixTag": "cron", "upgradeValues": [{"value": 0.01, "locTag": "|val|% Critical Chance"}]},
+                {"tag": "WeaponElectricityDamageMod", "prefixTag": "vexi", "suffixTag": "tio", "upgradeValues": [{"value": 0.01, "locTag": "|val|% <DT_ELECTRICITY_COLOR>Electricity"}]}
+            ]
+        }]);
+        RivenTables::from_wfcd_json(&serde_json::to_vec(&catalog).unwrap()).unwrap()
+    }
+
+    /// The Astilla cycle screen, as tesseract read it.
+    #[test]
+    fn grades_the_cycle_screen() {
+        let new = parse_read_lines(
+            "Astilla Gelitron\n{ b +138.7% *#Cold\n| x1.68 Damage to Corpus ’\no . v & -65% Status Duration",
+        );
+        assert_eq!(new.len(), 3, "the title is not a stat: {new:?}");
+        let graded = tables().grade_read(SHOTGUN, 8, &new);
+        assert!(graded.iter().all(|stat| stat.known), "{graded:?}");
+        assert!((graded[0].roll - 69.0).abs() < 2.0, "{graded:?}");
+        assert!((graded[1].roll - 59.0).abs() < 4.0, "{graded:?}");
+        assert!(
+            graded[2].curse && graded[2].roll > 90.0,
+            "a big negative is a bad roll: {graded:?}"
+        );
+
+        let old = parse_read_lines(
+            "Astilla Vexicron\n+105.4% Critical Chance\nv &, 1107.9% % Electricity 4",
+        );
+        let graded = tables().grade_read(SHOTGUN, 8, &old);
+        assert!(
+            graded.iter().all(|stat| stat.known),
+            "a '+' read as '1' is recovered: {graded:?}"
+        );
+        assert!((graded[0].roll - 43.0).abs() < 2.0, "{graded:?}");
+        assert_eq!(graded[1].label, "Electricity");
+    }
+
+    /// "Damage to Corpus" is not "Damage", though one starts with the other.
+    #[test]
+    fn prefers_the_closest_stat_name() {
+        let mut catalog: serde_json::Value = serde_json::from_slice(&serde_json::to_vec(&serde_json::json!([{
+            "uniqueName": SHOTGUN,
+            "upgradeEntries": [
+                {"tag": "WeaponDamageAmountMod", "prefixTag": "visi", "suffixTag": "ata", "upgradeValues": [{"value": 0.0244, "locTag": "|val|% Damage"}]},
+                {"tag": "WeaponFactionDamageCorpus", "prefixTag": "manti", "suffixTag": "tron", "upgradeValues": [{"value": 0.005, "locTag": "|val| Damage to Corpus"}]}
+            ]
+        }])).unwrap()).unwrap();
+        let tables =
+            RivenTables::from_wfcd_json(&serde_json::to_vec(&catalog.take()).unwrap()).unwrap();
+        let graded = tables.grade_read(
+            SHOTGUN,
+            8,
+            &parse_read_lines("+90% Damage\nx1.33 Damage to Corpus"),
+        );
+        assert_eq!(graded[1].label, "Damage to Corpus");
+    }
+
+    /// The same screen read worse: an icon as "x", a 6 as a 0, and a line of art noise.
+    #[test]
+    fn survives_common_misreads() {
+        let lines = parse_read_lines(
+            "Astilla Gelitron\n+138.7% xCold\nx1.68 Damage to Corpus\n-05% Status Duration\nt b V7 NWer",
+        );
+        let graded = tables().grade_read(SHOTGUN, 8, &lines);
+        assert_eq!(graded.len(), 3, "the noise line is dropped: {graded:?}");
+        assert!(graded.iter().all(|stat| stat.known), "{graded:?}");
+        assert!(
+            (graded[0].roll - 69.0).abs() < 2.0,
+            "the layout is still 2+1: {graded:?}"
+        );
+        assert!(
+            graded[2].curse && graded[2].roll > 90.0,
+            "-05% is read as -65%: {graded:?}"
+        );
     }
 }

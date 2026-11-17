@@ -399,6 +399,41 @@ pub fn hide_reward_overlay(app: &tauri::AppHandle) {
     }
 }
 
+/// The riven cycle panel: a strip across the top of the game, clear of the cards.
+pub fn show_riven_overlay(app: &tauri::AppHandle) {
+    let Some(window) = app.get_webview_window("riven-overlay") else {
+        return;
+    };
+    let game_rect = warframe_window_rect_with_origin().map(|(rect, _)| rect);
+    let _ = app.run_on_main_thread(move || {
+        #[cfg(target_os = "linux")]
+        if let Some(rect) = game_rect {
+            let width = ((rect.height as f32 * 1.1) as u32).min(rect.width);
+            let height = (rect.height as f32 * 0.22) as u32;
+            let geometry = OverlayGeometry {
+                x: rect.x + (rect.width.saturating_sub(width) / 2) as i32,
+                y: rect.y + (rect.height as f32 * 0.06) as i32,
+                width,
+                height,
+            };
+            if show_over_game(&window, geometry) {
+                return;
+            }
+        }
+        let _ = window.show();
+        let _ = window.set_always_on_top(true);
+        let _ = window.set_ignore_cursor_events(true);
+    });
+}
+
+pub fn hide_riven_overlay(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("riven-overlay") {
+        let _ = app.run_on_main_thread(move || {
+            let _ = window.hide();
+        });
+    }
+}
+
 pub fn show_kiosk_overlay(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("kiosk-overlay") {
         let _ = app.run_on_main_thread(move || {

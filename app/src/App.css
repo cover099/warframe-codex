@@ -1803,3 +1803,17 @@ li.have .foundry-component b { color: #6fd28a; }
 .planner-steps small { display: block; color: var(--platinum-deep); font-family: var(--face-register); font-size: .7rem; }
 .planner-total { margin: 0; font-size: .82rem; color: var(--platinum-dim); }
 .planner-total b { color: var(--platinum); font-family: var(--face-register); }
+
+/* Riven cycle overlay */
+.riven-overlay { display: flex; gap: 12px; justify-content: center; align-items: flex-start; flex-wrap: wrap; padding: 8px; font-family: var(--face-text); }
+.riven-overlay-card { min-width: 300px; padding: 8px 12px; background: rgb(11 12 14 / 88%); border: 1px solid #b79cf2; color: var(--platinum); }
+.riven-overlay-card h2 { margin: 0 0 6px; font-size: 15px; font-family: var(--face-mark); display: flex; gap: 8px; align-items: baseline; }
+.riven-overlay-card h2 small { color: #b79cf2; font-size: 13px; }
+.riven-overlay-card h2 em { margin-left: auto; font-style: normal; font-size: 12px; color: var(--platinum-dim); }
+.riven-overlay-card ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.riven-overlay-card li { display: grid; grid-template-columns: 70px minmax(0, 1fr) 44px 34px; gap: 8px; align-items: center; font-size: 14px; color: #8fd39a; }
+.riven-overlay-card li.curse { color: var(--oxblood); }
+.riven-overlay-card li b { text-align: right; color: var(--platinum); font-family: var(--face-register); }
+.riven-overlay-value { font-family: var(--face-register); }
+.riven-overlay-note { flex-basis: 100%; margin: 0; text-align: center; font-size: 12px; color: var(--platinum-dim); text-shadow: 0 0 3px #000; }
+.riven-watch { display: flex; gap: var(--step); align-items: center; flex-wrap: wrap; }

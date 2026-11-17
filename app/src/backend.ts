@@ -245,3 +245,12 @@ export interface PlanStep { action: string; cycles: number; kuva: number; locked
 export interface RivenPlan { steps: PlanStep[]; cycles: number; kuva: number; splicer: boolean }
 export const rivenPlanOptions = (rivenId: string) => invoke<PlanOptions>('riven_plan_options', { rivenId })
 export const planRivenRolls = (rivenId: string, targets: string[], negative: boolean) => invoke<RivenPlan>('plan_riven_rolls', { rivenId, targets, negative })
+
+export interface CycleStat { label: string; shown: string; curse: boolean; roll: number; grade: string; known: boolean }
+export interface CycleCard { title: string; stats: CycleStat[] }
+/** The cycle screen as last read: `rank` is null when it was assumed (riven not synced). */
+export interface CycleReading { weapon: string | null; rank: number | null; matched: boolean; current: CycleCard | null; rolled: CycleCard }
+export const setRivenWatch = (on: boolean) => invoke<boolean>('set_riven_watch', { on })
+export interface WatchState { watching: boolean; problem: string | null }
+export const rivenWatchState = () => invoke<WatchState>('riven_watch_state')
+export const getRivenCycle = () => invoke<CycleReading | null>('get_riven_cycle')

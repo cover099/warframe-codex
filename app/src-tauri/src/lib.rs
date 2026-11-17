@@ -55,6 +55,7 @@ mod reward_observer;
 mod reward_ocr;
 pub mod reward_recognition;
 mod reward_source;
+mod riven_watch;
 mod rivens;
 // The updater serves desktop bundles only (AppImage, NSIS); its dependency
 // is likewise absent on mobile, so everything referencing it gates together.
@@ -2243,6 +2244,9 @@ pub fn run() {
             rivens::list_riven,
             rivens::riven_plan_options,
             rivens::plan_riven_rolls,
+            riven_watch::set_riven_watch,
+            riven_watch::riven_watch_state,
+            riven_watch::get_riven_cycle,
             market_book::get_order_book,
             market_book::get_part_sellers,
             relics::get_relics,

@@ -507,6 +507,11 @@ pub fn ocr_crop_block(image: &Path) -> Result<String, &'static str> {
     run_tesseract(image, "6", None)
 }
 
+/// One block of text, read only as the characters `whitelist` allows.
+pub fn ocr_crop_block_limited(image: &Path, whitelist: &str) -> Result<String, &'static str> {
+    run_tesseract(image, "6", Some(whitelist))
+}
+
 fn run_tesseract(
     image: &Path,
     page_segmentation_mode: &str,
