@@ -3,45 +3,43 @@ import type { IntrinsicsView, StarChartView } from './backend'
 
 const MAX_INTRINSIC = 10
 
-/** Railjack nodes have no proper names in either data source; number them by planet instead. */
-function nodeName(name: string, planet: string, index: number) {
-  return /Crew Battle Node|RJMission/.test(name) ? `${planet} node ${index + 1}` : name
-}
-
 export function StarChartPanel({ chart, error }: { chart: StarChartView | null; error: string | null }) {
   const [onlyMissing, setOnlyMissing] = useState(true)
   if (!chart) return <p className="prose">{error ? `Star chart unavailable: ${error}` : 'Star chart unavailable.'}</p>
   const planets = onlyMissing ? chart.planets.filter(planet => planet.missing.length) : chart.planets
+  const xp = (value: number) => value.toLocaleString()
   return <div className="register">
     <div className="assay-band">
-      <Stat value={`${chart.done}/${chart.total}`} label="Star chart" note={`${chart.total - chart.done} nodes left`}/>
-      <Stat value={`${chart.steel_done}/${chart.steel_total}`} label="Steel Path" note={`${chart.steel_total - chart.steel_done} nodes left`}/>
+      <Stat value={`${xp(chart.xp)} / ${xp(chart.max_xp)}`} label="Star chart XP" note={`${chart.done}/${chart.total} nodes and junctions`}/>
+      <Stat value={`${xp(chart.steel_xp)} / ${xp(chart.max_xp)}`} label="Steel Path XP" note={`${chart.steel_done}/${chart.total} nodes and junctions`}/>
+      <Stat value={xp(2 * chart.max_xp - chart.xp - chart.steel_xp)} label="XP left" note="Junctions give 1,000 each"/>
     </div>
     <div className="register-controls">
       <div className="tally" role="group" aria-label="Planets shown">
-        <button type="button" aria-pressed={onlyMissing} onClick={() => setOnlyMissing(true)}>With nodes left</button>
+        <button type="button" aria-pressed={onlyMissing} onClick={() => setOnlyMissing(true)}>With XP left</button>
         <button type="button" aria-pressed={!onlyMissing} onClick={() => setOnlyMissing(false)}>All planets</button>
       </div>
     </div>
-    <p className="book-note">Counts only: the game's per-node mastery values are not published reliably, so no XP is shown for the star chart.</p>
+    <p className="book-note">Only nodes that give mastery are listed. Railjack, the key assassinations and other 0 XP nodes give none.</p>
     {planets.length
       ? <ul className="planet-list">
         {planets.map(planet => <li key={planet.planet} className="planet">
           <div className="planet-head">
             <b>{planet.planet}</b>
             <span>{planet.done}/{planet.total}</span>
-            <span className="planet-steel">{planet.steel_total ? `Steel ${planet.steel_done}/${planet.steel_total}` : 'No Steel Path'}</span>
+            <span className="planet-steel">Steel {planet.steel_done}/{planet.total}</span>
           </div>
           {planet.missing.length > 0 && <ul className="node-list">
-            {planet.missing.map((node, index) => <li key={`${node.name}-${index}`}>
-              <span>{nodeName(node.name, planet.planet, index)}{node.junction && <small> junction</small>}</span>
+            {planet.missing.map(node => <li key={node.name}>
+              <span>{node.name}{node.junction && <small> junction</small>}</span>
+              <small>{node.xp.toLocaleString()} XP</small>
               {node.normal && <em className="node-normal">Not done</em>}
               {node.steel_path && <em className="node-steel">Steel Path</em>}
             </li>)}
           </ul>}
         </li>)}
       </ul>
-      : <p className="prose">Every node is done, normal and Steel Path.</p>}
+      : <p className="prose">Every node that gives mastery is done, normal and Steel Path.</p>}
   </div>
 }
 

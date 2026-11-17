@@ -5,9 +5,10 @@
 //! names properly where the export only has localisation keys. The account's side is the
 //! inventory's `Missions` and `PlayerSkills` ([`AccountProgress`]).
 //!
-//! Node mastery XP is deliberately not summed: the export's per-node `masteryExp` reads 0 for
-//! whole regions that do award mastery in game (the Void, Lua, every junction), so a total built
-//! from it would be wrong in a way that looks right. Counts are exact.
+//! Only nodes that award mastery are counted. A mission node gives its export `masteryExp` the
+//! first time, and again on the Steel Path; a junction gives 1,000 each way. Nodes at 0, Railjack
+//! among them, give nothing and are left out. Checked against the wiki: the export's mission nodes
+//! sum to 14,569, and with 13 junctions that is the wiki's 27,569 per side.
 
 use std::{collections::BTreeMap, io::Read, time::Duration};
 
@@ -52,7 +53,11 @@ struct RawRegion {
     system_name: String,
     node_type: Option<u32>,
     hidden: Option<bool>,
+    mastery_exp: Option<u32>,
 }
+
+/// What beating a junction's specter gives, normal and Steel Path alike.
+pub const JUNCTION_XP: u32 = 1_000;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -69,8 +74,8 @@ struct Node {
     name: String,
     planet: String,
     junction: bool,
-    /// Railjack (Proxima) nodes have no Steel Path version.
-    railjack: bool,
+    /// Mastery for the first completion, and again for the Steel Path one.
+    xp: u32,
 }
 
 /// Every node that counts towards star chart completion.
@@ -160,6 +165,14 @@ impl StarChart {
             if region.hidden == Some(true) {
                 continue;
             }
+            let xp = if junction {
+                JUNCTION_XP
+            } else {
+                region.mastery_exp.unwrap_or(0)
+            };
+            if xp == 0 {
+                continue;
+            }
             let railjack = region.system_name.ends_with("_SPACE");
             let key_name = region.name.rsplit('/').next().unwrap_or(&region.name);
             let (name, planet) = match names.get(&tag) {
@@ -172,7 +185,7 @@ impl StarChart {
                 name,
                 planet,
                 junction,
-                railjack,
+                xp,
             });
         }
         Ok(Self { nodes })
@@ -200,18 +213,22 @@ impl StarChart {
             let normal = done.contains_key(node.tag.as_str());
             let steel = done.get(node.tag.as_str()).copied().unwrap_or(false);
             planet.total += 1;
-            planet.done += u32::from(normal);
-            if !node.railjack {
-                planet.steel_total += 1;
-                planet.steel_done += u32::from(steel);
+            planet.max_xp += node.xp;
+            if normal {
+                planet.done += 1;
+                planet.xp += node.xp;
             }
-            let steel_missing = !node.railjack && !steel;
-            if !normal || steel_missing {
+            if steel {
+                planet.steel_done += 1;
+                planet.steel_xp += node.xp;
+            }
+            if !normal || !steel {
                 planet.missing.push(MissingNode {
                     name: node.name.clone(),
                     junction: node.junction,
+                    xp: node.xp,
                     normal: !normal,
-                    steel_path: steel_missing,
+                    steel_path: !steel,
                 });
             }
         }
@@ -223,7 +240,9 @@ impl StarChart {
             done: planets.iter().map(|planet| planet.done).sum(),
             total: planets.iter().map(|planet| planet.total).sum(),
             steel_done: planets.iter().map(|planet| planet.steel_done).sum(),
-            steel_total: planets.iter().map(|planet| planet.steel_total).sum(),
+            xp: planets.iter().map(|planet| planet.xp).sum(),
+            steel_xp: planets.iter().map(|planet| planet.steel_xp).sum(),
+            max_xp: planets.iter().map(|planet| planet.max_xp).sum(),
             planets,
         }
     }
@@ -233,6 +252,8 @@ impl StarChart {
 pub struct MissingNode {
     pub name: String,
     pub junction: bool,
+    /// Mastery it gives each way.
+    pub xp: u32,
     /// Not yet completed at all.
     pub normal: bool,
     /// Not yet completed on the Steel Path.
@@ -242,19 +263,25 @@ pub struct MissingNode {
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct PlanetProgress {
     pub planet: String,
+    /// Mastery-giving nodes done, normal and Steel Path, out of `total` either way.
     pub done: u32,
-    pub total: u32,
     pub steel_done: u32,
-    pub steel_total: u32,
+    pub total: u32,
+    /// Mastery earned, normal and Steel Path, out of `max_xp` either way.
+    pub xp: u32,
+    pub steel_xp: u32,
+    pub max_xp: u32,
     pub missing: Vec<MissingNode>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct StarChartView {
     pub done: u32,
-    pub total: u32,
     pub steel_done: u32,
-    pub steel_total: u32,
+    pub total: u32,
+    pub xp: u32,
+    pub steel_xp: u32,
+    pub max_xp: u32,
     pub planets: Vec<PlanetProgress>,
 }
 
@@ -326,12 +353,13 @@ mod tests {
 
     fn chart() -> StarChart {
         let regions = serde_json::json!({
-            "SolNode94": {"name": "/Lotus/Language/Locations/Apollodorus", "systemName": "/Lotus/Language/Locations/Mercury", "nodeType": 0},
-            "SolNode28": {"name": "/Lotus/Language/Locations/Terminus", "systemName": "/Lotus/Language/Locations/Mercury", "nodeType": 0},
-            "VenusToMercuryJunction": {"name": "/Lotus/Language/Locations/MercuryJunction", "systemName": "/Lotus/Language/Locations/Venus", "nodeType": 7},
-            "CrewBattleNode1": {"name": "/Lotus/Language/Locations/Bendar", "systemName": "/Lotus/Language/Locations/Earth_SPACE", "nodeType": 0},
+            "SolNode94": {"name": "/Lotus/Language/Locations/Apollodorus", "systemName": "/Lotus/Language/Locations/Mercury", "nodeType": 0, "masteryExp": 24},
+            "SolNode28": {"name": "/Lotus/Language/Locations/Terminus", "systemName": "/Lotus/Language/Locations/Mercury", "nodeType": 0, "masteryExp": 51},
+            "SolNode27": {"name": "/Lotus/Language/Locations/NoMastery", "systemName": "/Lotus/Language/Locations/Mercury", "nodeType": 0, "masteryExp": 0},
+            "VenusToMercuryJunction": {"name": "/Lotus/Language/Locations/MercuryJunction", "systemName": "/Lotus/Language/Locations/Venus", "nodeType": 7, "masteryExp": 0},
+            "CrewBattleNode1": {"name": "/Lotus/Language/Locations/Bendar", "systemName": "/Lotus/Language/Locations/Earth_SPACE", "nodeType": 0, "masteryExp": 0},
             "MercuryHUB": {"name": "/Lotus/Language/Locations/Relay", "systemName": "/Lotus/Language/Locations/Mercury", "nodeType": 3},
-            "SolNode761": {"name": "/Lotus/Language/Locations/Index", "systemName": "/Lotus/Language/Locations/Neptune", "nodeType": 0, "hidden": true}
+            "SolNode761": {"name": "/Lotus/Language/Locations/Index", "systemName": "/Lotus/Language/Locations/Neptune", "nodeType": 0, "masteryExp": 40, "hidden": true}
         });
         let wfcd = serde_json::json!([
             {"uniqueName": "SolNode94", "name": "Apollodorus", "systemName": "Mercury", "category": "Node"}
@@ -344,19 +372,19 @@ mod tests {
     }
 
     #[test]
-    fn counts_missions_and_junctions_but_not_relays_or_hidden_nodes() {
+    fn counts_only_nodes_that_give_mastery() {
         let view = chart().progress(&AccountProgress::default());
-        assert_eq!(view.total, 4);
-        // Railjack has no Steel Path.
-        assert_eq!(view.steel_total, 3);
+        // Two Mercury missions and one junction: no Railjack, relay, hidden or 0 XP node.
+        assert_eq!(view.total, 3);
+        assert_eq!(view.max_xp, 24 + 51 + JUNCTION_XP);
         let names: Vec<&str> = view.planets.iter().map(|p| p.planet.as_str()).collect();
-        assert_eq!(names, ["Earth Proxima", "Mercury", "Venus"]);
-        assert_eq!(view.planets[2].missing[0].name, "Mercury Junction");
-        assert!(view.planets[2].missing[0].junction);
+        assert_eq!(names, ["Mercury", "Venus"]);
+        assert_eq!(view.planets[1].missing[0].name, "Mercury Junction");
+        assert!(view.planets[1].missing[0].junction);
     }
 
     #[test]
-    fn marks_what_is_done_normally_and_on_the_steel_path() {
+    fn earns_each_node_once_normally_and_once_on_the_steel_path() {
         let account = AccountProgress {
             nodes: vec![
                 NodeCompletion {
@@ -373,11 +401,12 @@ mod tests {
             ..AccountProgress::default()
         };
         let view = chart().progress(&account);
+        assert_eq!((view.xp, view.steel_xp), (75, 24));
         let mercury = view.planets.iter().find(|p| p.planet == "Mercury").unwrap();
-        assert_eq!((mercury.done, mercury.total), (2, 2));
-        assert_eq!((mercury.steel_done, mercury.steel_total), (1, 2));
+        assert_eq!((mercury.done, mercury.steel_done, mercury.total), (2, 1, 2));
         assert_eq!(mercury.missing.len(), 1);
         assert_eq!(mercury.missing[0].name, "Terminus");
+        assert_eq!(mercury.missing[0].xp, 51);
         assert!(!mercury.missing[0].normal && mercury.missing[0].steel_path);
     }
 
