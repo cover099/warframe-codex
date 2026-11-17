@@ -405,6 +405,7 @@ pub fn show_riven_overlay(app: &tauri::AppHandle) {
         return;
     };
     let game_rect = warframe_window_rect_with_origin().map(|(rect, _)| rect);
+    log::info!("riven overlay: show, game at {game_rect:?}");
     let _ = app.run_on_main_thread(move || {
         #[cfg(target_os = "linux")]
         if let Some(rect) = game_rect {
@@ -417,9 +418,15 @@ pub fn show_riven_overlay(app: &tauri::AppHandle) {
                 height,
             };
             if show_over_game(&window, geometry) {
+                log::info!(
+                    "riven overlay: shown over the game at {},{}",
+                    geometry.x,
+                    geometry.y
+                );
                 return;
             }
         }
+        log::info!("riven overlay: shown as a plain window");
         let _ = window.show();
         let _ = window.set_always_on_top(true);
         let _ = window.set_ignore_cursor_events(true);

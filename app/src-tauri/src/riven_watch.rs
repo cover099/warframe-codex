@@ -331,9 +331,13 @@ fn watch(app: AppHandle) {
                     }
                 }
             }
-            frames
-                .iter()
-                .find_map(|frame| read_frame(&frame.image, &tables, &rivens))
+            // The frame the cards were read from places the overlay: on Wayland that is the only
+            // way the overlay learns where the game is, as the reward reader does it.
+            frames.iter().find_map(|frame| {
+                let reading = read_frame(&frame.image, &tables, &rivens)?;
+                crate::reward_ocr::publish_latest_matched_rect(frame.rect);
+                Some(reading)
+            })
         })();
         match reading {
             Some(reading) => {
