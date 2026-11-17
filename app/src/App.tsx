@@ -846,14 +846,17 @@ function MasteryPage({ view, onSell, onUpdate, ordersBusy }: { view: AppView; on
   const [page, setPage] = useState(1)
   const [section, setSection] = useState<MasterySection>('equipment')
   const [progress, setProgress] = useState<MasteryProgressView | null>(null)
+  const [progressError, setProgressError] = useState<string | null>(null)
+  // Read again after every sync: the tab may have been opened before the first one landed.
+  const syncedAt = view.collection.snapshot?.observed_at
   useEffect(() => {
     let active = true
     Promise.resolve()
       .then(() => getMasteryProgress())
-      .then(next => { if (active && next) setProgress(next) })
-      .catch(() => {})
+      .then(next => { if (active && next) { setProgress(next); setProgressError(null) } })
+      .catch(reason => { if (active) setProgressError(String(reason)) })
     return () => { active = false }
-  }, [])
+  }, [syncedAt])
   const { available, totals } = view.mastery
   // Each item carries its level, so its card reads "Rank 34/40" like a mod's does.
   const items = useMemo(() => view.mastery.items.map(item => {
@@ -905,6 +908,8 @@ function MasteryPage({ view, onSell, onUpdate, ordersBusy }: { view: AppView; on
         onClick={() => setSection(value)}
       >{label}</button>)}
     </div>
+
+    {progressError && <p className="error-banner" role="alert">Mastery progress could not be read: {progressError}</p>}
 
     {section !== 'equipment'
       ? !progress?.synced_unix
