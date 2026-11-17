@@ -160,7 +160,7 @@
 
 /* Navigation as a full-width row of hallmark cartouches. Six equal destinations fit without
    horizontal scrolling at the regular desktop width. */
-.hallmark-row { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: var(--hair); min-width: 0; }
+.hallmark-row { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: var(--hair); min-width: 0; }
 
 .punch {
   flex: none; padding: 1px 0 0; border: 0; border-radius: 0; background: var(--rule);
@@ -1587,3 +1587,34 @@ svg.set-glyph { background: none; fill: currentColor; padding: .125rem; }
 .book-user { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .book-side small { color: var(--platinum-deep); font-size: .68rem; }
 .book-note { margin: 0; font-size: .75rem; color: var(--platinum-deep); }
+
+/* Relics */
+.relic-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.relic-row { background: var(--plate); border: 1px solid var(--rule); }
+.relic-row.open { border-color: var(--rule-bright); background: var(--raised); }
+.relic-summary { width: 100%; display: grid; grid-template-columns: minmax(12rem, 1.6fr) repeat(5, minmax(4.5rem, 1fr)); gap: var(--tight); align-items: center; padding: .5rem .75rem; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+@media (max-width: 760px) { .relic-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); } .relic-name { grid-column: 1 / -1; } }
+.relic-name { display: flex; gap: .6rem; align-items: center; min-width: 0; }
+.relic-name img { width: 2.4rem; height: 2.4rem; object-fit: contain; }
+.relic-name > span { display: grid; gap: 1px; }
+.relic-name b { color: var(--platinum); font-family: var(--face-mark); font-size: 1rem; }
+.relic-name small { color: var(--platinum-deep); font-size: .72rem; }
+.relic-name em { font-style: normal; font-size: .65rem; text-transform: uppercase; letter-spacing: .06em; }
+.relic-vaulted { color: var(--platinum-deep); }
+.relic-droppable { color: #6fd28a; }
+.relic-figure { display: grid; gap: 1px; }
+.relic-figure small { font-size: .65rem; color: var(--platinum-deep); text-transform: uppercase; letter-spacing: .05em; }
+.relic-figure b { font-family: var(--face-register); color: var(--platinum); font-size: .92rem; }
+.relic-figure.good b { color: #6fd28a; }
+.relic-detail { padding: 0 .75rem .75rem; overflow-x: auto; }
+.relic-detail table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+.relic-detail th, .relic-detail td { padding: .3rem .5rem; text-align: right; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+.relic-detail th[scope="row"], .relic-detail thead th:first-child { text-align: left; color: var(--platinum); font-weight: 400; }
+.relic-detail thead th { color: var(--platinum-deep); font-size: .7rem; text-transform: uppercase; letter-spacing: .05em; font-weight: 400; }
+.relic-detail td { font-family: var(--face-register); color: var(--platinum-dim); }
+.relic-detail tfoot th, .relic-detail tfoot td { color: var(--platinum); border-bottom: 0; }
+.rarity-dot { display: inline-block; width: .5rem; height: .5rem; margin-right: .45rem; border-radius: 50%; }
+.rarity-dot.common { background: #c48a5a; }
+.rarity-dot.uncommon { background: #c7cdd6; }
+.rarity-dot.rare { background: var(--gold); }
+.relic-note { margin: .5rem 0 0; font-size: .75rem; color: var(--platinum-deep); }

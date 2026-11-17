@@ -169,3 +169,9 @@ export type BookTarget =
   | { kind: 'row'; collectionId: string }
   | { kind: 'order'; itemId: string; rank: number | null; subtype: string | null }
 export const getOrderBook = (target: BookTarget) => invoke<OrderBook>('get_order_book', { target })
+
+/** Percent chances and per-run averages are ordered Intact, Exceptional, Flawless, Radiant. */
+export interface RelicReward { name: string; rarity: 'common' | 'uncommon' | 'rare'; platinum: number | null; ducats: number | null; chances: [number, number, number, number] }
+export interface RelicValue { name: string; era: string; vaulted: boolean; image_name: string | null; held: [number, number, number, number]; platinum_per_run: [number, number, number, number]; ducats_per_run: [number, number, number, number]; refine_gain: number; radshare: number; unpriced: number; rewards: RelicReward[] }
+export interface RelicsView { table_ready: boolean; prices_ready: boolean; prices_date: string | null; relics: RelicValue[] }
+export const getRelics = () => invoke<RelicsView>('get_relics')

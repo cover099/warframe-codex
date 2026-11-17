@@ -151,6 +151,11 @@ impl AppCore {
         self.mastery_catalog = Some(catalog);
     }
 
+    /// The item catalogue, once loaded: for ducat values and reward-name lookups.
+    pub fn catalog(&self) -> Option<Arc<CatalogIndex>> {
+        self.mastery_catalog.clone()
+    }
+
     /// This run's inventory facts: affinity per item and pending foundry builds. A
     /// successful refresh sets them; losing inventory access clears them.
     pub fn set_mastery_facts(&mut self, facts: MasteryFacts) {

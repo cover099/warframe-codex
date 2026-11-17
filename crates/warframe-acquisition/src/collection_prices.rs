@@ -4,7 +4,7 @@
 //! seconds. A collection is a valuation of hundreds of items, which is a different question and
 //! gets a different answer: one file a day, every price in it, no per-item requests at all.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::PathBuf;
@@ -118,8 +118,15 @@ const DAY_WEIGHT: f64 = 1.0 / MONTH_DAYS as f64;
 ///
 /// Floored at 1p, as the live path's per-unit division already is. No median in the 2026-07-30 dump
 /// rounds to zero, but one below 0.5p would, and "0p" reads as free rather than as cheap.
-fn quotes(records: &[DumpRecord], trust_asks: bool) -> HashMap<(Option<String>, Option<u32>), u32> {
-    let mut groups: HashMap<(Option<String>, Option<u32>), f64> = HashMap::new();
+/// A listing variant: its subtype and rank.
+type Variant = (Option<String>, Option<u32>);
+
+fn quotes(records: &[DumpRecord], trust_asks: bool) -> (HashMap<Variant, u32>, HashSet<Variant>) {
+    // What the variant sold for, where enough of it sold that day to be a price; what it was
+    // listed at otherwise. Sold wins outright: the player asked for traded values, and a cheap
+    // ask on a thin listing is exactly the number that understates what a part goes for.
+    let mut sold: HashMap<Variant, f64> = HashMap::new();
+    let mut asked: HashMap<Variant, f64> = HashMap::new();
     for record in records {
         let Some(median) = record
             .median
@@ -127,23 +134,25 @@ fn quotes(records: &[DumpRecord], trust_asks: bool) -> HashMap<(Option<String>, 
         else {
             continue;
         };
-        let quoted = match record.order_type.as_str() {
-            "closed" => record.volume.unwrap_or(0.0) >= MIN_CLOSED_VOLUME,
-            "sell" => trust_asks,
-            _ => false,
+        let side = match record.order_type.as_str() {
+            "closed" if record.volume.unwrap_or(0.0) >= MIN_CLOSED_VOLUME => &mut sold,
+            "sell" if trust_asks => &mut asked,
+            _ => continue,
         };
-        if !quoted {
-            continue;
-        }
-        groups
-            .entry((record.subtype.clone(), record.mod_rank))
+        side.entry((record.subtype.clone(), record.mod_rank))
             .and_modify(|seen| *seen = seen.min(median))
             .or_insert(median);
     }
-    groups
-        .into_iter()
-        .map(|(group, median)| (group, (median.round() as u32).max(1)))
-        .collect()
+    let sold_groups: HashSet<_> = sold.keys().cloned().collect();
+    let mut groups = asked;
+    groups.extend(sold);
+    (
+        groups
+            .into_iter()
+            .map(|(group, median)| (group, (median.round() as u32).max(1)))
+            .collect(),
+        sold_groups,
+    )
 }
 
 /// The price-table key for one of a relic's subtypes: `Axi A1 Relic` for intact, and
@@ -257,6 +266,10 @@ pub struct PriceTable {
     /// trade happened: it read `Quickdraw` as thirty a month.
     #[serde(default)]
     trade_rate: HashMap<String, (f64, u32, String)>,
+    /// The `prices` keys that came from what the item sold for that day, rather than what it was
+    /// listed at. A sold price outranks a live check, which only ever reads asks.
+    #[serde(default)]
+    sold: HashSet<String>,
     dump_date: String,
     /// Which version of the parse produced `prices`. Absent, and so zero, in every table written
     /// before this field existed.
@@ -284,7 +297,10 @@ pub struct PriceTable {
 /// and an absent rate reads as an untraded item, so the whole collection would be worth nothing
 /// until the next dump. The same bump covers a `prices` map that no longer answers for an unranked
 /// copy from a rank-only quote.
-const CACHE_SCHEMA: u32 = 3;
+///
+/// Bumped to 4 when a day's sold median started outranking both the ask and a live check: every
+/// stored price may mean something different, and `sold` is absent from older tables.
+const CACHE_SCHEMA: u32 = 4;
 
 impl PriceTable {
     pub fn from_dump_json(bytes: &[u8], dump_date: &str) -> Result<Self, PriceDumpError> {
@@ -294,9 +310,10 @@ impl PriceTable {
         let mut max_rank_prices = HashMap::new();
         let mut trade_rate = HashMap::new();
         let mut relic_names = std::collections::HashSet::new();
+        let mut sold = HashSet::new();
         for (name, records) in raw {
             let relic = name.ends_with(RELIC_SUFFIX);
-            let groups = quotes(&records, !relic);
+            let (groups, sold_groups) = quotes(&records, !relic);
             if relic {
                 // A relic is priced per refinement tier, under the same key `market_name` produces,
                 // because the tiers are separate subtypes of one listing and are not one price.
@@ -305,6 +322,7 @@ impl PriceTable {
                         if let Some(traded) = daily_trade_count(&records, subtype.as_deref()) {
                             trade_rate.insert(tier.clone(), (traded, 1, dump_date.to_owned()));
                         }
+                        sold.insert(tier.clone());
                         prices.insert(tier, *price);
                     }
                 }
@@ -333,12 +351,18 @@ impl PriceTable {
             // price is the honest answer there: `max_rank_price` above still keeps the quote for
             // the copies that earned it, and the name still resolves, so the page refresh can go
             // and ask.
-            if let Some(price) = groups
-                .iter()
-                .filter(|((_, rank), _)| rank.unwrap_or(0) == 0)
-                .map(|(_, price)| *price)
-                .min()
-            {
+            let unranked = |want_sold: bool| {
+                groups
+                    .iter()
+                    .filter(|(group, _)| group.1.unwrap_or(0) == 0)
+                    .filter(|(group, _)| !want_sold || sold_groups.contains(*group))
+                    .map(|(_, price)| *price)
+                    .min()
+            };
+            if let Some(price) = unranked(true) {
+                sold.insert(name.clone());
+                prices.insert(name, price);
+            } else if let Some(price) = unranked(false) {
                 prices.insert(name, price);
             }
         }
@@ -350,6 +374,7 @@ impl PriceTable {
             max_rank_prices,
             carried_relic_prices: HashMap::new(),
             trade_rate,
+            sold,
             dump_date: dump_date.to_owned(),
             schema: CACHE_SCHEMA,
         })
@@ -447,6 +472,11 @@ impl PriceTable {
 
     /// One key's price, through every source in order of freshness.
     fn quoted(&self, key: &str) -> Option<u32> {
+        if self.sold.contains(key)
+            && let Some(price) = self.prices.get(key)
+        {
+            return Some(*price);
+        }
         self.checked_prices
             .get(key)
             .or_else(|| self.prices.get(key))

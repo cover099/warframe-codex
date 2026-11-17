@@ -43,6 +43,7 @@ mod market_book;
 pub mod monitor;
 mod overlay_window;
 mod preferences;
+mod relics;
 pub mod report;
 pub mod reward_capture;
 mod reward_log;
@@ -2235,6 +2236,7 @@ pub fn run() {
             rivens::get_riven_prices,
             rivens::list_riven,
             market_book::get_order_book,
+            relics::get_relics,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             update::get_version_info,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]

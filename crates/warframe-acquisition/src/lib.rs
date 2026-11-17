@@ -16,6 +16,7 @@ mod market;
 mod mastery;
 mod orchestrator;
 mod relic_catalog;
+mod relic_values;
 mod reward_memory;
 mod reward_ui_memory;
 mod riven;
@@ -50,6 +51,7 @@ pub use market::{
 pub use mastery::{Holdings, MasteryEvidence, MasteryLedger};
 pub use orchestrator::{AcquisitionFailure, InventoryAcquirer};
 pub use relic_catalog::RelicRewardIndex;
+pub use relic_values::{REFINEMENTS, RelicReward, RelicTable, RelicValue};
 pub use reward_memory::{
     RewardFingerprint, RewardHeapAddressOrder, RewardHit, RewardMemoryScanner, RewardNeedle,
     RewardRecordEvidence, RewardRecordPolicy, RewardRecordQuery, RewardRepresentation,

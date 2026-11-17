@@ -167,35 +167,42 @@ fn a_closed_price_on_too_few_trades_is_refused() {
     );
 }
 
-/// A closed record clears the volume floor and still reads high. `Vitality` unranked on 2026-07-30
-/// closed at 115p on four trades, against a 1p ask backed by 3,186 listings, and its rank-10
-/// row asks 35p. Trusting the trade outright priced 113 unranked copies at 35p, 3,955p of one
-/// account's collection, from a rank nobody in it held. The lower of the two measurements is the
-/// price, so a freak trade loses to the ask exactly as a six-pack ask loses to the trade.
+/// What an item sold for is its price, even when it is listed far lower. `Vitality` unranked on
+/// 2026-07-30 closed at 115p on four trades against a 1p ask on 3,186 listings: this fork values
+/// the collection at traded prices by choice, accepting that a thinly traded day can read high.
 #[test]
-fn a_closed_price_above_its_own_ask_loses_to_it() {
+fn a_sold_price_outranks_the_ask() {
     let dump = r#"{"Vitality": [
         {"order_type":"closed","median":115.0,"mod_rank":0,"volume":4},
         {"order_type":"sell","median":1.0,"mod_rank":0,"volume":3186},
         {"order_type":"closed","median":27.0,"mod_rank":10,"volume":1},
         {"order_type":"sell","median":35.0,"mod_rank":10,"volume":4809}
     ]}"#;
-    let table = PriceTable::from_dump_json(dump.as_bytes(), "2026-07-30").expect("fixture parses");
-
+    let mut table =
+        PriceTable::from_dump_json(dump.as_bytes(), "2026-07-30").expect("fixture parses");
     assert_eq!(
         table
             .ranked_price_for("Vitality", Some(0), Some(false))
             .platinum,
-        Some(1),
-        "four trades do not outweigh three thousand listings"
+        Some(115)
     );
-    assert_eq!(
-        table
-            .ranked_price_for("Vitality", Some(10), Some(true))
-            .platinum,
-        Some(35),
-        "and the maxed row keeps its own ask rather than the unranked mess"
-    );
+    // A live check reads asks; it does not replace a day's sales.
+    table.insert_checked("Vitality", 2);
+    assert_eq!(table.price_for("Vitality"), Some(115));
+}
+
+/// With too few sales to count, the ask still prices the item, and a live check still replaces it.
+#[test]
+fn without_enough_sales_the_ask_and_live_checks_still_price_it() {
+    let dump = r#"{"Regen": [
+        {"order_type":"closed","median":9.0,"mod_rank":0,"volume":2},
+        {"order_type":"sell","median":4.0,"mod_rank":0,"volume":300}
+    ]}"#;
+    let mut table =
+        PriceTable::from_dump_json(dump.as_bytes(), "2026-07-30").expect("fixture parses");
+    assert_eq!(table.price_for("Regen"), Some(4));
+    table.insert_checked("Regen", 5);
+    assert_eq!(table.price_for("Regen"), Some(5));
 }
 
 /// The rank is matched, never crossed. `Serration` on 2026-07-30 carries a `closed` record at rank
