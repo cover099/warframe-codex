@@ -249,7 +249,11 @@ export const planRivenRolls = (rivenId: string, targets: string[], negative: boo
 export interface CycleStat { label: string; shown: string; curse: boolean; roll: number; grade: string; known: boolean }
 export interface CycleCard { title: string; stats: CycleStat[] }
 /** The cycle screen as last read: `rank` is null when it was assumed (riven not synced). */
-export interface CycleReading { weapon: string | null; rank: number | null; matched: boolean; current: CycleCard | null; rolled: CycleCard }
+/** What to do next on the cycle screen: which version to keep, then e.g. ["Lock Cold", "Roll for Heat"]. */
+export interface CycleAdvice { keep: 'rolled' | 'current' | null; steps: string[]; done: boolean }
+export interface CycleReading { weapon: string | null; rank: number | null; matched: boolean; current: CycleCard | null; rolled: CycleCard; goal: string | null; advice: CycleAdvice | null }
+/** Point the overlay's advice at a target on one of your rivens; no targets clears it. */
+export const setOverlayGoal = (rivenId: string, targets: string[], negative: boolean) => invoke<void>('set_overlay_goal', { rivenId, targets, negative })
 export const setRivenWatch = (on: boolean) => invoke<boolean>('set_riven_watch', { on })
 export interface WatchState { watching: boolean; problem: string | null }
 export const rivenWatchState = () => invoke<WatchState>('riven_watch_state')

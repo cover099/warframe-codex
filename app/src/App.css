@@ -1817,3 +1817,9 @@ li.have .foundry-component b { color: #6fd28a; }
 .riven-overlay-value { font-family: var(--face-register); }
 .riven-overlay-note { flex-basis: 100%; margin: 0; text-align: center; font-size: 12px; color: var(--platinum-dim); text-shadow: 0 0 3px #000; }
 .riven-watch { display: flex; gap: var(--step); align-items: center; flex-wrap: wrap; }
+.riven-advice { flex-basis: 100%; display: grid; gap: 2px; justify-items: center; padding: 6px 12px; background: rgb(11 12 14 / 92%); border: 2px solid var(--gold); color: var(--platinum); text-align: center; }
+.riven-advice strong { font-family: var(--face-mark); font-size: 20px; letter-spacing: .02em; }
+.riven-advice small { font-size: 12px; color: var(--platinum-dim); }
+.riven-advice.done { border-color: #6fd28a; }
+.riven-advice.done strong { color: #6fd28a; }
+.planner-overlay { display: flex; gap: var(--step); align-items: center; flex-wrap: wrap; }

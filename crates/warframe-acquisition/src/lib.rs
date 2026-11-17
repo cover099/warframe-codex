@@ -82,7 +82,10 @@ pub use riven::{
     RIVEN_MAX_RANK, ReadLine, ReadStat, RivenRecord, RivenRoll, RivenStatView, RivenTables,
     RivenView, StatFormat, extract_rivens, parse_read_lines,
 };
-pub use riven_plan::{Plan, PlanRequest, PlanStep, is_spliced, plan as plan_riven, splice_inputs};
+pub use riven_plan::{
+    Advice, Keep, OnRiven, Plan, PlanRequest, PlanStep, Target, advise, is_spliced,
+    plan as plan_riven, splice_inputs,
+};
 pub use shops::{Currency, EXPORT_SYNDICATES_URL, EXPORT_VENDORS_URL, Offer, Shops};
 pub use star_chart::{
     EXPORT_REGIONS_URL, IntrinsicRank, IntrinsicsView, MissingNode, PlanetProgress, StarChart,

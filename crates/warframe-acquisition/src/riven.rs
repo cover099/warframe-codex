@@ -670,6 +670,8 @@ pub fn parse_read_lines(text: &str) -> Vec<ReadLine> {
 /// A read stat, graded.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct ReadStat {
+    /// The stat's tag, where it was recognised.
+    pub tag: Option<String>,
     pub label: String,
     /// As shown, e.g. "+138.7%".
     pub shown: String,
@@ -735,8 +737,8 @@ impl RivenTables {
                 let wanted = letters(&line.label);
                 let template = kind
                     .stats
-                    .values()
-                    .map(|template| {
+                    .iter()
+                    .map(|(tag, template)| {
                         let name = letters(&clean_label(&template.label));
                         // A label can carry a note the screen drops: "Fire Rate (x2 for Bows)". A
                         // prefix counts by how much it leaves over, so "Damage to Corpus" picks
@@ -748,15 +750,16 @@ impl RivenTables {
                         } else {
                             100 + edit_distance(&wanted, &name)
                         };
-                        (distance, template)
+                        (distance, (tag, template))
                     })
                     .min_by_key(|(distance, _)| *distance)
-                    .filter(|(distance, _)| *distance < 100 || *distance <= 102)
-                    .map(|(_, template)| template);
+                    .filter(|(distance, _)| *distance <= 102)
+                    .map(|(_, found)| found);
                 let mult = if curse { curse_mult } else { buff_mult };
                 let shown = line.shown.clone();
-                let Some(template) = template else {
+                let Some((tag, template)) = template else {
                     return ReadStat {
+                        tag: None,
                         label: line.label.clone(),
                         shown,
                         curse,
@@ -798,6 +801,7 @@ impl RivenTables {
                         let roll_percent = (factor - 1.0) * 100.0;
                         let quality = if curse { -roll_percent } else { roll_percent };
                         ReadStat {
+                            tag: Some(tag.clone()),
                             label,
                             shown,
                             curse,
@@ -807,6 +811,7 @@ impl RivenTables {
                         }
                     }
                     None => ReadStat {
+                        tag: Some(tag.clone()),
                         label,
                         shown,
                         curse,

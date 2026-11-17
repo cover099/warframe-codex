@@ -17,6 +17,10 @@ export default function RivenOverlay() {
   }, [])
   if (!reading) return null
   return <div className="riven-overlay">
+    {reading.advice && <div className={reading.advice.done ? 'riven-advice done' : 'riven-advice'}>
+      <strong>{reading.advice.steps.join('  →  ')}</strong>
+      {reading.goal && <small>Goal: {reading.goal}</small>}
+    </div>}
     {reading.current && <Card label="Current" card={reading.current}/>}
     <Card label="Rolled" card={reading.rolled}/>
     {reading.rank === null && <p className="riven-overlay-note">Riven not synced yet: graded at rank 8.</p>}

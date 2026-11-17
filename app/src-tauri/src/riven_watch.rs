@@ -21,6 +21,15 @@ use warframe_acquisition::{ReadStat, RivenTables, parse_read_lines};
 
 static WATCHING: AtomicBool = AtomicBool::new(false);
 static LATEST: Mutex<Option<CycleReading>> = Mutex::new(None);
+/// The roll target the overlay advises towards, chosen in the Rivens tab.
+#[derive(Clone)]
+struct OverlayGoal {
+    riven_type: String,
+    targets: Vec<String>,
+    negative: bool,
+}
+static GOAL: Mutex<Option<OverlayGoal>> = Mutex::new(None);
+
 /// Why the last poll could not look at the screen, if it could not.
 static PROBLEM: Mutex<Option<String>> = Mutex::new(None);
 
@@ -48,6 +57,72 @@ pub struct CycleReading {
     matched: bool,
     current: Option<CardReading>,
     rolled: CardReading,
+    /// The target being rolled for, in words: "Blast + Critical Damage + Multishot, 3+1".
+    goal: Option<String>,
+    /// What to do next towards it.
+    advice: Option<warframe_acquisition::Advice>,
+}
+
+/// The stats in the form the advice reads.
+fn on_riven(stats: &[(String, bool, f64)]) -> Vec<warframe_acquisition::OnRiven<'_>> {
+    stats
+        .iter()
+        .map(|(tag, curse, roll)| warframe_acquisition::OnRiven {
+            tag,
+            curse: *curse,
+            roll: *roll,
+        })
+        .collect()
+}
+
+/// Advice for a reading, towards the goal set in the Rivens tab.
+fn advise(tables: &RivenTables, reading: &mut CycleReading) {
+    let Some(goal) = GOAL.lock().ok().and_then(|goal| goal.clone()) else {
+        return;
+    };
+    let options = tables.stat_options(&goal.riven_type);
+    let label = |tag: &str| {
+        options
+            .iter()
+            .find(|(known, _)| known == tag)
+            .map_or_else(|| tag.to_owned(), |(_, label)| label.clone())
+    };
+    let target = warframe_acquisition::Target {
+        stats: goal.targets.iter().map(String::as_str).collect(),
+        negative: goal.negative,
+        melee: goal.riven_type.contains("Melee"),
+        pool: options
+            .iter()
+            .map(|(tag, _)| tag.as_str())
+            .filter(|tag| !warframe_acquisition::is_spliced(tag))
+            .collect(),
+    };
+    let on = |card: &CardReading| -> Vec<(String, bool, f64)> {
+        card.stats
+            .iter()
+            .filter_map(|stat| Some((stat.tag.clone()?, stat.curse, stat.roll)))
+            .collect()
+    };
+    let rolled = on(&reading.rolled);
+    let current = reading.current.as_ref().map(on);
+    let rolled_view = on_riven(&rolled);
+    let current_view = current.as_deref().map(on_riven);
+    reading.advice = Some(warframe_acquisition::advise(
+        &target,
+        current_view.as_deref(),
+        &rolled_view,
+        &label,
+    ));
+    reading.goal = Some(format!(
+        "{}, {}+{}",
+        goal.targets
+            .iter()
+            .map(|tag| label(tag))
+            .collect::<Vec<_>>()
+            .join(" + "),
+        goal.targets.len(),
+        u8::from(goal.negative)
+    ));
 }
 
 /// What a riven card's text can contain. Narrowing it stops a minus turning into a tilde.
@@ -103,7 +178,14 @@ fn crop_text(image: &DynamicImage, area: &CardBox, threshold: u8) -> Option<Gray
 }
 
 fn ocr(image: &GrayImage, name: &str) -> Option<String> {
-    let path: PathBuf = std::env::temp_dir().join(format!("tennoscope-riven-{name}.png"));
+    // A name of its own per read: two readers (the watcher, a debug read, a test) must never
+    // overwrite each other's image mid-read.
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let serial = NEXT.fetch_add(1, Ordering::Relaxed);
+    let path: PathBuf = std::env::temp_dir().join(format!(
+        "tennoscope-riven-{}-{serial}-{name}.png",
+        std::process::id()
+    ));
     image.save(&path).ok()?;
     let text = crate::reward_ocr::ocr_crop_block_limited(&path, CARD_CHARACTERS).ok();
     let _ = std::fs::remove_file(&path);
@@ -243,13 +325,17 @@ fn read_frame(
         stats: tables.grade_read(&riven_type, rank_used, &parse_read_lines(&text)),
         title: current_title,
     });
-    Some(CycleReading {
+    let mut reading = CycleReading {
+        goal: None,
+        advice: None,
         weapon,
         rank: (matched.is_some() || rank_used != 8).then_some(rank_used),
         matched: matched.is_some(),
         current: current.filter(|card| !card.stats.is_empty()),
         rolled,
-    })
+    };
+    advise(tables, &mut reading);
+    Some(reading)
 }
 
 fn watch(app: AppHandle) {
@@ -373,6 +459,44 @@ fn watch(app: AppHandle) {
     log::info!("riven watch: stopped after {polls} poll(s)");
 }
 
+/// Set, or with no targets clear, what the overlay advises towards. `riven_id` names one of the
+/// synced rivens, for its type.
+#[tauri::command]
+pub fn set_overlay_goal(
+    riven_id: String,
+    targets: Vec<String>,
+    negative: bool,
+    app: AppHandle,
+) -> Result<(), String> {
+    let goal = if targets.is_empty() {
+        None
+    } else {
+        let app_data = app
+            .path()
+            .app_data_dir()
+            .map_err(|error| error.to_string())?;
+        let saved: crate::rivens::SavedRivens =
+            std::fs::read(app_data.join(crate::rivens::RIVENS_FILE))
+                .ok()
+                .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+                .ok_or("no rivens have been read yet")?;
+        let record = saved
+            .rivens
+            .iter()
+            .find(|record| record.id == riven_id)
+            .ok_or("that riven is not in the last inventory read")?;
+        Some(OverlayGoal {
+            riven_type: record.riven_type.clone(),
+            targets,
+            negative,
+        })
+    };
+    if let Ok(mut slot) = GOAL.lock() {
+        *slot = goal;
+    }
+    Ok(())
+}
+
 /// Start or stop watching the cycle screen.
 #[tauri::command]
 pub fn set_riven_watch(on: bool, app: AppHandle) -> bool {
@@ -443,7 +567,17 @@ mod tests {
                 ))
             })
             .collect();
+        *super::GOAL.lock().unwrap() = Some(super::OverlayGoal {
+            riven_type: "/Lotus/Upgrades/Mods/Randomized/LotusShotgunRandomModRare".into(),
+            targets: vec![
+                "WeaponFreezeDamageMod".into(),
+                "WeaponCritChanceMod".into(),
+                "WeaponElectricityDamageMod".into(),
+            ],
+            negative: true,
+        });
         let reading = read_frame(&image::open(path).unwrap(), &tables, &rivens).expect("reads");
+        println!("advice {:?} goal {:?}", reading.advice, reading.goal);
         println!(
             "weapon {:?} rank {:?} matched {}",
             reading.weapon, reading.rank, reading.matched

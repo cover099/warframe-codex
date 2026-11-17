@@ -2247,6 +2247,7 @@ pub fn run() {
             riven_watch::set_riven_watch,
             riven_watch::riven_watch_state,
             riven_watch::get_riven_cycle,
+            riven_watch::set_overlay_goal,
             market_book::get_order_book,
             market_book::get_part_sellers,
             relics::get_relics,

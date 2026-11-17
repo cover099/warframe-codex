@@ -580,3 +580,314 @@ mod tests {
         assert_eq!(any_of(0, 2, 20), 0.0);
     }
 }
+
+/// One stat on a riven as the cycle screen shows it.
+#[derive(Clone, Debug)]
+pub struct OnRiven<'a> {
+    pub tag: &'a str,
+    pub curse: bool,
+    pub roll: f64,
+}
+
+/// Which version to keep after a cycle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Keep {
+    Rolled,
+    Current,
+}
+
+/// What to do next on the cycle screen, in as few words as possible.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Advice {
+    pub keep: Option<Keep>,
+    /// e.g. ["Lock Cold", "Roll"].
+    pub steps: Vec<String>,
+    pub done: bool,
+}
+
+/// The wanted outcome.
+pub struct Target<'a> {
+    pub stats: Vec<&'a str>,
+    pub negative: bool,
+    pub melee: bool,
+    /// Traits this riven type can roll.
+    pub pool: Vec<&'a str>,
+}
+
+fn has(riven: &[OnRiven<'_>], tag: &str, curse: Option<bool>) -> bool {
+    riven
+        .iter()
+        .any(|stat| stat.tag == tag && curse.is_none_or(|curse| stat.curse == curse))
+}
+
+fn layout_ok(target: &Target<'_>, riven: &[OnRiven<'_>]) -> bool {
+    let positives = riven.iter().filter(|stat| !stat.curse).count();
+    let negative = riven.iter().any(|stat| stat.curse);
+    positives == target.stats.len() && negative == target.negative
+}
+
+/// The splice input pair this riven is closest to, and how many of it are on it.
+fn best_pair<'a>(
+    target: &Target<'a>,
+    spliced: &str,
+    riven: &[OnRiven<'_>],
+) -> Option<((&'a str, &'a str), usize)> {
+    splice_inputs(spliced, target.melee, &target.pool)
+        .into_iter()
+        .map(|(a, b)| {
+            let count = usize::from(has(riven, a, None)) + usize::from(has(riven, b, None));
+            ((a, b), count)
+        })
+        .max_by_key(|(_, count)| *count)
+}
+
+/// How close a riven is to the target: the layout, each wanted positive, and a splice or its
+/// inputs. Ties go to the better rolls on the wanted stats.
+fn progress(target: &Target<'_>, riven: &[OnRiven<'_>]) -> f64 {
+    let mut score = if layout_ok(target, riven) { 1.0 } else { 0.0 };
+    for stat in &target.stats {
+        if is_spliced(stat) {
+            if has(riven, stat, Some(false)) {
+                score += 4.0;
+            } else if let Some((_, count)) = best_pair(target, stat, riven) {
+                score += 1.5 * count as f64;
+            }
+        } else if has(riven, stat, Some(false)) {
+            score += 2.0;
+        }
+    }
+    let wanted: Vec<f64> = riven
+        .iter()
+        .filter(|stat| !stat.curse && target.stats.contains(&stat.tag))
+        .map(|stat| stat.roll)
+        .collect();
+    let average = if wanted.is_empty() {
+        0.0
+    } else {
+        wanted.iter().sum::<f64>() / wanted.len() as f64
+    };
+    score + average / 1000.0
+}
+
+/// The next move on the cycle screen.
+pub fn advise(
+    target: &Target<'_>,
+    current: Option<&[OnRiven<'_>]>,
+    rolled: &[OnRiven<'_>],
+    label: &dyn Fn(&str) -> String,
+) -> Advice {
+    let (keep, kept) = match current {
+        Some(current) if progress(target, current) >= progress(target, rolled) => {
+            (Some(Keep::Current), current)
+        }
+        Some(_) => (Some(Keep::Rolled), rolled),
+        None => (None, rolled),
+    };
+    let mut steps = Vec::new();
+    if let Some(keep) = keep {
+        steps.push(match keep {
+            Keep::Rolled => "Keep new".to_owned(),
+            Keep::Current => "Keep old".to_owned(),
+        });
+    }
+    let layout = layout_ok(target, kept);
+    let spliced = target.stats.iter().copied().find(|stat| is_spliced(stat));
+    let missing: Vec<&str> = target
+        .stats
+        .iter()
+        .copied()
+        .filter(|stat| !has(kept, stat, Some(false)))
+        .collect();
+    if missing.is_empty() && layout {
+        steps.push("Done: keep it".to_owned());
+        return Advice {
+            keep,
+            steps,
+            done: true,
+        };
+    }
+    if !layout {
+        // A lock would freeze the wrong layout, so nothing is locked until it is right.
+        let shape = format!("{}+{}", target.stats.len(), u8::from(target.negative));
+        steps.push(format!("Roll for {shape}"));
+        return Advice {
+            keep,
+            steps,
+            done: false,
+        };
+    }
+    if let Some(spliced) = spliced.filter(|stat| missing.contains(stat)) {
+        if let Some(((a, b), count)) = best_pair(target, spliced, kept) {
+            match count {
+                2 => {
+                    steps.push(format!("Splice {} + {}", label(a), label(b)));
+                    steps.push("Roll".to_owned());
+                    return Advice {
+                        keep,
+                        steps,
+                        done: false,
+                    };
+                }
+                1 => {
+                    let held = if has(kept, a, None) { a } else { b };
+                    let other = if held == a { b } else { a };
+                    steps.push(format!("Lock {}", label(held)));
+                    steps.push(format!("Roll for {}", label(other)));
+                    return Advice {
+                        keep,
+                        steps,
+                        done: false,
+                    };
+                }
+                _ => {}
+            }
+            if target.negative {
+                steps.push("Lock the negative".to_owned());
+            }
+            steps.push(format!("Roll for {} or {}", label(a), label(b)));
+            return Advice {
+                keep,
+                steps,
+                done: false,
+            };
+        }
+    }
+    // The splice, if any, is in and locked for free; lock one wanted stat and roll for the rest.
+    let lockable = target
+        .stats
+        .iter()
+        .copied()
+        .find(|stat| !is_spliced(stat) && has(kept, stat, Some(false)));
+    let rest: Vec<String> = missing.iter().map(|stat| label(stat)).collect();
+    match lockable {
+        Some(stat) => steps.push(format!("Lock {}", label(stat))),
+        None if target.negative && spliced.is_none() => steps.push("Lock the negative".to_owned()),
+        None => {}
+    }
+    steps.push(format!("Roll for {}", rest.join(" + ")));
+    Advice {
+        keep,
+        steps,
+        done: false,
+    }
+}
+
+#[cfg(test)]
+mod advice_tests {
+    use super::*;
+
+    fn label(tag: &str) -> String {
+        match tag {
+            "WeaponFireDamageMod" => "Heat",
+            "WeaponFreezeDamageMod" => "Cold",
+            "WeaponBlastDamageMod" => "Blast",
+            "WeaponCritDamageMod" => "Crit Damage",
+            "WeaponFireIterationsMod" => "Multishot",
+            "WeaponZoomFovMod" => "Zoom",
+            "WeaponReloadSpeedMod" => "Reload",
+            other => other,
+        }
+        .to_owned()
+    }
+
+    fn target() -> Target<'static> {
+        Target {
+            stats: vec![
+                "WeaponBlastDamageMod",
+                "WeaponCritDamageMod",
+                "WeaponFireIterationsMod",
+            ],
+            negative: true,
+            melee: false,
+            pool: vec![
+                "WeaponFireDamageMod",
+                "WeaponFreezeDamageMod",
+                "WeaponCritDamageMod",
+                "WeaponFireIterationsMod",
+                "WeaponZoomFovMod",
+                "WeaponReloadSpeedMod",
+            ],
+        }
+    }
+
+    fn stat(tag: &'static str, curse: bool) -> OnRiven<'static> {
+        OnRiven {
+            tag,
+            curse,
+            roll: 50.0,
+        }
+    }
+
+    #[test]
+    fn keeps_the_version_closer_to_the_goal_and_locks_a_splice_input() {
+        let current = [
+            stat("WeaponFreezeDamageMod", false),
+            stat("WeaponReloadSpeedMod", false),
+            stat("WeaponZoomFovMod", false),
+            stat("WeaponZoomFovMod", true),
+        ];
+        let rolled = [
+            stat("WeaponReloadSpeedMod", false),
+            stat("WeaponZoomFovMod", false),
+            stat("WeaponCritDamageMod", false),
+            stat("WeaponReloadSpeedMod", true),
+        ];
+        let advice = advise(&target(), Some(&current), &rolled, &label);
+        // A splice input is worth less than a wanted stat on its own, so the new one wins here.
+        assert_eq!(advice.keep, Some(Keep::Rolled));
+        assert_eq!(advice.steps[1], "Lock the negative");
+
+        let current = [
+            stat("WeaponFreezeDamageMod", false),
+            stat("WeaponCritDamageMod", false),
+            stat("WeaponZoomFovMod", false),
+            stat("WeaponZoomFovMod", true),
+        ];
+        let advice = advise(&target(), Some(&current), &rolled, &label);
+        assert_eq!(advice.keep, Some(Keep::Current));
+        assert_eq!(advice.steps, ["Keep old", "Lock Cold", "Roll for Heat"]);
+    }
+
+    #[test]
+    fn splices_when_both_inputs_are_there() {
+        let rolled = [
+            stat("WeaponFreezeDamageMod", false),
+            stat("WeaponFireDamageMod", false),
+            stat("WeaponZoomFovMod", false),
+            stat("WeaponZoomFovMod", true),
+        ];
+        let advice = advise(&target(), None, &rolled, &label);
+        assert_eq!(advice.steps, ["Splice Heat + Cold", "Roll"]);
+    }
+
+    #[test]
+    fn rolls_for_the_layout_first_and_says_when_done() {
+        let rolled = [
+            stat("WeaponCritDamageMod", false),
+            stat("WeaponZoomFovMod", false),
+        ];
+        assert_eq!(
+            advise(&target(), None, &rolled, &label).steps,
+            ["Roll for 3+1"]
+        );
+        let rolled = [
+            stat("WeaponBlastDamageMod", false),
+            stat("WeaponCritDamageMod", false),
+            stat("WeaponFireIterationsMod", false),
+            stat("WeaponZoomFovMod", true),
+        ];
+        let advice = advise(&target(), None, &rolled, &label);
+        assert!(advice.done);
+        let rolled = [
+            stat("WeaponBlastDamageMod", false),
+            stat("WeaponCritDamageMod", false),
+            stat("WeaponZoomFovMod", false),
+            stat("WeaponZoomFovMod", true),
+        ];
+        assert_eq!(
+            advise(&target(), None, &rolled, &label).steps,
+            ["Lock Crit Damage", "Roll for Multishot"]
+        );
+    }
+}
