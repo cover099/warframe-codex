@@ -214,3 +214,13 @@ export interface PartSeller { user: string; platinum: number; quantity: number; 
 export interface PartSellers { market_name: string; sellers: PartSeller[] }
 /** Who sells a foundry part right now; null when warframe.market does not list it. */
 export const getPartSellers = (partPath: string) => invoke<PartSellers | null>('get_part_sellers', { partPath })
+
+export type VendorCurrency =
+  | { kind: 'standing'; syndicate: string; name: string }
+  | { kind: 'item'; path: string; name: string }
+  | { kind: 'credits' }
+export interface VendorPurchase { item_path: string; item: string; part: string | null; kind: 'frame_part' | 'weapon_part' | 'whole'; vendor: string; count: number; cost: number; credits: number; rank: number | null; rotating: boolean }
+/** Everything missing that one currency buys; `held` is null when the last sync did not say. */
+export interface CurrencyPlan { currency: VendorCurrency; held: number | null; cost: number; credits: number; frame_parts: number; weapon_parts: number; whole: number; vendors: string[]; purchases: VendorPurchase[] }
+export interface VendorsView { ready: boolean; currencies: CurrencyPlan[] }
+export const getVendorPlan = () => invoke<VendorsView>('get_vendor_plan')

@@ -2245,6 +2245,7 @@ pub fn run() {
             foundry::get_foundry,
             foundry::get_foundry_sources,
             foundry::get_wiki_guide,
+            foundry::get_vendor_plan,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             update::get_version_info,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]

@@ -472,3 +472,263 @@ pub async fn get_wiki_guide(
     .await
     .map_err(|_| "wiki task failed".to_owned())?
 }
+
+const SYNDICATES_FILE: &str = "export-syndicates.json";
+const VENDORS_FILE: &str = "export-vendors.json";
+/// File stamps of the two exports, and the shops built from them.
+type ShopCache = Mutex<
+    Option<(
+        (Option<SystemTime>, Option<SystemTime>),
+        Arc<warframe_acquisition::Shops>,
+    )>,
+>;
+static SHOPS: ShopCache = Mutex::new(None);
+
+/// A public export file, downloaded weekly and kept on disk. `None` when it has never arrived.
+fn weekly_export(app_data: &Path, file: &str, url: &str) -> Option<SystemTime> {
+    let path = app_data.join(file);
+    let modified = fs::metadata(&path).and_then(|meta| meta.modified()).ok();
+    let stale = modified
+        .and_then(|modified| SystemTime::now().duration_since(modified).ok())
+        .is_none_or(|age| age.as_secs() >= RECIPES_TTL_SECS);
+    if stale {
+        match warframe_acquisition::fetch_public_export(url) {
+            Ok(bytes) => {
+                if let Err(error) = atomicwrites::AtomicFile::new(
+                    &path,
+                    atomicwrites::OverwriteBehavior::AllowOverwrite,
+                )
+                .write(|file| std::io::Write::write_all(file, &bytes))
+                {
+                    log::warn!("foundry: {file} write failed: {error}");
+                }
+            }
+            Err(error) => log::warn!("foundry: {file} unavailable: {error}"),
+        }
+    }
+    fs::metadata(&path).and_then(|meta| meta.modified()).ok()
+}
+
+/// Every shop, from the syndicate and vendor exports plus the catalogue's credit blueprints.
+fn shops(app_data: &Path, catalog: &FoundryCatalog) -> Option<Arc<warframe_acquisition::Shops>> {
+    let stamps = (
+        weekly_export(
+            app_data,
+            SYNDICATES_FILE,
+            warframe_acquisition::EXPORT_SYNDICATES_URL,
+        ),
+        weekly_export(
+            app_data,
+            VENDORS_FILE,
+            warframe_acquisition::EXPORT_VENDORS_URL,
+        ),
+    );
+    let mut cache = SHOPS.lock().ok()?;
+    if let Some((cached, shops)) = cache.as_ref()
+        && *cached == stamps
+    {
+        return Some(Arc::clone(shops));
+    }
+    let syndicates = fs::read(app_data.join(SYNDICATES_FILE)).ok()?;
+    let vendors = fs::read(app_data.join(VENDORS_FILE)).ok()?;
+    let mut shops = warframe_acquisition::Shops::from_exports(&syndicates, &vendors, &|path| {
+        catalog.name_of(path)
+    })
+    .ok()?;
+    for (blueprint, credits) in catalog.credit_blueprints() {
+        shops.add_market(blueprint.to_owned(), credits);
+    }
+    let shops = Arc::new(shops);
+    *cache = Some((stamps, Arc::clone(&shops)));
+    Some(shops)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PurchaseKind {
+    FramePart,
+    WeaponPart,
+    /// A whole weapon, frame or companion, sold built.
+    Whole,
+}
+
+#[derive(Serialize)]
+pub struct Purchase {
+    item_path: String,
+    item: String,
+    /// The part bought, or `None` for the whole item.
+    part: Option<String>,
+    kind: PurchaseKind,
+    vendor: String,
+    count: u32,
+    /// For all `count`.
+    cost: u64,
+    credits: u64,
+    rank: Option<u32>,
+    rotating: bool,
+}
+
+/// Everything missing that one currency buys.
+#[derive(Serialize)]
+pub struct CurrencyPlan {
+    currency: warframe_acquisition::Currency,
+    /// What the account holds of it, where the last sync said.
+    held: Option<i64>,
+    cost: u64,
+    credits: u64,
+    frame_parts: u32,
+    weapon_parts: u32,
+    whole: u32,
+    vendors: Vec<String>,
+    purchases: Vec<Purchase>,
+}
+
+#[derive(Serialize)]
+pub struct VendorsView {
+    ready: bool,
+    currencies: Vec<CurrencyPlan>,
+}
+
+/// Purchases grouped by currency, most purchases first.
+fn vendor_plan(
+    items: &[FoundryItem],
+    shops: &warframe_acquisition::Shops,
+    holdings: &Holdings,
+    progress: Option<&warframe_acquisition::AccountProgress>,
+) -> Vec<CurrencyPlan> {
+    let mut plans: BTreeMap<warframe_acquisition::Currency, CurrencyPlan> = BTreeMap::new();
+    let mut add = |offer: &warframe_acquisition::Offer, purchase: Purchase| {
+        let plan = plans
+            .entry(offer.currency.clone())
+            .or_insert_with(|| CurrencyPlan {
+                held: match &offer.currency {
+                    warframe_acquisition::Currency::Standing { syndicate, .. } => {
+                        progress.and_then(|progress| progress.standing.get(syndicate).copied())
+                    }
+                    warframe_acquisition::Currency::Item { path, .. } => {
+                        Some(i64::from(holdings.quantity(path)))
+                    }
+                    warframe_acquisition::Currency::Credits => progress
+                        .and_then(|progress| progress.credits)
+                        .and_then(|credits| i64::try_from(credits).ok()),
+                },
+                currency: offer.currency.clone(),
+                cost: 0,
+                credits: 0,
+                frame_parts: 0,
+                weapon_parts: 0,
+                whole: 0,
+                vendors: Vec::new(),
+                purchases: Vec::new(),
+            });
+        plan.cost += purchase.cost;
+        plan.credits += purchase.credits;
+        match purchase.kind {
+            PurchaseKind::FramePart => plan.frame_parts += purchase.count,
+            PurchaseKind::WeaponPart => plan.weapon_parts += purchase.count,
+            PurchaseKind::Whole => plan.whole += purchase.count,
+        }
+        if !plan.vendors.contains(&purchase.vendor) {
+            plan.vendors.push(purchase.vendor.clone());
+        }
+        plan.purchases.push(purchase);
+    };
+
+    for item in items.iter().filter(|item| !item.owned && !item.mastered) {
+        let whole = shops.offers(&item.path);
+        if !whole.is_empty() {
+            for offer in whole {
+                add(
+                    offer,
+                    Purchase {
+                        item_path: item.path.clone(),
+                        item: item.name.clone(),
+                        part: None,
+                        kind: PurchaseKind::Whole,
+                        vendor: offer.vendor.clone(),
+                        count: 1,
+                        cost: offer.cost,
+                        credits: offer.credits,
+                        rank: offer.rank,
+                        rotating: offer.rotating,
+                    },
+                );
+            }
+            continue;
+        }
+        for component in item.components.iter().filter(|component| {
+            matches!(
+                component.role,
+                warframe_acquisition::ComponentRole::Blueprint
+                    | warframe_acquisition::ComponentRole::Part
+            ) && component.held < component.needed
+        }) {
+            let count = component.needed - component.held;
+            for offer in shops.offers(&component.path) {
+                add(
+                    offer,
+                    Purchase {
+                        item_path: item.path.clone(),
+                        item: item.name.clone(),
+                        part: Some(component.name.clone()),
+                        kind: if item.tab == "warframe" {
+                            PurchaseKind::FramePart
+                        } else {
+                            PurchaseKind::WeaponPart
+                        },
+                        vendor: offer.vendor.clone(),
+                        count,
+                        cost: offer.cost * u64::from(count),
+                        credits: offer.credits * u64::from(count),
+                        rank: offer.rank,
+                        rotating: offer.rotating,
+                    },
+                );
+            }
+        }
+    }
+    let mut currencies: Vec<CurrencyPlan> = plans.into_values().collect();
+    currencies.sort_by_key(|plan| std::cmp::Reverse(plan.purchases.len()));
+    currencies
+}
+
+/// What would have to be bought, and with what, to build every item neither built nor mastered.
+#[tauri::command]
+pub async fn get_vendor_plan(state: State<'_, SharedRuntime>) -> Result<VendorsView, String> {
+    let shared = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let app_data = shared
+            .lock()
+            .map_err(|_| "application state is unavailable".to_owned())?
+            .app_data
+            .clone();
+        let Some(catalog) = catalog(&app_data) else {
+            return Ok(VendorsView {
+                ready: false,
+                currencies: Vec::new(),
+            });
+        };
+        let Some(shops) = shops(&app_data, &catalog) else {
+            return Ok(VendorsView {
+                ready: false,
+                currencies: Vec::new(),
+            });
+        };
+        let (held, _, _) = holdings(&shared)?;
+        let progress = crate::mastery_progress::saved_progress(&app_data);
+        let with_xp = WithXp {
+            holdings: held,
+            xp: BTreeMap::new(),
+        };
+        let items = catalog.status(&with_xp, part_recipes(&app_data).as_deref());
+        let holdings = &with_xp.holdings;
+
+        let currencies = vendor_plan(&items, &shops, holdings, progress.as_ref());
+        Ok(VendorsView {
+            ready: true,
+            currencies,
+        })
+    })
+    .await
+    .map_err(|_| "vendor plan failed".to_owned())?
+}

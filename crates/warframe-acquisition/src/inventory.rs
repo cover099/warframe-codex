@@ -131,6 +131,11 @@ pub struct AccountProgress {
     /// Intrinsic skill → rank, as the game keys them (`LPS_PILOTING`, `LPS_DRIFT_COMBAT`).
     pub intrinsics: BTreeMap<String, u32>,
     pub mastery_rank: Option<u32>,
+    /// Standing held with each syndicate, by tag. Can be negative.
+    #[serde(default)]
+    pub standing: BTreeMap<String, i64>,
+    #[serde(default)]
+    pub credits: Option<u64>,
 }
 
 impl AccountProgress {
@@ -138,6 +143,8 @@ impl AccountProgress {
         missions: &[serde_json::Value],
         skills: &serde_json::Value,
         level: &serde_json::Value,
+        affiliations: &serde_json::Value,
+        credits: &serde_json::Value,
     ) -> Self {
         let nodes = missions
             .iter()
@@ -169,10 +176,25 @@ impl AccountProgress {
                     .collect()
             })
             .unwrap_or_default();
+        let standing = affiliations
+            .as_array()
+            .map(|rows| {
+                rows.iter()
+                    .filter_map(|row| {
+                        Some((
+                            row.get("Tag")?.as_str()?.to_owned(),
+                            row.get("Standing")?.as_i64()?,
+                        ))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         Self {
             nodes,
             intrinsics,
             mastery_rank: level.as_u64().and_then(|rank| u32::try_from(rank).ok()),
+            standing,
+            credits: credits.as_u64(),
         }
     }
 }
@@ -273,6 +295,11 @@ struct RawInventory {
     player_skills: serde_json::Value,
     #[serde(default)]
     player_level: serde_json::Value,
+    /// Standing per syndicate: `[{"Tag": "EntratiSyndicate", "Standing": 12000}]`.
+    #[serde(default)]
+    affiliations: serde_json::Value,
+    #[serde(default)]
+    regular_credits: serde_json::Value,
     #[serde(default, deserialize_with = "rows")]
     suits: Vec<serde_json::Value>,
     #[serde(default, deserialize_with = "rows")]
@@ -483,8 +510,13 @@ impl InventoryJsonDecoder<'_> {
         // Before the `add_*` calls below take the sections.
         let installed = installed_copies(&raw);
         let rivens = crate::riven::extract_rivens(&raw.upgrades);
-        let progress =
-            AccountProgress::from_raw(&raw.missions, &raw.player_skills, &raw.player_level);
+        let progress = AccountProgress::from_raw(
+            &raw.missions,
+            &raw.player_skills,
+            &raw.player_level,
+            &raw.affiliations,
+            &raw.regular_credits,
+        );
         let mut entries = BTreeMap::<String, AccumulatedEntry>::new();
         let report = &mut DecodeReport::default();
 

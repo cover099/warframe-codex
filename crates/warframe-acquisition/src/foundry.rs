@@ -38,6 +38,8 @@ struct RawItem {
     image_name: Option<String>,
     mastery_req: Option<u32>,
     build_price: Option<u64>,
+    /// What the main blueprint costs in credits, where the Market or a dojo lab sells it.
+    bp_cost: Option<u64>,
     #[serde(default)]
     components: Vec<RawComponent>,
 }
@@ -101,6 +103,7 @@ struct Buildable {
     /// Mastery per level: 200 for frames, companions and Archwings, 100 for weapons.
     xp_per_rank: u32,
     max_rank: u32,
+    bp_cost: Option<u64>,
 }
 
 /// Every buildable item WFCD knows, with its recipe.
@@ -316,6 +319,7 @@ impl FoundryCatalog {
                     _ => 100,
                 },
                 max_rank: crate::catalog::catalog_max_rank(&item.name),
+                bp_cost: item.bp_cost.filter(|cost| *cost > 0),
                 name: item.name,
                 components,
             });
@@ -326,6 +330,23 @@ impl FoundryCatalog {
 
     pub fn is_empty(&self) -> bool {
         self.items.is_empty()
+    }
+
+    /// Main blueprints sold for credits, with their price.
+    pub fn credit_blueprints(&self) -> impl Iterator<Item = (&str, u64)> {
+        self.items.iter().filter_map(|item| {
+            let cost = item.bp_cost?;
+            let blueprint = item
+                .components
+                .iter()
+                .find(|component| component.role == ComponentRole::Blueprint)?;
+            Some((blueprint.path.as_str(), cost))
+        })
+    }
+
+    /// A catalogue path's display name.
+    pub fn name_of(&self, path: &str) -> Option<String> {
+        self.names.get(path).cloned()
     }
 
     /// Names worth highlighting in how-to-get guides.

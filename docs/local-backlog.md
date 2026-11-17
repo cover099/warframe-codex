@@ -5,6 +5,11 @@ where known, where to start.
 
 ## Foundry
 
+- **Vendor names are derived from DE's manifest keys** ("Infested Lich Weapon vendor",
+  "Archimedean Void Eclipse vendor") rather than the in-game name of the NPC; map the common ones.
+- **Credit blueprints can't tell the Market from a dojo lab:** WFCD's `bpCost` covers both, so
+  the Vendors view labels them together.
+
 - **How-to-get summaries are rule-based and still uneven.** `condense` in
   `crates/warframe-acquisition/src/wiki.rs` rewrites the wiki's Acquisition prose by regex and
   scores points to drop commentary. Long pages (Grendel, Ignis Wraith) still keep a long point or

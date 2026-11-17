@@ -805,7 +805,9 @@ fn decoding_with_facts_reads_star_chart_intrinsics_and_rank() {
             {"Tag": "SolNode2", "Completes": 1, "Tier": 1},
             {"Completes": 9}
         ],
-        "PlayerSkills": {"LPP_SPACE": 7, "LPS_PILOTING": 10, "LPS_DRIFT_COMBAT": 4}
+        "PlayerSkills": {"LPP_SPACE": 7, "LPS_PILOTING": 10, "LPS_DRIFT_COMBAT": 4},
+        "Affiliations": [{"Tag": "EntratiSyndicate", "Standing": 12000, "Title": 3}, {"Tag": "Broken"}],
+        "RegularCredits": 4500000
     });
     payload
         .as_object_mut()
@@ -825,6 +827,9 @@ fn decoding_with_facts_reads_star_chart_intrinsics_and_rank() {
         "unspent point pools are not ranks"
     );
     assert_eq!(progress.intrinsics["LPS_PILOTING"], 10);
+    assert_eq!(progress.standing["EntratiSyndicate"], 12000);
+    assert_eq!(progress.standing.len(), 1);
+    assert_eq!(progress.credits, Some(4_500_000));
 }
 
 #[test]

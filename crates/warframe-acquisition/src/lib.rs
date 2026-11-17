@@ -21,6 +21,7 @@ mod relic_values;
 mod reward_memory;
 mod reward_ui_memory;
 mod riven;
+mod shops;
 mod star_chart;
 mod wiki;
 #[cfg(windows)]
@@ -70,6 +71,7 @@ pub use riven::{
     RIVEN_MAX_RANK, RivenRecord, RivenRoll, RivenStatView, RivenTables, RivenView, StatFormat,
     extract_rivens,
 };
+pub use shops::{Currency, EXPORT_SYNDICATES_URL, EXPORT_VENDORS_URL, Offer, Shops};
 pub use star_chart::{
     EXPORT_REGIONS_URL, IntrinsicRank, IntrinsicsView, MissingNode, PlanetProgress, StarChart,
     StarChartView, fetch_export_regions, fetch_public_export, intrinsics,

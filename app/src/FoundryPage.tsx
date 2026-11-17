@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { writeText } from '@tauri-apps/plugin-clipboard-manager'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { FoundryResources } from './FoundryResources'
+import { FoundryVendors } from './FoundryVendors'
 import type { FoundryFocus } from './MasteryPage'
 import { getFoundry, getFoundrySources, getPartSellers, getWikiGuide, type PartSellers, type ComponentSourcesView, type FoundryEntry, type GuidePoint, type Ingredient, type WikiGuideView, type ComponentStatus, type FoundryItem, type FoundryTab, type FoundryView } from './backend'
 
@@ -56,7 +57,7 @@ export default function FoundryPage({ focus }: { focus?: FoundryFocus | null }) 
   const [shown, setShown] = useState(PAGE_SIZE)
   const [selected, setSelected] = useState<string | null>(null)
   const [sort, setSort] = useState<Sort>('name')
-  const [view, setView] = useState<'items' | 'resources'>('items')
+  const [view, setView] = useState<'items' | 'resources' | 'vendors'>('items')
 
   // Sent here from Mastery: open on what it pointed at.
   useEffect(() => {
@@ -115,8 +116,11 @@ export default function FoundryPage({ focus }: { focus?: FoundryFocus | null }) 
         <div className="tally foundry-views" role="group" aria-label="Foundry view">
           <button type="button" aria-pressed={view === 'items'} onClick={() => setView('items')}>Items</button>
           <button type="button" aria-pressed={view === 'resources'} onClick={() => setView('resources')}>Resources</button>
+          <button type="button" aria-pressed={view === 'vendors'} onClick={() => setView('vendors')}>Vendors</button>
         </div>
-        {view === 'resources'
+        {view === 'vendors'
+          ? <FoundryVendors onOpenItem={path => { setView('items'); setSelected(path) }}/>
+          : view === 'resources'
           ? <FoundryResources
             items={data.items}
             renderGuide={name => <WikiGuide title={name} heading="How to get" empty="The wiki has no how-to-get section for this."/>}

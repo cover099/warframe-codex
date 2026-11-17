@@ -65,6 +65,14 @@ pub fn save(app_data: &Path, facts: &MasteryFacts) {
     }
 }
 
+/// What the last sync said about the account, `None` before one.
+pub fn saved_progress(app_data: &Path) -> Option<AccountProgress> {
+    fs::read(app_data.join(MASTERY_FILE))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<SavedMastery>(&bytes).ok())
+        .map(|saved| saved.progress)
+}
+
 /// Affinity per item path from the last sync, empty before one.
 pub fn saved_xp(app_data: &Path) -> BTreeMap<String, u64> {
     fs::read(app_data.join(MASTERY_FILE))

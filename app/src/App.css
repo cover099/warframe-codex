@@ -1759,3 +1759,6 @@ li.have .foundry-component b { color: #6fd28a; }
 .resource-needs li.enough b { color: #6fd28a; }
 .resource-needs b { font-family: var(--face-register); font-weight: 400; }
 .resource-needs em { font-style: normal; font-size: .65rem; text-transform: uppercase; letter-spacing: .05em; color: var(--gold); margin-left: .4rem; }
+.vendor-row .resource-name { display: grid; gap: 1px; }
+.vendor-row .resource-name small { font-family: var(--face-text); font-size: .7rem; color: var(--platinum-deep); }
+.vendor-meta { color: var(--platinum-deep); font-size: .7rem; }
