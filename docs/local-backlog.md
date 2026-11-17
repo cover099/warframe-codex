@@ -23,6 +23,12 @@ where known, where to start.
 
 ## Mastery
 
+- **Mastery XP is an estimate.** It sums equipment levels from the Foundry list, star chart and
+  intrinsics; assembled modular gear (kitguns, zaws, amps, MOAs, hounds), Necramechs and Plexus are
+  not in that list, so the total reads low and "XP to next MR" high.
+- **Relic odds treat parts independently** and assume every held copy is opened for this item;
+  two items wanting the same relics both count them.
+
 - **Star chart node names for Railjack** are not resolved (none of them give mastery, so they are
   not listed, but a future completion view would need them).
 

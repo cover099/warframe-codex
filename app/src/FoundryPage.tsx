@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { getFoundry, getFoundrySources, getWikiGuide, type ComponentSourcesView, type GuidePoint, type Ingredient, type WikiGuideView, type ComponentStatus, type FoundryItem, type FoundryTab, type FoundryView } from './backend'
+import type { FoundryFocus } from './MasteryPage'
+import { getFoundry, getFoundrySources, getWikiGuide, type ComponentSourcesView, type FoundryEntry, type GuidePoint, type Ingredient, type WikiGuideView, type ComponentStatus, type FoundryItem, type FoundryTab, type FoundryView } from './backend'
 
 const IMAGE_BASE = 'https://raw.githubusercontent.com/WFCD/warframe-items/master/data/img/'
 const PAGE_SIZE = 60
@@ -11,10 +12,36 @@ const tabs: Array<[FoundryTab | 'all', string]> = [
 type Tri = 'any' | 'yes' | 'no'
 type Kind = 'any' | 'prime' | 'normal'
 type Build = 'any' | 'ready' | 'missing' | 'uncraftable'
+type Sort = 'name' | 'closest' | 'most-left' | 'cheapest' | 'relics'
+const sortOptions: Array<[Sort, string]> = [
+  ['name', 'Name'], ['closest', 'Closest to done'], ['most-left', 'Most XP left'], ['cheapest', 'Cheapest to finish'], ['relics', 'Relic odds'],
+]
+
+/** Mastery an item still has to give. */
+const xpLeft = (item: FoundryItem) => item.mastered ? 0 : (item.max_rank - (item.rank ?? 0)) * item.xp_per_rank
+
+/** Items the sort has nothing to say about go last, in name order. */
+function bySort(sort: Sort) {
+  const value = (item: FoundryEntry): number | null => {
+    switch (sort) {
+      case 'closest': return !item.mastered && item.rank !== null ? xpLeft(item) : null
+      case 'most-left': return item.mastered ? null : -xpLeft(item)
+      case 'cheapest': return !item.mastered && item.missing_parts > 0 ? item.plat_to_finish : null
+      case 'relics': return !item.mastered && item.relic_odds !== null ? -item.relic_odds : null
+      default: return 0
+    }
+  }
+  return (a: FoundryEntry, b: FoundryEntry) => {
+    const left = value(a)
+    const right = value(b)
+    if (left === null || right === null) return left === right ? a.name.localeCompare(b.name) : left === null ? 1 : -1
+    return left - right || a.name.localeCompare(b.name)
+  }
+}
 
 const matches = (filter: Tri, value: boolean) => filter === 'any' || (filter === 'yes') === value
 
-export default function FoundryPage() {
+export default function FoundryPage({ focus }: { focus?: FoundryFocus | null }) {
   const [data, setData] = useState<FoundryView | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [tab, setTab] = useState<FoundryTab | 'all'>('warframe')
@@ -26,6 +53,21 @@ export default function FoundryPage() {
   const [build, setBuild] = useState<Build>('any')
   const [shown, setShown] = useState(PAGE_SIZE)
   const [selected, setSelected] = useState<string | null>(null)
+  const [sort, setSort] = useState<Sort>('name')
+
+  // Sent here from Mastery: open on what it pointed at.
+  useEffect(() => {
+    if (!focus) return
+    setTab(focus.tab ?? 'all')
+    setMastered(focus.mastered ?? 'any')
+    setSearch(focus.search ?? '')
+    setSort((focus.sort as Sort | undefined) ?? 'name')
+    setOwned('any')
+    setVaulted('any')
+    setKind('any')
+    setBuild('any')
+    setSelected(focus.select ?? null)
+  }, [focus])
 
   useEffect(() => {
     let active = true
@@ -47,8 +89,9 @@ export default function FoundryPage() {
         || (build === 'uncraftable' && !item.craftable))
       .filter(item => !needle || item.name.toLowerCase().includes(needle)
         || item.components.some(component => `${item.name} ${component.name}`.toLowerCase().includes(needle)))
-  }, [data, tab, search, kind, owned, mastered, vaulted, build])
-  useEffect(() => setShown(PAGE_SIZE), [tab, search, kind, owned, mastered, vaulted, build])
+      .sort(bySort(sort))
+  }, [data, tab, search, kind, owned, mastered, vaulted, build, sort])
+  useEffect(() => setShown(PAGE_SIZE), [tab, search, kind, owned, mastered, vaulted, build, sort])
 
   const chosen = data?.items.find(item => item.path === selected) ?? null
 
@@ -80,6 +123,7 @@ export default function FoundryPage() {
             <Choice label="Owned" value={owned} options={triOptions} onChange={setOwned}/>
             <Choice label="Mastered" value={mastered} options={triOptions} onChange={setMastered}/>
             <Choice label="Vaulted" value={vaulted} options={triOptions} onChange={setVaulted}/>
+            <Choice label="Sort" value={sort} options={sortOptions} onChange={setSort}/>
             <Choice label="Build" value={build} options={[['any', 'Any'], ['ready', 'Ready'], ['missing', 'Missing parts'], ['uncraftable', 'Not crafted']]} onChange={setBuild}/>
           </div>
           <div className="register-bar">
@@ -124,7 +168,7 @@ function status(item: FoundryItem) {
   return <span className="foundry-missing">Missing {[parts, resources].filter(Boolean).join(' · ')}</span>
 }
 
-function FoundryCard({ item, active, onSelect }: { item: FoundryItem; active: boolean; onSelect: () => void }) {
+function FoundryCard({ item, active, onSelect }: { item: FoundryEntry; active: boolean; onSelect: () => void }) {
   const [artFailed, setArtFailed] = useState(false)
   return <button type="button" className={active ? 'foundry-card active' : 'foundry-card'} aria-pressed={active} onClick={onSelect}>
     <span className="foundry-art">{item.image_name && !artFailed && <img src={IMAGE_BASE + item.image_name} alt="" loading="lazy" onError={() => setArtFailed(true)}/>}</span>
@@ -134,7 +178,10 @@ function FoundryCard({ item, active, onSelect }: { item: FoundryItem; active: bo
       {item.owned && <em className="badge-owned">Owned</em>}
       {item.vaulted && <em className="badge-vaulted">Vaulted</em>}
     </span>
+    {!item.mastered && item.rank !== null && <span className="foundry-level">Rank {item.rank}/{item.max_rank} · {xpLeft(item).toLocaleString()} XP left</span>}
     {status(item)}
+    {!item.mastered && item.missing_parts > 0 && item.plat_to_finish !== null && <span className="foundry-plat">{item.plat_to_finish}p to finish</span>}
+    {!item.mastered && item.relic_odds !== null && <span className="foundry-plat">{Math.round(item.relic_odds * 100)}% from your relics</span>}
   </button>
 }
 
@@ -142,7 +189,7 @@ function roleLabel(component: ComponentStatus) {
   return component.role === 'blueprint' ? 'Blueprint' : component.role === 'part' ? 'Part' : component.role === 'item' ? 'Item' : 'Resource'
 }
 
-function FoundryDetail({ item, onClose }: { item: FoundryItem; onClose: () => void }) {
+function FoundryDetail({ item, onClose }: { item: FoundryEntry; onClose: () => void }) {
   const [sources, setSources] = useState<ComponentSourcesView[] | null>(null)
   const [sourceError, setSourceError] = useState<string | null>(null)
   const [open, setOpen] = useState<string | null>(item.components.find(component => component.role !== 'resource' && component.held < component.needed)?.path ?? null)
@@ -161,6 +208,9 @@ function FoundryDetail({ item, onClose }: { item: FoundryItem; onClose: () => vo
         <h2>{item.name}</h2>
         <dl className="riven-facts">
           <div><dt>MR</dt><dd>{item.mastery_req}</dd></div>
+          {item.rank !== null && <div><dt>Rank</dt><dd>{item.rank}/{item.max_rank}</dd></div>}
+          {!item.mastered && <div><dt>XP left</dt><dd>{xpLeft(item).toLocaleString()}</dd></div>}
+          {!item.mastered && item.plat_to_finish !== null && item.missing_parts > 0 && <div><dt>To finish</dt><dd>{item.plat_to_finish}p</dd></div>}
           <div><dt>Credits</dt><dd>{item.total_credits.toLocaleString()}</dd></div>
           {item.vaulted && <div><dt>Vaulted</dt><dd>Yes</dd></div>}
         </dl>

@@ -91,6 +91,91 @@ fn relics(app_data: &Path) -> Option<Arc<RelicTable>> {
     })
 }
 
+/// The collection plus each item's affinity from the last sync.
+struct WithXp {
+    holdings: Holdings,
+    xp: BTreeMap<String, u64>,
+}
+
+impl warframe_acquisition::FoundryHoldings for WithXp {
+    fn quantity(&self, path: &str) -> u32 {
+        self.holdings.quantity(path)
+    }
+    fn mastered(&self, path: &str) -> bool {
+        self.holdings.mastered(path)
+    }
+    fn xp(&self, path: &str) -> Option<u64> {
+        self.xp.get(path).copied()
+    }
+}
+
+/// One item with what finishing it would take beyond what is held.
+#[derive(Serialize)]
+pub struct FoundryEntry {
+    #[serde(flatten)]
+    item: FoundryItem,
+    /// Platinum to buy every missing part at its sold price. `None` when a missing part cannot be
+    /// bought or has no price; resources are not counted.
+    plat_to_finish: Option<u32>,
+    /// The chance the relics held drop every missing part, opened at the refinement held.
+    /// `None` when some missing part drops from no relic held.
+    relic_odds: Option<f64>,
+}
+
+/// Plat and relic odds for what an item is missing.
+fn finishing(
+    item: &FoundryItem,
+    sources: &[ComponentSources],
+    relics_held: &BTreeMap<String, [u32; 4]>,
+    price: &dyn Fn(&str) -> Option<u32>,
+) -> (Option<u32>, Option<f64>) {
+    let missing: Vec<(&warframe_acquisition::ComponentStatus, u32)> = item
+        .components
+        .iter()
+        .filter(|c| c.role != warframe_acquisition::ComponentRole::Resource && c.held < c.needed)
+        .map(|c| (c, c.needed - c.held))
+        .collect();
+    if missing.is_empty() {
+        return (Some(0), None);
+    }
+    let mut plat = Some(0u32);
+    let mut odds = Some(1.0f64);
+    for (component, count) in missing {
+        let source = sources.iter().find(|source| source.path == component.path);
+        plat = plat.and_then(|total| {
+            let each = price(source?.market_name.as_deref()?)?;
+            Some(total + each * count)
+        });
+        // The chance that no relic copy held drops this part.
+        let miss: f64 = source
+            .map(|source| {
+                source
+                    .relics
+                    .iter()
+                    .filter_map(|relic| Some((relic, relics_held.get(&relic.relic)?)))
+                    .map(|(relic, held)| {
+                        (0..4)
+                            .map(|tier| {
+                                let chance = if relic.chances[tier] > 0.0 {
+                                    relic.chances[tier]
+                                } else {
+                                    relic.chances[0]
+                                };
+                                (1.0 - chance / 100.0).powi(held[tier] as i32)
+                            })
+                            .product::<f64>()
+                    })
+                    .product()
+            })
+            .unwrap_or(1.0);
+        let hit = 1.0 - miss;
+        odds = odds
+            .map(|odds| odds * hit.powi(count as i32))
+            .filter(|odds| *odds > 0.0);
+    }
+    (plat, odds)
+}
+
 #[derive(Serialize)]
 pub struct FoundryView {
     catalog_ready: bool,
@@ -98,11 +183,13 @@ pub struct FoundryView {
     holdings_known: bool,
     /// False when DE's recipe export could not be fetched: parts show no resources.
     part_recipes: bool,
-    items: Vec<FoundryItem>,
+    items: Vec<FoundryEntry>,
 }
 
 /// What the stored collection holds, and the relics in it by name ("Axi B1" → count).
-fn holdings(shared: &SharedRuntime) -> Result<(Holdings, BTreeMap<String, u32>, bool), String> {
+type RelicsHeld = BTreeMap<String, [u32; 4]>;
+
+fn holdings(shared: &SharedRuntime) -> Result<(Holdings, RelicsHeld, bool), String> {
     let runtime = shared
         .lock()
         .map_err(|_| "application state is unavailable".to_owned())?;
@@ -115,13 +202,19 @@ fn holdings(shared: &SharedRuntime) -> Result<(Holdings, BTreeMap<String, u32>, 
     for entry in collection.entries() {
         any = true;
         if entry.item.category == Category::Relic && entry.quantity > 0 {
-            // "Axi B1 Radiant" → "Axi B1".
-            let base = entry
+            // "Axi B1 Radiant" → ("Axi B1", 3).
+            let (base, tier) = entry
                 .item
                 .name
                 .rsplit_once(' ')
-                .map_or(entry.item.name.as_str(), |(base, _)| base);
-            *relics_held.entry(base.to_owned()).or_default() += entry.quantity;
+                .map_or((entry.item.name.as_str(), ""), |(base, tier)| (base, tier));
+            let index = match tier {
+                "Exceptional" => 1,
+                "Flawless" => 2,
+                "Radiant" => 3,
+                _ => 0,
+            };
+            relics_held.entry(base.to_owned()).or_insert([0; 4])[index] += entry.quantity;
         }
     }
     Ok((
@@ -148,13 +241,40 @@ pub async fn get_foundry(state: State<'_, SharedRuntime>) -> Result<FoundryView,
                 items: Vec::new(),
             });
         };
-        let (holdings, _, known) = holdings(&shared)?;
+        let (holdings, relics_held, known) = holdings(&shared)?;
+        let prices = shared
+            .lock()
+            .map_err(|_| "application state is unavailable".to_owned())?
+            .core
+            .collection_prices();
+        let price = |name: &str| prices.as_ref().and_then(|prices| prices.price_for(name));
         let recipes = part_recipes(&app_data);
+        let with_xp = WithXp {
+            holdings,
+            xp: crate::mastery_progress::saved_xp(&app_data),
+        };
+        let items = catalog
+            .status(&with_xp, recipes.as_deref())
+            .into_iter()
+            .map(|item| {
+                let (plat_to_finish, relic_odds) = if item.craftable && !item.mastered {
+                    let sources = catalog.sources(&item.path).unwrap_or_default();
+                    finishing(&item, &sources, &relics_held, &price)
+                } else {
+                    (None, None)
+                };
+                FoundryEntry {
+                    item,
+                    plat_to_finish,
+                    relic_odds,
+                }
+            })
+            .collect();
         Ok(FoundryView {
             catalog_ready: true,
             holdings_known: known,
             part_recipes: recipes.is_some(),
-            items: catalog.status(&holdings, recipes.as_deref()),
+            items,
         })
     })
     .await
@@ -211,7 +331,9 @@ pub async fn get_foundry_sources(
                         vaulted: relic_table
                             .as_ref()
                             .and_then(|table| table.vaulted(&source.relic)),
-                        held: relics_held.get(&source.relic).copied().unwrap_or(0),
+                        held: relics_held
+                            .get(&source.relic)
+                            .map_or(0, |held| held.iter().sum()),
                         relic: source.relic,
                         chances: source.chances,
                     })

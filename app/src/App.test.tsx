@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const backend = vi.hoisted(() => ({
-  getOrderBook: vi.fn(() => new Promise(() => {})), getSetupStatus: vi.fn(), setAccessMode: vi.fn(), authorizeScreenCapture: vi.fn(), getView: vi.fn(), refreshInventory: vi.fn(), refreshPrices: vi.fn(),
+  getOrderBook: vi.fn(() => new Promise(() => {})), getFoundry: vi.fn(() => new Promise(() => {})), getMasteryProgress: vi.fn(() => new Promise(() => {})), getSetupStatus: vi.fn(), setAccessMode: vi.fn(), authorizeScreenCapture: vi.fn(), getView: vi.fn(), refreshInventory: vi.fn(), refreshPrices: vi.fn(),
   marketStatus: vi.fn(), marketSignIn: vi.fn(), marketLinkToken: vi.fn(), marketSignOut: vi.fn(),
   refreshOrders: vi.fn(), removeOrder: vi.fn(), setOrderQuantity: vi.fn(),
   setMarketPresence: vi.fn(), createOrder: vi.fn(), updateOrder: vi.fn(),
@@ -1078,22 +1078,38 @@ describe('MVP desktop interface', () => {
     expect(screen.getByRole('article', { name: 'Rhino' })).toHaveAttribute('data-held', 'true')
   })
 
-  it('opens the mastery tab with the checklist in arsenal-first order and the progress strip', async () => {
+  it('opens the mastery tab with account progress, category links and quick wins', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
+    const entry = (overrides: object) => ({
+      path: '/Lotus/X', name: 'X', tab: 'primary', prime: false, vaulted: false, image_name: null, mastery_req: 0,
+      credits: 0, total_credits: 0, owned: false, mastered: false, rank: null, max_rank: 30, xp_per_rank: 100,
+      craftable: true, ready: false, missing_parts: 0, missing_resources: 0, components: [], total_resources: [],
+      plat_to_finish: null, relic_odds: null, ...overrides,
+    })
+    backend.getFoundry.mockResolvedValue({
+      catalog_ready: true, holdings_known: true, part_recipes: true,
+      items: [
+        entry({ path: '/Lotus/Hystrix', name: 'Hystrix', owned: true, rank: 29 }),
+        entry({ path: '/Lotus/VaubanPrime', name: 'Vauban Prime', tab: 'warframe', xp_per_rank: 200, missing_parts: 1, plat_to_finish: 30 }),
+      ],
+    })
+    backend.getMasteryProgress.mockResolvedValue({ synced_unix: 1, mastery_rank: 30, items: {}, intrinsics: null, star_chart: null, star_chart_error: null })
     render(<App />)
     await screen.findByRole('heading', { name: 'Your collection' })
     await userEvent.click(screen.getByRole('button', { name: 'Mastery' }))
     expect(screen.getByRole('heading', { name: 'Mastery' })).toBeInTheDocument()
-    const names = screen.getAllByRole('article')
-      .filter(node => node.closest('[aria-label="Mastery items"]'))
-      .map(node => node.getAttribute('aria-label'))
-    expect(names).toEqual(['Skana', 'Excalibur', 'Furis'])
-    expect(screen.getByText('2', { selector: '[data-summary="mastered"] *' })).toBeInTheDocument()
+    expect(await screen.findByText('MR 30')).toBeInTheDocument()
     expect(screen.getByText('40% of 5 masterable items')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Weapon 2/4' })).toBeInTheDocument()
+
+    const wins = await screen.findByRole('list', { name: 'Quick wins list' })
+    expect(within(wins).getByText('Hystrix')).toBeInTheDocument()
+    expect(within(wins).getByText('100 XP')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /With platinum/ }))
+    expect(within(screen.getByRole('list', { name: 'Quick wins list' })).getByText('30p')).toBeInTheDocument()
+
     await userEvent.click(screen.getByRole('button', { name: 'Frame 0/1' }))
-    expect(screen.queryByRole('article', { name: 'Skana' })).not.toBeInTheDocument()
-    expect(screen.getByRole('article', { name: 'Excalibur' })).toHaveAttribute('data-held', 'false')
+    expect(await screen.findByRole('heading', { name: 'Foundry' })).toBeInTheDocument()
   })
 
   it('the mastery page says what it needs when the backend has no checklist', async () => {

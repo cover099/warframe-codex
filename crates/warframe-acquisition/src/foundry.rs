@@ -98,6 +98,9 @@ struct Buildable {
     mastery_req: u32,
     credits: u64,
     components: Vec<Component>,
+    /// Mastery per level: 200 for frames, companions and Archwings, 100 for weapons.
+    xp_per_rank: u32,
+    max_rank: u32,
 }
 
 /// Every buildable item WFCD knows, with its recipe.
@@ -302,13 +305,18 @@ impl FoundryCatalog {
             });
             catalog.items.push(Buildable {
                 path: item.unique_name,
-                name: item.name,
                 tab,
                 prime: item.is_prime,
                 vaulted: item.vaulted.unwrap_or(false),
                 image_name: item.image_name,
                 mastery_req: item.mastery_req.unwrap_or(0),
                 credits: item.build_price.unwrap_or(0),
+                xp_per_rank: match item.category.as_deref() {
+                    Some("Warframes" | "Sentinels" | "Pets" | "Archwing") => 200,
+                    _ => 100,
+                },
+                max_rank: crate::catalog::catalog_max_rank(&item.name),
+                name: item.name,
                 components,
             });
         }
@@ -420,6 +428,15 @@ impl FoundryCatalog {
                     total_credits: credits,
                     owned: holdings.quantity(&item.path) > 0,
                     mastered: holdings.mastered(&item.path),
+                    // Affinity per level squared is 5x the mastery a level gives.
+                    rank: holdings.xp(&item.path).map(|xp| {
+                        let per_level_squared = u64::from(item.xp_per_rank) * 5;
+                        (xp / per_level_squared)
+                            .isqrt()
+                            .min(u64::from(item.max_rank)) as u32
+                    }),
+                    max_rank: item.max_rank,
+                    xp_per_rank: item.xp_per_rank,
                     // Something with no recipe is got whole, never built.
                     craftable: !components.is_empty(),
                     ready: !components.is_empty() && missing_parts == 0 && missing_resources == 0,
@@ -490,6 +507,10 @@ fn relic_location(location: &str) -> Option<(&str, usize)> {
 pub trait FoundryHoldings {
     fn quantity(&self, path: &str) -> u32;
     fn mastered(&self, path: &str) -> bool;
+    /// Affinity the account has put into an item, where known.
+    fn xp(&self, _path: &str) -> Option<u64> {
+        None
+    }
 }
 
 impl FoundryHoldings for crate::Holdings {
@@ -563,6 +584,10 @@ pub struct FoundryItem {
     pub total_credits: u64,
     pub owned: bool,
     pub mastered: bool,
+    /// The level reached, from the affinity the last sync read. `None` when never levelled.
+    pub rank: Option<u32>,
+    pub max_rank: u32,
+    pub xp_per_rank: u32,
     /// False for what is only ever got whole: Coda weapons, Baro's Prisma gear, most pets.
     pub craftable: bool,
     /// Every component and resource is in hand.

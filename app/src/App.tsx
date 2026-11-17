@@ -29,8 +29,6 @@ import {
   type SetupStatus,
   type MarketOrder,
   type Presence,
-  type MasteryProgressView,
-  getMasteryProgress,
 } from './backend'
 import { hideRewardOverlay, showRewardOverlay } from './overlay'
 import { copyReport, openIssue, saveReport } from './report'
@@ -47,7 +45,7 @@ import { bootUpdateChecks } from './updateStore'
 import { version as APP_VERSION } from '../package.json'
 import { UpdateMark, UpdatesSetting } from './UpdateSettings'
 import { reportBlockVisible } from './reportable'
-import { IntrinsicsPanel, StarChartPanel } from './MasteryExtras'
+import MasteryPage, { type FoundryFocus } from './MasteryPage'
 import FoundryPage from './FoundryPage'
 import RelicsPage from './RelicsPage'
 import RivensPage from './RivensPage'
@@ -180,6 +178,7 @@ function App() {
   const [modeError, setModeError] = useState<string | null>(null)
   const [view, setView] = useState<AppView | null>(null)
   const [page, setPage] = useState<Page>('collection')
+  const [foundryFocus, setFoundryFocus] = useState<FoundryFocus | null>(null)
   const [busy, setBusy] = useState(false)
   const [pricing, setPricing] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -527,8 +526,8 @@ function App() {
             return !current
           })
         }} onSell={ordersSell} onUpdate={ordersUpdate} ordersBusy={ordersBusy}/>}
-        {page === 'mastery' && <MasteryPage view={view} onSell={ordersSell} onUpdate={ordersUpdate} ordersBusy={ordersBusy}/>}
-        {page === 'foundry' && <FoundryPage/>}
+        {page === 'mastery' && <MasteryPage view={view} onOpenFoundry={next => { setFoundryFocus({ ...next, nonce: Date.now() }); openPage('foundry') }}/>}
+        {page === 'foundry' && <FoundryPage focus={foundryFocus}/>}
         {page === 'rivens' && <RivensPage/>}
         {page === 'relics' && <RelicsPage/>}
         {page === 'rewards' && <RewardPage view={view} effectiveMode={effectiveMode}/>}
@@ -832,165 +831,6 @@ function figure(value: number): string {
 // The worth cell sits in a row of plain counts, where a bare number reads as one more count.
 // `aside` takes the slot the other cells put their note in, so four labels still strike one line
 // across the band: a second figure wedged between mark and label would drop this label alone.
-type MasterySort = 'arsenal-first' | 'closest' | 'most-left' | 'name-asc' | 'category-asc'
-type MasterySection = 'equipment' | 'star-chart' | 'intrinsics'
-
-// What is held can be ranked tonight; what was never held is a hunt. The default order says so.
-const masterySortOptions: Array<{ value: MasterySort; label: string }> = [
-  { value: 'arsenal-first', label: 'In arsenal first' },
-  { value: 'closest', label: 'Closest to done' },
-  { value: 'most-left', label: 'Most XP left' },
-  { value: 'name-asc', label: 'Name A–Z' },
-  { value: 'category-asc', label: 'Category' },
-]
-
-function MasteryPage({ view, onSell, onUpdate, ordersBusy }: { view: AppView; onSell: SellHandler; onUpdate: UpdateHandler; ordersBusy: boolean }) {
-  const [search, setSearch] = useState('')
-  const [category, setCategory] = useState<ItemCategory | 'all'>('all')
-  const [sort, setSort] = useState<MasterySort>('arsenal-first')
-  const [page, setPage] = useState(1)
-  const [section, setSection] = useState<MasterySection>('equipment')
-  const [progress, setProgress] = useState<MasteryProgressView | null>(null)
-  const [progressError, setProgressError] = useState<string | null>(null)
-  // Read again after every sync: the tab may have been opened before the first one landed.
-  const syncedAt = view.collection.snapshot?.observed_at
-  useEffect(() => {
-    let active = true
-    Promise.resolve()
-      .then(() => getMasteryProgress())
-      .then(next => { if (active && next) { setProgress(next); setProgressError(null) } })
-      .catch(reason => { if (active) setProgressError(String(reason)) })
-    return () => { active = false }
-  }, [syncedAt])
-  const { available, totals } = view.mastery
-  // Each item carries its level, so its card reads "Rank 34/40" like a mod's does.
-  const items = useMemo(() => view.mastery.items.map(item => {
-    const level = progress?.items[item.id]
-    return level ? { ...item, rank: level.rank, max_rank: level.max_rank } : item
-  }), [view.mastery.items, progress])
-  const levels = progress?.items
-  const xpLeft = (item: { id: string }) => levels?.[item.id]?.xp_left
-  const heldXpLeft = items.reduce((sum, item) => sum + (item.quantity > 0 ? xpLeft(item) ?? 0 : 0), 0)
-  const mastered = totals.reduce((sum, entry) => sum + entry.mastered, 0)
-  const total = totals.reduce((sum, entry) => sum + entry.total, 0)
-  const inArsenal = items.filter(item => item.quantity > 0).length
-  const filtered = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase()
-    const xpOf = (item: { id: string }) => levels?.[item.id]?.xp_left
-    return items
-      .filter(item => !query || item.name.toLocaleLowerCase().includes(query))
-      .filter(item => category === 'all' || item.category === category)
-      .toSorted((left, right) => sort === 'arsenal-first'
-        ? Number(right.quantity > 0) - Number(left.quantity > 0) || left.name.localeCompare(right.name)
-        : sort === 'closest' || sort === 'most-left'
-          // Levelled items first, by what is left on them; never-levelled ones after, by name.
-          ? Number(xpOf(left) === undefined) - Number(xpOf(right) === undefined)
-            || (sort === 'closest' ? 1 : -1) * ((xpOf(left) ?? 0) - (xpOf(right) ?? 0))
-            || left.name.localeCompare(right.name)
-        : sort === 'category-asc'
-          ? left.category.localeCompare(right.category) || left.name.localeCompare(right.name)
-          : left.name.localeCompare(right.name))
-  }, [items, search, category, sort, levels])
-  const totalPages = pageCount(filtered.length)
-  const currentPage = clampPage(page, filtered.length)
-  const visibleItems = pageItems(filtered, currentPage)
-  const firstResult = filtered.length ? (currentPage - 1) * COLLECTION_PAGE_SIZE + 1 : 0
-  const lastResult = Math.min(currentPage * COLLECTION_PAGE_SIZE, filtered.length)
-  useEffect(() => setPage(1), [search, category, sort])
-  useEffect(() => setPage(value => clampPage(value, filtered.length)), [filtered.length])
-
-  return <section className="page" aria-labelledby="mastery-title">
-    <div className="mark-head">
-      <h1 id="mastery-title" className="mark">Mastery</h1>
-      <p className="prose">Every piece of masterable equipment this account has yet to master: rank what it holds, find what it has never held.</p>
-    </div>
-
-    <div className="tally mastery-sections" role="group" aria-label="Mastery section">
-      {([['equipment', 'Equipment'], ['star-chart', 'Star chart'], ['intrinsics', 'Intrinsics']] as const).map(([value, label]) => <button
-        type="button"
-        key={value}
-        aria-pressed={section === value}
-        onClick={() => setSection(value)}
-      >{label}</button>)}
-    </div>
-
-    {progressError && <p className="error-banner" role="alert">Mastery progress could not be read: {progressError}</p>}
-
-    {section !== 'equipment'
-      ? !progress?.synced_unix
-        ? <EmptyState title="Progress is read on the next inventory sync" detail="Refresh the inventory once under Full access with Warframe running. The star chart and intrinsics are kept from then on."/>
-        : section === 'star-chart'
-          ? <StarChartPanel chart={progress.star_chart} error={progress.star_chart_error}/>
-          : progress.intrinsics && <IntrinsicsPanel intrinsics={progress.intrinsics}/>
-      : !available
-      ? <EmptyState title="Mastery needs an inventory read under Full access" detail="Refresh the inventory once under Full access. Companion and Overlay show the saved snapshot only."/>
-      : <>
-        <div className="assay-band">
-          <BandCell kind="items" value={items.length} label="Remaining" note="Equipment this account has never mastered"/>
-          <BandCell kind="mastered" value={mastered} label="Mastered" note={total ? `${Math.round(mastered / total * 100)}% of ${total} masterable items` : 'No masterable items'}/>
-          <BandCell kind="arsenal" value={inArsenal} label="In arsenal" note="Held and unranked: the quickest progress"/>
-          <BandCell kind="missing" value={items.length - inArsenal} label="Never held"/>
-          {progress?.synced_unix ? <BandCell kind="xp-left" value={heldXpLeft} label="XP left on held items" note="Mastery still to earn from what you already own"/> : null}
-        </div>
-
-        <div className="register">
-          <div className="register-controls">
-            <label className="search-slot">
-              <Mark name="search" className="punch-glyph"/>
-              <span className="sr-only">Search mastery</span>
-              <input type="search" aria-label="Search mastery" placeholder="Search canonical item names…" value={search} onChange={event => setSearch(event.target.value)}/>
-            </label>
-            <div className="sort-slot" role="group" aria-label="Sort mastery">
-              <span>Sort</span>
-              <div className="tally">
-                {masterySortOptions.map(option => <button
-                  type="button"
-                  key={option.value}
-                  aria-pressed={sort === option.value}
-                  onClick={() => setSort(option.value)}
-                >{option.label}</button>)}
-              </div>
-            </div>
-          </div>
-
-          {/* The category shields carry the progress: mastered over total, as the profile would. */}
-          <div className="shield-strip" role="group" aria-label="Mastery categories">
-            <button
-              type="button"
-              className="shield"
-              aria-label="All categories"
-              aria-pressed={category === 'all'}
-              onClick={() => setCategory('all')}
-            ><span className="shield-face"><b aria-hidden="true">✳</b>All categories</span></button>
-            {totals.map(entry => <button
-              type="button"
-              key={entry.category}
-              className="shield"
-              aria-label={`${categoryName[entry.category]} ${entry.mastered}/${entry.total}`}
-              aria-pressed={category === entry.category}
-              onClick={() => setCategory(entry.category)}
-            ><span className="shield-face"><b aria-hidden="true">{entry.mastered}/{entry.total}</b>{categoryName[entry.category]}</span></button>)}
-          </div>
-
-          <div className="register-bar">
-            <div className="provenance-row">
-              <div className="register-status">
-                <span className="register-line">{firstResult}–{lastResult} of {filtered.length}</span>
-              </div>
-            </div>
-          </div>
-
-          {filtered.length
-            ? <>
-              <ul className="collection-grid" aria-label="Mastery items">{visibleItems.map(item => <li key={item.id}><CollectionEntry item={item} ownershipVerified showDucats={false} listedOrder={null} sellable={false} onSell={onSell} onUpdate={onUpdate} busy={ordersBusy}/></li>)}</ul>
-              <Pagination current={currentPage} total={totalPages} onChange={setPage}/>
-            </>
-            : <EmptyState title="Nothing left in this view" detail={items.length ? 'Try another search or clear a filter.' : 'Every masterable item the catalog knows is mastered.'}/>}
-        </div>
-      </>}
-  </section>
-}
-
 function BandCell({ kind, value, unit, aside, label, note }: { kind: string; value: number; unit?: ReactNode; aside?: ReactNode; label: string; note?: string }) {
   return <div className={`band-cell ${kind}`} data-summary={kind} data-testid={`band-${kind}`}>
     <span className="band-figure">{figure(value)}{unit}</span>

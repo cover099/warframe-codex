@@ -639,7 +639,7 @@ fn believable_fusion_limit(published: Option<u32>) -> Option<u32> {
     published.filter(|limit| *limit <= HIGHEST_REAL_FUSION_LIMIT)
 }
 
-fn catalog_max_rank(name: &str) -> u32 {
+pub(crate) fn catalog_max_rank(name: &str) -> u32 {
     if name == "Paracesis"
         || matches!(name, "Voidrig" | "Bonewidow")
         || name.starts_with("Kuva ")

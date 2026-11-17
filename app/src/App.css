@@ -1723,3 +1723,15 @@ li.have .foundry-component b { color: #6fd28a; }
 .guide-legend { display: inline-flex; gap: .45rem; font-size: .62rem; text-transform: uppercase; letter-spacing: .05em; }
 .guide-legend mark { background: none; padding: 0; }
 .wiki-guide.compact .guide-legend { display: none; }
+
+/* Mastery quick wins */
+.wins-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.wins-list button { width: 100%; display: grid; grid-template-columns: minmax(10rem, 1fr) minmax(0, 2fr) auto; gap: .75rem; align-items: baseline; padding: .5rem .75rem; background: var(--plate); border: 1px solid var(--rule); color: var(--platinum-dim); font: inherit; text-align: left; cursor: pointer; }
+.wins-list button:hover:not(:disabled) { border-color: var(--rule-bright); }
+.wins-list button:disabled { cursor: default; }
+.win-name { color: var(--platinum); font-family: var(--face-mark); }
+.win-detail { font-size: .8rem; }
+.wins-list b { font-family: var(--face-register); color: #6fd28a; font-weight: 400; }
+@media (max-width: 640px) { .wins-list button { grid-template-columns: 1fr auto; } .win-detail { grid-column: 1 / -1; } }
+.foundry-level { font-size: .72rem; color: var(--platinum-dim); font-family: var(--face-register); }
+.foundry-plat { font-size: .72rem; color: var(--gold); }

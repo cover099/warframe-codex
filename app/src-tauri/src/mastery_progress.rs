@@ -65,6 +65,15 @@ pub fn save(app_data: &Path, facts: &MasteryFacts) {
     }
 }
 
+/// Affinity per item path from the last sync, empty before one.
+pub fn saved_xp(app_data: &Path) -> BTreeMap<String, u64> {
+    fs::read(app_data.join(MASTERY_FILE))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<SavedMastery>(&bytes).ok())
+        .map(|saved| saved.xp)
+        .unwrap_or_default()
+}
+
 /// The region export, from disk while it is fresh, downloaded otherwise.
 fn regions(app_data: &Path) -> Result<Vec<u8>, String> {
     let path = app_data.join(REGIONS_FILE);

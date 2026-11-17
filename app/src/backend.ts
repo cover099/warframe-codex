@@ -191,8 +191,10 @@ export interface Ingredient { path: string; name: string; needed: number; held: 
 export interface PartRecipeStatus { built: number; credits: number; ingredients: Ingredient[] }
 export interface ComponentStatus { path: string; name: string; role: ComponentRole; needed: number; held: number; image_name: string | null; tradable: boolean; recipe: PartRecipeStatus | null }
 export type FoundryTab = 'warframe' | 'primary' | 'secondary' | 'melee' | 'companion' | 'archwing' | 'other'
-export interface FoundryItem { path: string; name: string; tab: FoundryTab; prime: boolean; vaulted: boolean; image_name: string | null; mastery_req: number; credits: number; total_credits: number; owned: boolean; mastered: boolean; craftable: boolean; ready: boolean; missing_parts: number; missing_resources: number; components: ComponentStatus[]; total_resources: Ingredient[] }
-export interface FoundryView { catalog_ready: boolean; holdings_known: boolean; part_recipes: boolean; items: FoundryItem[] }
+export interface FoundryItem { path: string; name: string; tab: FoundryTab; prime: boolean; vaulted: boolean; image_name: string | null; mastery_req: number; credits: number; total_credits: number; owned: boolean; mastered: boolean; rank: number | null; max_rank: number; xp_per_rank: number; craftable: boolean; ready: boolean; missing_parts: number; missing_resources: number; components: ComponentStatus[]; total_resources: Ingredient[] }
+/** `plat_to_finish`: missing parts at their sold price (null when one cannot be bought). `relic_odds`: chance held relics drop every missing part. */
+export interface FoundryEntry extends FoundryItem { plat_to_finish: number | null; relic_odds: number | null }
+export interface FoundryView { catalog_ready: boolean; holdings_known: boolean; part_recipes: boolean; items: FoundryEntry[] }
 /** Chances are percent at Intact, Exceptional, Flawless, Radiant; 0 where the relic does not list it. */
 export interface RelicOption { relic: string; chances: [number, number, number, number]; vaulted: boolean | null; held: number }
 export interface ComponentSourcesView { path: string; name: string; market_name: string | null; platinum: number | null; relics: RelicOption[]; missions: Array<{ location: string; chance: number }> }
