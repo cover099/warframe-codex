@@ -90,7 +90,7 @@ pub struct StarChart {
 }
 
 /// `MercuryJunction` → `Mercury Junction`, `MPrime` → `M Prime`.
-fn spaced(key: &str) -> String {
+pub(crate) fn spaced(key: &str) -> String {
     let mut out = String::with_capacity(key.len() + 4);
     let mut previous: Option<char> = None;
     for ch in key.chars() {
@@ -107,7 +107,7 @@ fn spaced(key: &str) -> String {
 }
 
 /// The export's region key, as a planet a player would name.
-fn planet_name(system_key: &str) -> String {
+pub(crate) fn planet_name(system_key: &str) -> String {
     let key = system_key.rsplit('/').next().unwrap_or(system_key);
     if let Some(base) = key.strip_suffix("_SPACE") {
         return match base {

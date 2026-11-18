@@ -83,7 +83,7 @@ pub fn saved_xp(app_data: &Path) -> BTreeMap<String, u64> {
 }
 
 /// The region export, from disk while it is fresh, downloaded otherwise.
-fn regions(app_data: &Path) -> Result<Vec<u8>, String> {
+pub(crate) fn regions(app_data: &Path) -> Result<Vec<u8>, String> {
     let path = app_data.join(REGIONS_FILE);
     let age = fs::metadata(&path)
         .and_then(|meta| meta.modified())

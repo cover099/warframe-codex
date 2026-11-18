@@ -160,7 +160,7 @@
 
 /* Navigation as a full-width row of hallmark cartouches. Six equal destinations fit without
    horizontal scrolling at the regular desktop width. */
-.hallmark-row { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: var(--hair); min-width: 0; }
+.hallmark-row { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--hair); min-width: 0; }
 
 .punch {
   flex: none; padding: 1px 0 0; border: 0; border-radius: 0; background: var(--rule);
@@ -1823,3 +1823,29 @@ li.have .foundry-component b { color: #6fd28a; }
 .riven-advice.done { border-color: #6fd28a; }
 .riven-advice.done strong { color: #6fd28a; }
 .planner-overlay { display: flex; gap: var(--step); align-items: center; flex-wrap: wrap; }
+
+/* Arbitrations */
+.arby-now { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--step); align-items: center; padding: var(--step); background: var(--raised); border: 1px solid var(--rule-bright); }
+.arby-now small { color: var(--platinum-deep); text-transform: uppercase; letter-spacing: .06em; font-size: .7rem; }
+.arby-now h2 { margin: 0; font-family: var(--face-mark); color: var(--platinum); font-size: 1.6rem; }
+.arby-now h2 span { font-size: 1rem; color: var(--platinum-dim); }
+.arby-now p { margin: 0; color: var(--platinum-dim); }
+.arby-now .arby-tier { font-size: 1.6rem; width: 3rem; height: 3rem; }
+.arby-left { display: grid; justify-items: end; }
+.arby-left b { font-family: var(--face-register); font-size: 1.4rem; color: var(--platinum); }
+.arby-next { margin: 0; color: var(--platinum-dim); }
+.arby-next b { color: var(--platinum); }
+.arby-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.arby-list li { display: grid; grid-template-columns: 8.5rem 2rem minmax(10rem, 1.4fr) 1fr .8fr 6rem; gap: var(--tight); align-items: center; padding: .4rem .65rem; background: var(--plate); border: 1px solid var(--rule); font-size: .85rem; color: var(--platinum-dim); }
+@media (max-width: 760px) { .arby-list li { grid-template-columns: 6rem 2rem minmax(0, 1fr); } .arby-list li > :nth-child(n+4) { display: none; } }
+.arby-when, .arby-in { font-family: var(--face-register); font-size: .78rem; }
+.arby-in { text-align: right; color: var(--platinum-deep); }
+.arby-node b { color: var(--platinum); }
+.arby-node small { color: var(--platinum-deep); }
+.arby-tier { display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; font-family: var(--face-mark); font-weight: 700; border: 1px solid currentColor; }
+.tier-s { color: #ffcf5a; }
+.tier-a { color: #6fd28a; }
+.tier-b { color: #8fb4f0; }
+.tier-c { color: var(--platinum-dim); }
+.tier-d { color: #e39a4f; }
+.tier-none { color: var(--platinum-deep); }

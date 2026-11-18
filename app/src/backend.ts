@@ -258,3 +258,7 @@ export const setRivenWatch = (on: boolean) => invoke<boolean>('set_riven_watch',
 export interface WatchState { watching: boolean; problem: string | null }
 export const rivenWatchState = () => invoke<WatchState>('riven_watch_state')
 export const getRivenCycle = () => invoke<CycleReading | null>('get_riven_cycle')
+
+export interface Arbitration { start: number; end: number; node: string; name: string; planet: string; mission: string; faction: string; tier: string | null }
+export interface ArbysView { now: number; arbitrations: Arbitration[] }
+export const getArbitrations = (hours: number) => invoke<ArbysView>('get_arbitrations', { hours })

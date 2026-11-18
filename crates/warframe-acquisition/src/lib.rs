@@ -5,6 +5,7 @@ use std::{error::Error, fmt};
 use warframe_domain::InventorySnapshot;
 use zeroize::Zeroizing;
 
+mod arbitrations;
 mod arsenal;
 mod authorization;
 mod builds;
@@ -30,6 +31,10 @@ mod wiki;
 #[cfg(windows)]
 mod windows_proc;
 
+pub use arbitrations::{
+    ARBITRATION_SECS, ARBYS_SCHEDULE_URL, ARBYS_TIERS_URL, Arbitration, NodeInfo, fetch_browse_wf,
+    node_infos, parse_schedule, parse_tiers, upcoming,
+};
 pub use arsenal::{
     ARSENAL_SECTIONS, AbilityOverride, Arsenal, ArsenalItem, Loadout, SlotRef, UpgradeCopy,
     extract_arsenal, features,

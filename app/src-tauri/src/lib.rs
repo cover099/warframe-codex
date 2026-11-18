@@ -31,6 +31,7 @@ use warframe_acquisition::LinuxProc as GameMemory;
 use warframe_acquisition::WindowsProc as GameMemory;
 
 mod access;
+mod arbys;
 mod arsenal;
 mod builds;
 mod foundry;
@@ -2257,6 +2258,7 @@ pub fn run() {
             foundry::get_wiki_guide,
             foundry::get_vendor_plan,
             arsenal::get_arsenal,
+            arbys::get_arbitrations,
             builds::get_builds,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             update::get_version_info,
