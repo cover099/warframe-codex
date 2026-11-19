@@ -579,7 +579,7 @@ function App() {
         {page === 'foundry' && <div className="with-timers"><FoundryPage focus={foundryFocus}/><TimersPanel/></div>}
         {page === 'arbys' && <ArbysPage/>}
         {page === 'arby-alerts' && <ArbyAlertsPage/>}
-        {(page === 'resources' || page === 'shards') && <ResourcesPage view={view} tab={page}/>}
+        {(page === 'resources' || page === 'shards') && <ResourcesPage view={view} tab={page} onOpenItem={path => { setFoundryFocus({ nonce: Date.now(), tab: 'all', select: path }); openPage('foundry') }}/>}
         {page === 'veiled' && <VeiledRivensPage view={view}/>}
         {page === 'finder' && <RivenFinderPage/>}
         {page === 'stats' && <StatsPage/>}

@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { writeText } from '@tauri-apps/plugin-clipboard-manager'
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { FoundryResources } from './FoundryResources'
 import { FoundryVendors } from './FoundryVendors'
 import type { FoundryFocus } from './MasteryPage'
 import { getFoundry, getFoundrySources, getPartSellers, getWikiGuide, type PartSellers, type ComponentSourcesView, type FoundryEntry, type GuidePoint, type Ingredient, type WikiGuideView, type ComponentStatus, type FoundryItem, type FoundryTab, type FoundryView } from './backend'
@@ -57,7 +56,7 @@ export default function FoundryPage({ focus }: { focus?: FoundryFocus | null }) 
   const [shown, setShown] = useState(PAGE_SIZE)
   const [selected, setSelected] = useState<string | null>(null)
   const [sort, setSort] = useState<Sort>('name')
-  const [view, setView] = useState<'items' | 'resources' | 'vendors'>('items')
+  const [view, setView] = useState<'items' | 'vendors'>('items')
 
   // Sent here from Mastery: open on what it pointed at.
   useEffect(() => {
@@ -115,17 +114,10 @@ export default function FoundryPage({ focus }: { focus?: FoundryFocus | null }) 
         : <>
         <div className="tally foundry-views" role="group" aria-label="Foundry view">
           <button type="button" aria-pressed={view === 'items'} onClick={() => setView('items')}>Items</button>
-          <button type="button" aria-pressed={view === 'resources'} onClick={() => setView('resources')}>Resources</button>
           <button type="button" aria-pressed={view === 'vendors'} onClick={() => setView('vendors')}>Vendors</button>
         </div>
         {view === 'vendors'
           ? <FoundryVendors onOpenItem={path => { setView('items'); setSelected(path) }}/>
-          : view === 'resources'
-          ? <FoundryResources
-            items={data.items}
-            renderGuide={name => <WikiGuide title={name} heading="How to get" empty="The wiki has no how-to-get section for this."/>}
-            onOpenItem={path => { setView('items'); setSelected(path) }}
-          />
           : <div className="register">
           <div className="tally foundry-tabs" role="group" aria-label="Category">
             {tabs.map(([value, label]) => <button type="button" key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>{label}</button>)}
@@ -191,8 +183,11 @@ function status(item: FoundryItem) {
 function FoundryCard({ item, active, onSelect }: { item: FoundryEntry; active: boolean; onSelect: () => void }) {
   const [artFailed, setArtFailed] = useState(false)
   return <button type="button" className={active ? 'foundry-card active' : 'foundry-card'} aria-pressed={active} onClick={onSelect}>
-    <span className="foundry-art">{item.image_name && !artFailed && <img src={IMAGE_BASE + item.image_name} alt="" loading="lazy" onError={() => setArtFailed(true)}/>}</span>
     <span className="foundry-name">{item.name}</span>
+    <span className="foundry-top">
+      <span className="foundry-art">{item.image_name && !artFailed && <img src={IMAGE_BASE + item.image_name} alt="" loading="lazy" onError={() => setArtFailed(true)}/>}</span>
+      <PartIcons item={item}/>
+    </span>
     <span className="foundry-badges">
       {item.mastered && <em className="badge-mastered">Mastered</em>}
       {item.owned && <em className="badge-owned">Owned</em>}
@@ -203,6 +198,21 @@ function FoundryCard({ item, active, onSelect }: { item: FoundryEntry; active: b
     {!item.mastered && item.missing_parts > 0 && item.plat_to_finish !== null && <span className="foundry-plat">{item.plat_to_finish}p to finish</span>}
     {!item.mastered && item.relic_odds !== null && <span className="foundry-plat">{Math.round(item.relic_odds * 100)}% from your relics</span>}
   </button>
+}
+
+/** The blueprint and parts as small icons: lit when you hold enough, dim when missing. */
+function PartIcons({ item }: { item: FoundryEntry }) {
+  const parts = item.components.filter(component => component.role !== 'resource')
+  if (parts.length === 0) return null
+  return <span className="part-icons" aria-label={`${parts.filter(part => part.held >= part.needed).length} of ${parts.length} parts held`}>
+    {parts.slice(0, 8).map(part => {
+      const enough = part.held >= part.needed
+      return <span key={part.path} className={enough ? 'part-icon held' : 'part-icon'} title={`${part.name}: ${part.held}/${part.needed}${enough ? '' : ' (missing)'}`}>
+        {part.image_name ? <img src={IMAGE_BASE + part.image_name} alt="" loading="lazy"/> : <span>{part.name.slice(0, 2)}</span>}
+        {part.needed > 1 && <em>{part.held}/{part.needed}</em>}
+      </span>
+    })}
+  </span>
 }
 
 function roleLabel(component: ComponentStatus) {
@@ -312,7 +322,7 @@ function Empty({ title, detail }: { title: string; detail: string }) {
 }
 
 /** The wiki's own how-to-get text for a page: vendors, quests, missions and costs. */
-function WikiGuide({ title, heading, empty, compact = false }: { title: string; heading: string; empty: string; compact?: boolean }) {
+export function WikiGuide({ title, heading, empty, compact = false }: { title: string; heading: string; empty: string; compact?: boolean }) {
   const [view, setView] = useState<WikiGuideView | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [original, setOriginal] = useState(false)

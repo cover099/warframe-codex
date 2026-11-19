@@ -328,3 +328,27 @@ select {
 .af-pick { text-align: left; font: inherit; color: inherit; cursor: pointer; }
 .af-pick:hover { border-color: var(--rule-bright); }
 .af-pick.current { border-color: var(--accent-bright); background: var(--accent-soft); }
+.af-detail { position: sticky; top: 52px; max-height: calc(100vh - 70px); overflow-y: auto; }
+.af-detail .riven-detail { border-radius: var(--radius); }
+
+/* Foundry cards: name on top, the art on the left and the parts as icons on the right. */
+.foundry-grid { grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr)); }
+.foundry-card { justify-items: stretch; text-align: left; padding: .7rem .8rem; gap: .4rem; }
+.foundry-card .foundry-name { font-size: .98rem; font-weight: 600; color: var(--platinum); }
+.foundry-top { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: .6rem; align-items: center; }
+.foundry-top .foundry-art { width: 5.5rem; height: 5.5rem; }
+.foundry-top .foundry-art img { width: 100%; height: 100%; object-fit: contain; }
+.part-icons { display: flex; flex-wrap: wrap; gap: .3rem; align-content: center; }
+.part-icon {
+  position: relative; display: grid; place-items: center; width: 2.3rem; height: 2.3rem;
+  border: 1px solid var(--rule); border-radius: 7px; background: var(--well); opacity: .45;
+}
+.part-icon img { width: 82%; height: 82%; object-fit: contain; filter: grayscale(1); }
+.part-icon > span { font-size: .7rem; color: var(--platinum-deep); }
+.part-icon.held { opacity: 1; border-color: rgb(92 194 127 / 55%); background: rgb(92 194 127 / 10%); }
+.part-icon.held img { filter: none; }
+.part-icon em {
+  position: absolute; right: -4px; bottom: -5px; padding: 0 .25rem; border-radius: 4px;
+  background: var(--touchstone); border: 1px solid var(--rule-bright); font-size: .62rem; font-style: normal; color: var(--platinum-dim);
+}
+.foundry-card .foundry-badges { justify-content: flex-start; }

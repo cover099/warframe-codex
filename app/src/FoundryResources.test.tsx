@@ -1,8 +1,7 @@
 import { cleanup, render, screen, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FoundryEntry } from './backend'
-import { FoundryResources } from './FoundryResources'
+import { ResourceDetail, resourceRows } from './FoundryResources'
 
 vi.mock('./backend', () => ({ getFoundrySources: vi.fn(() => new Promise(() => {})) }))
 afterEach(cleanup)
@@ -20,28 +19,26 @@ function item(name: string, overrides: Partial<FoundryEntry>): FoundryEntry {
 describe('resources', () => {
   it('counts only gear neither built nor mastered, and flags what one resource alone holds up', async () => {
     const nitain = (needed: number) => ({ path: NITAIN, name: 'Nitain Extract', needed, held: 4 })
-    render(<FoundryResources
-      items={[
-        // Only Nitain stands in the way: the last thing missing.
-        item('Vauban Prime', { total_resources: [nitain(20)] }),
-        // Short of Nitain, but also missing a part.
-        item('Gauss Prime', { missing_parts: 1, total_resources: [nitain(5)] }),
-        // Enough Nitain for this one on its own.
-        item('Akbronco Prime', { tab: 'secondary', total_resources: [nitain(2)] }),
-        // Built or mastered: not counted.
-        item('Ash Prime', { owned: true, total_resources: [nitain(50)] }),
-        item('Mesa Prime', { mastered: true, total_resources: [nitain(50)] }),
-      ]}
-      renderGuide={() => null}
-      onOpenItem={vi.fn()}
-    />)
-    const row = screen.getByRole('button', { name: /Nitain Extract/ })
-    expect(within(row).getByText('3')).toBeInTheDocument()
-    expect(within(row).getByText('4 / 27')).toBeInTheDocument()
-    expect(within(row).getByText('2')).toBeInTheDocument()
-    expect(within(row).getByText('1')).toBeInTheDocument()
+    const rows = resourceRows([
+      // Only Nitain stands in the way: the last thing missing.
+      item('Vauban Prime', { total_resources: [nitain(20)] }),
+      // Short of Nitain, but also missing a part.
+      item('Gauss Prime', { missing_parts: 1, total_resources: [nitain(5)] }),
+      // Enough Nitain for this one on its own.
+      item('Akbronco Prime', { tab: 'secondary', total_resources: [nitain(2)] }),
+      // Built or mastered: not counted.
+      item('Ash Prime', { owned: true, total_resources: [nitain(50)] }),
+      item('Mesa Prime', { mastered: true, total_resources: [nitain(50)] }),
+    ])
+    expect(rows).toHaveLength(1)
+    const [row] = rows
+    expect(row.needs).toHaveLength(3)
+    expect(row.held).toBe(4)
+    expect(row.needed).toBe(27)
+    expect(row.blocking).toBe(2)
+    expect(row.last).toBe(1)
 
-    await userEvent.click(row)
+    render(<ResourceDetail row={row} renderGuide={() => null} onOpenItem={vi.fn()} onClose={vi.fn()}/>)
     const needs = screen.getByRole('region', { name: 'Items that need it' })
     const names = within(needs).getAllByRole('button').map(button => button.textContent)
     expect(names[0]).toContain('Vauban Prime')

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { getFoundry, type AppView, type CollectionItem, type FoundryEntry } from './backend'
+import { ResourceDetail, resourceRows, type ResourceRow } from './FoundryResources'
+import { WikiGuide } from './FoundryPage'
 
 type Filter = 'all' | 'owned' | 'needed' | 'short'
 type Sort = 'name' | 'owned' | 'needed'
@@ -11,15 +13,16 @@ function short(value: number) {
 }
 
 /** Resources: every resource held and how many all your unbuilt, unmastered items still need, and Archon shards. */
-export default function ResourcesPage({ view, tab }: { view: AppView; tab: 'resources' | 'shards' }) {
-  return tab === 'shards' ? <ArchonShards items={view.collection.items}/> : <ResourceInventory items={view.collection.items}/>
+export default function ResourcesPage({ view, tab, onOpenItem }: { view: AppView; tab: 'resources' | 'shards'; onOpenItem: (path: string) => void }) {
+  return tab === 'shards' ? <ArchonShards items={view.collection.items}/> : <ResourceInventory items={view.collection.items} onOpenItem={onOpenItem}/>
 }
 
-function ResourceInventory({ items }: { items: CollectionItem[] }) {
+function ResourceInventory({ items, onOpenItem }: { items: CollectionItem[]; onOpenItem: (path: string) => void }) {
   const [foundry, setFoundry] = useState<FoundryEntry[] | null>(null)
   const [filter, setFilter] = useState<Filter>('owned')
   const [sort, setSort] = useState<Sort>('name')
   const [search, setSearch] = useState('')
+  const [selected, setSelected] = useState<string | null>(null)
 
   useEffect(() => {
     let active = true
@@ -28,19 +31,7 @@ function ResourceInventory({ items }: { items: CollectionItem[] }) {
   }, [])
 
   // What every item you have neither built nor mastered still takes, by resource name.
-  const needed = useMemo(() => {
-    const totals = new Map<string, { needed: number; items: number }>()
-    for (const item of foundry ?? []) {
-      if (item.owned || item.mastered || !item.craftable) continue
-      for (const resource of item.total_resources) {
-        const row = totals.get(resource.name) ?? { needed: 0, items: 0 }
-        row.needed += resource.needed
-        row.items += 1
-        totals.set(resource.name, row)
-      }
-    }
-    return totals
-  }, [foundry])
+  const needed = useMemo(() => new Map(resourceRows(foundry ?? []).map(row => [row.name, row])), [foundry])
 
   const rows = useMemo(() => {
     const held = new Map<string, CollectionItem>()
@@ -50,12 +41,16 @@ function ResourceInventory({ items }: { items: CollectionItem[] }) {
     return [...names].map(name => {
       const item = held.get(name)
       const need = needed.get(name)
-      return { name, image: item?.image_url, owned: item?.quantity ?? 0, needed: need?.needed ?? 0, items: need?.items ?? 0 }
+      return { name, image: item?.image_url, owned: item?.quantity ?? need?.held ?? 0, needed: need?.needed ?? 0, items: need?.needs.length ?? 0, row: need }
     })
       .filter(row => !query || row.name.toLowerCase().includes(query))
       .filter(row => filter === 'all' || (filter === 'owned' ? row.owned > 0 : filter === 'needed' ? row.needed > 0 : row.needed > row.owned))
       .sort((a, b) => sort === 'owned' ? b.owned - a.owned : sort === 'needed' ? b.needed - a.needed : a.name.localeCompare(b.name))
   }, [items, needed, search, filter, sort])
+
+  // A resource nothing needs still gets a panel: its guide and drops, with no "needed by" list.
+  const pick = rows.find(row => row.name === selected)
+  const chosen: ResourceRow | null = !pick ? null : pick.row ?? { path: '', name: pick.name, held: pick.owned, needed: 0, needs: [], blocking: 0, last: 0, sample: '' }
 
   return <section className="page" aria-labelledby="resources-title">
     <div className="mark-head">
@@ -74,8 +69,9 @@ function ResourceInventory({ items }: { items: CollectionItem[] }) {
     </div>
     {!foundry && <p className="register-line">Working out what your unbuilt items need…</p>}
     <p className="register-line">{rows.length} resources</p>
+    <div className={chosen ? 'af-split' : undefined}>
     <ul className="af-grid">
-      {rows.map(row => <li key={row.name} className="af-card">
+      {rows.map(row => <li key={row.name}><button type="button" className={selected === row.name ? 'af-card af-pick current' : 'af-card af-pick'} style={{ width: '100%' }} onClick={() => setSelected(current => current === row.name ? null : row.name)}>
         {row.image ? <img src={row.image} alt="" loading="lazy"/> : <span className="af-sub">No picture</span>}
         <h3>{row.name}</h3>
         <span className="af-big">{short(row.owned)}<small>owned</small></span>
@@ -84,8 +80,13 @@ function ResourceInventory({ items }: { items: CollectionItem[] }) {
             {row.needed === 0 ? 'Not needed' : row.owned >= row.needed ? `✓ ${short(row.needed)} to keep` : `${short(row.needed - row.owned)} short`}</b></span>
           {row.needed > 0 && <span>Needed by <b>{row.items} {row.items === 1 ? 'item' : 'items'}</b></span>}
         </div>
-      </li>)}
+        <span className="af-sub">Sources &amp; details ›</span>
+      </button></li>)}
     </ul>
+    {chosen && <div className="af-detail"><ResourceDetail key={chosen.name} row={chosen}
+      renderGuide={name => <WikiGuide title={name} heading="How to get" empty="The wiki has no how-to-get section for this." compact/>}
+      onOpenItem={onOpenItem} onClose={() => setSelected(null)}/></div>}
+    </div>
     {foundry && rows.length === 0 && <p className="prose">Nothing matches.</p>}
   </section>
 }
