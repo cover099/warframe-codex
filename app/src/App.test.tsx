@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const backend = vi.hoisted(() => ({
-  getOrderBook: vi.fn(() => new Promise(() => {})), getFoundry: vi.fn(() => new Promise(() => {})), getMasteryProgress: vi.fn(() => new Promise(() => {})), getSetupStatus: vi.fn(), setAccessMode: vi.fn(), authorizeScreenCapture: vi.fn(), getView: vi.fn(), refreshInventory: vi.fn(), refreshPrices: vi.fn(),
+  getOrderBook: vi.fn(() => new Promise(() => {})), getFoundry: vi.fn(() => new Promise(() => {})), getWorldTimers: vi.fn(() => new Promise(() => {})), getArbitrations: vi.fn(() => new Promise(() => {})), getMasteryProgress: vi.fn(() => new Promise(() => {})), getSetupStatus: vi.fn(), setAccessMode: vi.fn(), authorizeScreenCapture: vi.fn(), getView: vi.fn(), refreshInventory: vi.fn(), refreshPrices: vi.fn(),
   marketStatus: vi.fn(), marketSignIn: vi.fn(), marketLinkToken: vi.fn(), marketSignOut: vi.fn(),
   refreshOrders: vi.fn(), removeOrder: vi.fn(), setOrderQuantity: vi.fn(),
   setMarketPresence: vi.fn(), createOrder: vi.fn(), updateOrder: vi.fn(),

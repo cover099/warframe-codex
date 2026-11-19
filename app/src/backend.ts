@@ -247,3 +247,10 @@ export const getRivenCycle = () => invoke<CycleReading | null>('get_riven_cycle'
 export interface Arbitration { start: number; end: number; node: string; name: string; planet: string; mission: string; faction: string; tier: string | null }
 export interface ArbysView { now: number; arbitrations: Arbitration[] }
 export const getArbitrations = (hours: number) => invoke<ArbysView>('get_arbitrations', { hours })
+
+export interface WorldCycle { place: string; detail: string; state: string; next: string | null; ends: number }
+export interface WorldTrader { name: string; location: string; arrives: number; leaves: number }
+export interface WorldReset { name: string; detail: string | null; ends: number }
+export interface WorldFissure { node: string; mission: string; enemy: string; tier: string; tier_num: number; ends: number; storm: boolean; hard: boolean }
+export interface WorldTimers { cycles: WorldCycle[]; baro: WorldTrader | null; varzia: WorldTrader | null; resets: WorldReset[]; fissures: WorldFissure[] }
+export const getWorldTimers = () => invoke<WorldTimers>('get_world_timers')

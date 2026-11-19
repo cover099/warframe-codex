@@ -56,6 +56,7 @@ pub mod reward_recognition;
 mod reward_source;
 mod riven_watch;
 mod rivens;
+mod world;
 // The updater serves desktop bundles only (AppImage, NSIS); its dependency
 // is likewise absent on mobile, so everything referencing it gates together.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -2254,6 +2255,7 @@ pub fn run() {
             foundry::get_wiki_guide,
             foundry::get_vendor_plan,
             arbys::get_arbitrations,
+            world::get_world_timers,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             update::get_version_info,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]

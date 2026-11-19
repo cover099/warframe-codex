@@ -48,6 +48,7 @@ import { UpdateMark, UpdatesSetting } from './UpdateSettings'
 import { reportBlockVisible } from './reportable'
 import MasteryPage, { type FoundryFocus } from './MasteryPage'
 import ArbysPage from './ArbysPage'
+import TimersPanel from './TimersPanel'
 import FoundryPage from './FoundryPage'
 import RelicsPage from './RelicsPage'
 import RivensPage from './RivensPage'
@@ -541,7 +542,7 @@ function App() {
           })
         }} onSell={ordersSell} onUpdate={ordersUpdate} ordersBusy={ordersBusy}/>}
         {page === 'mastery' && <MasteryPage view={view} onOpenFoundry={next => { setFoundryFocus({ ...next, nonce: Date.now() }); openPage('foundry') }}/>}
-        {page === 'foundry' && <FoundryPage focus={foundryFocus}/>}
+        {page === 'foundry' && <div className="with-timers"><FoundryPage focus={foundryFocus}/><TimersPanel/></div>}
         {page === 'arbys' && <ArbysPage/>}
         {page === 'rivens' && <RivensPage/>}
         {page === 'relics' && <RelicsPage/>}

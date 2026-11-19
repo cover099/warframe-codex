@@ -225,3 +225,45 @@ select {
 /* Small status tags inside Foundry cards and the On/off switches, rounded. */
 .foundry-card [class*="badge"], .foundry-card [class*="tag"], .foundry-badges > * { border-radius: 5px; }
 .display-switch, .display-track { border-radius: 999px; }
+
+/* Foundry with the timers panel on its right, like AlecaFrame. */
+.with-timers { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; gap: 1.2rem; align-items: start; }
+.timers {
+  position: sticky; top: 52px; display: grid; gap: .7rem; max-height: calc(100vh - 70px); overflow-y: auto;
+  padding: .8rem; background: var(--touchstone); border: 1px solid var(--rule); border-radius: var(--radius);
+}
+.timers-tabs { display: grid; grid-auto-flow: column; gap: .3rem; }
+.timers-tabs button {
+  padding: .45rem .5rem; border: 1px solid transparent; border-radius: var(--radius-sm); background: none;
+  color: var(--platinum-dim); font-size: .86rem; font-weight: 500; cursor: pointer;
+}
+.timers-tabs button:hover { background: var(--card); color: var(--platinum); }
+.timers-tabs button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-bright); color: #fff; }
+.timers-tabs.small button { font-size: .8rem; padding: .35rem .4rem; }
+.timers-head { margin: .3rem 0 0; font-size: .8rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--platinum-deep); }
+.timers-pair, .timers-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.timer-card {
+  display: grid; gap: .15rem; align-content: start; padding: .6rem .7rem;
+  background: var(--card); border: 1px solid var(--rule); border-radius: var(--radius-sm);
+}
+.timer-card b { font-size: .9rem; font-weight: 600; color: var(--platinum); }
+.timer-card small { font-size: .78rem; color: var(--platinum-deep); }
+.timer-card .arby-tier { width: 1.2rem; height: 1.2rem; margin-left: .3rem; font-size: .72rem; font-style: normal; vertical-align: middle; }
+.timer-left { font-size: .84rem; font-weight: 500; color: var(--platinum); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cycle-row { display: flex; justify-content: space-between; align-items: baseline; margin-top: .35rem; }
+.cycle-state { font-size: .84rem; color: var(--platinum-dim); }
+.cycle-day .cycle-state, .cycle-warm .cycle-state, .cycle-fass .cycle-state { color: var(--gold); }
+.cycle-night .cycle-state, .cycle-cold .cycle-state, .cycle-vome .cycle-state { color: #8fb4ff; }
+.timer-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.timer-list li {
+  display: flex; align-items: center; gap: .6rem; padding: .5rem .65rem;
+  background: var(--card); border: 1px solid var(--rule); border-radius: var(--radius-sm);
+}
+.timer-list li > span:nth-last-child(2) { flex: 1; min-width: 0; display: grid; }
+.timer-list li b { font-size: .86rem; font-weight: 600; color: var(--platinum); }
+.timer-list li small { font-size: .76rem; color: var(--platinum-deep); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fissure-tier { flex: none; width: 4.4rem; padding: .15rem 0; border-radius: 5px; text-align: center; font-size: .75rem; font-weight: 600; background: var(--well); color: var(--platinum-dim); }
+.fissure-tier.tier-lith { color: #c9a27a; } .fissure-tier.tier-meso { color: #9ec3e6; } .fissure-tier.tier-neo { color: #d6d6d6; }
+.fissure-tier.tier-axi { color: var(--gold); } .fissure-tier.tier-requiem { color: #e07a7a; } .fissure-tier.tier-omnia { color: #b796ff; }
+.timers-note { margin: 0; font-size: .76rem; color: var(--platinum-deep); }
+@media (max-width: 1250px) { .with-timers { grid-template-columns: minmax(0, 1fr); } .timers { position: static; max-height: none; } }
