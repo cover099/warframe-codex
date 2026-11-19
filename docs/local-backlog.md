@@ -51,5 +51,28 @@ where known, where to start.
 - **Cycle overlay: DPS comparison** of the two versions (user's ask: e.g. Fire Rate instead of
   Multishot). Underframe's simulator is their compiled code; ask them before using it, or link to
   Underframe with the build filled in.
-- **Arsenal section with riven weapon search**: search any weapon and see its riven prices.
-  `RivenReference::weapons()` in `crates/warframe-market/src/rivens.rs` already lists them.
+- ~~Riven weapon search~~: done as Rivens → Finder (2026-11-19).
+
+## Release prep (before uploading publicly)
+
+Only needed if the app is shared. Copying AlecaFrame's look is low risk; these remove any doubt
+and cover the licences.
+
+- **Rename labels copied word for word from AlecaFrame**: "Unveiled stash", "Veiled stash",
+  "Mastery helper", "Resource inventory", "Alerts & favourites" and similar (`App.tsx` nav groups,
+  page titles).
+- **Shift the accent colour** away from AlecaFrame's violet (`--accent*` in `index.css`), and keep
+  our own name and icon, so it can't be mistaken for AlecaFrame.
+- **Remove AlecaFrame mentions** from code comments (`App.tsx`, `index.css`, `theme.css`,
+  `riven.rs`); nothing on screen should imply a link to them.
+- **GPL-3.0 (inherited from TennoScope)**: keep the licence, publish the source with it, credit the
+  original project (github.com/Deftera186/tennoscope) and note what changed.
+- **Credits on the About page**: wiki.warframe.com (the condensed how-to-get guides are CC BY-SA:
+  needs attribution and a link), browse.wf + Arbitration Goons (arbitration tiers), warframestat.us
+  and WFCD (timers, item data), warframe.market, relics.run (sold prices).
+- **warframe.market load**: with many users the polling adds up; keep the request pacing and
+  caches, and check their API terms.
+- **README**: what the app reads (Full mode reads game memory, inherited from TennoScope), that it
+  never writes to the game or automates anything, not affiliated with Digital Extremes or
+  AlecaFrame, free and unofficial.
+
