@@ -53,12 +53,29 @@ export default function ModPlannerPage({ view }: { view: AppView }) {
     return map
   }, [view.collection.items])
 
-  const rows: Row[] = useMemo(() => (data?.mods ?? []).map(mod => {
-    const own = held.get(mod.unique_name)
-    const rank = Math.min(own?.rank ?? 0, mod.max_rank)
-    const endo = endoToMax(mod.rarity, rank, mod.max_rank)
-    return { mod, copies: own?.copies ?? 0, rank, endo, credits: creditsFor(endo) }
-  }), [data, held])
+  // The catalogue lists some mods twice under one name (old and PvP copies). Show one card per
+  // name, counting copies of every variant, ranked by the variant you hold most of.
+  const rows: Row[] = useMemo(() => {
+    const byName = new Map<string, Row>()
+    for (const mod of data?.mods ?? []) {
+      const own = held.get(mod.unique_name)
+      const copies = own?.copies ?? 0
+      const rank = Math.min(own?.rank ?? 0, mod.max_rank)
+      const seen = byName.get(mod.name)
+      if (!seen) {
+        byName.set(mod.name, { mod, copies, rank, endo: 0, credits: 0 })
+        continue
+      }
+      const total = seen.copies + copies
+      // Keep the variant you actually hold, at its best rank.
+      if (copies > 0 && (seen.copies === 0 || rank > seen.rank)) byName.set(mod.name, { mod, copies: total, rank, endo: 0, credits: 0 })
+      else seen.copies = total
+    }
+    return [...byName.values()].map(row => {
+      const endo = endoToMax(row.mod.rarity, row.rank, row.mod.max_rank)
+      return { ...row, endo, credits: creditsFor(endo) }
+    })
+  }, [data, held])
 
   const kinds = useMemo(() => ['All', ...[...new Set(rows.map(row => row.mod.kind))].sort()], [rows])
   const query = search.trim().toLowerCase()
