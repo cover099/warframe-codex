@@ -254,3 +254,16 @@ export interface WorldReset { name: string; detail: string | null; ends: number 
 export interface WorldFissure { node: string; mission: string; enemy: string; tier: string; tier_num: number; ends: number; storm: boolean; hard: boolean }
 export interface WorldTimers { cycles: WorldCycle[]; baro: WorldTrader | null; varzia: WorldTrader | null; resets: WorldReset[]; fissures: WorldFissure[] }
 export const getWorldTimers = () => invoke<WorldTimers>('get_world_timers')
+
+export interface ModInfo { unique_name: string; name: string; kind: string; rarity: string; max_rank: number; image: string | null; tradable: boolean }
+export interface ModPlannerView { mods: ModInfo[]; endo: number | null; credits: number | null }
+export const getModPlanner = () => invoke<ModPlannerView>('get_mod_planner')
+
+export interface DayRecord { day: string; synced_unix: number; platinum: number | null; ducats: number | null; endo: number | null; credits: number | null; mastery_rank: number | null }
+export const getStats = () => invoke<DayRecord[]>('get_stats')
+
+export interface RivenWeapon { path: string; name: string; kind: string; image: string | null }
+export const getRivenWeapons = () => invoke<RivenWeapon[]>('get_riven_weapons')
+
+/** Show a desktop notification. */
+export const notifyDesktop = (title: string, body: string) => invoke<void>('notify_desktop', { title, body })

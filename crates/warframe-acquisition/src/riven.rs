@@ -838,6 +838,35 @@ impl RivenTables {
             .max_by_key(|(_, name)| name.len())
     }
 
+    /// Every weapon that takes a riven: (path, name, riven kind, image file), by name.
+    pub fn riven_weapons(&self) -> Vec<(String, String, &'static str, Option<String>)> {
+        let mut list: Vec<_> = self
+            .weapons
+            .iter()
+            .filter_map(|(path, weapon)| {
+                let kind = match weapon.riven_type? {
+                    t if t.contains("Shotgun") => "Shotgun",
+                    t if t.contains("ModularPistol") => "Kitgun",
+                    t if t.contains("ModularMelee") => "Zaw",
+                    t if t.contains("Rifle") => "Rifle",
+                    t if t.contains("Pistol") => "Pistol",
+                    t if t.contains("Melee") => "Melee",
+                    t if t.contains("Archgun") => "Arch-Gun",
+                    _ => "Other",
+                };
+                Some((
+                    path.clone(),
+                    weapon.name.clone(),
+                    kind,
+                    weapon.image_name.clone(),
+                ))
+            })
+            .collect();
+        list.sort_by(|a, b| a.1.cmp(&b.1));
+        list.dedup_by(|a, b| a.1 == b.1);
+        list
+    }
+
     /// The riven types in the tables, for a reading whose riven is not known.
     pub fn riven_types(&self) -> impl Iterator<Item = &str> {
         self.types.keys().map(String::as_str)

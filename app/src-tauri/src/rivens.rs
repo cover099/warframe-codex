@@ -327,6 +327,43 @@ fn prices(
 /// The cheapest rivens listed for a weapon, overall and from sellers in game. `None` when the
 /// market does not list rivens for that weapon. `opened` is true when the player opened one of
 /// its rivens, which asks for fresher listings and skips the background spacing.
+#[derive(Serialize)]
+pub struct RivenWeapon {
+    path: String,
+    name: String,
+    kind: &'static str,
+    image: Option<String>,
+}
+
+/// Every weapon that can take a riven, for the Finder.
+#[tauri::command]
+pub async fn get_riven_weapons(
+    state: tauri::State<'_, crate::SharedRuntime>,
+) -> Result<Vec<RivenWeapon>, String> {
+    let app_data = state
+        .lock()
+        .map_err(|_| "application state is unavailable".to_owned())?
+        .app_data
+        .clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let tables = tables(&app_data).ok_or("the item catalogue has not downloaded yet")?;
+        Ok(tables
+            .riven_weapons()
+            .into_iter()
+            .map(|(path, name, kind, image)| RivenWeapon {
+                path,
+                name,
+                kind,
+                image: image.map(|file| {
+                    format!("https://raw.githubusercontent.com/WFCD/warframe-items/master/data/img/{file}")
+                }),
+            })
+            .collect())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 #[tauri::command]
 pub async fn get_riven_prices(
     weapon_path: String,

@@ -43,7 +43,9 @@ pub mod linux_renderer;
 pub mod market_account;
 mod market_book;
 mod mastery_progress;
+mod mod_planner;
 pub mod monitor;
+mod notify;
 mod overlay_window;
 mod preferences;
 mod relics;
@@ -56,6 +58,7 @@ pub mod reward_recognition;
 mod reward_source;
 mod riven_watch;
 mod rivens;
+mod stats;
 mod world;
 // The updater serves desktop bundles only (AppImage, NSIS); its dependency
 // is likewise absent on mobile, so everything referencing it gates together.
@@ -2256,6 +2259,10 @@ pub fn run() {
             foundry::get_vendor_plan,
             arbys::get_arbitrations,
             world::get_world_timers,
+            mod_planner::get_mod_planner,
+            stats::get_stats,
+            rivens::get_riven_weapons,
+            notify::notify_desktop,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             update::get_version_info,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]

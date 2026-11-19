@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { getArbitrations, getWorldTimers, type Arbitration, type WorldTimers } from './backend'
 
 /** "44m 10s", "3h 12m", "8d 17h". */
-export function countdown(seconds: number) {
+function countdown(seconds: number) {
   const s = Math.max(0, Math.floor(seconds))
   const d = Math.floor(s / 86400)
   const h = Math.floor((s % 86400) / 3600)

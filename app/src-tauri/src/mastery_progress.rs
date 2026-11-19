@@ -47,6 +47,7 @@ pub fn save(app_data: &Path, facts: &MasteryFacts) {
         xp: facts.all_xp().clone(),
         progress: facts.progress().clone(),
     };
+    crate::stats::record(app_data, &saved.progress, saved.synced_unix);
     let Ok(bytes) = serde_json::to_vec(&saved) else {
         return;
     };

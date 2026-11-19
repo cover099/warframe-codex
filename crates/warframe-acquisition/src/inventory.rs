@@ -136,6 +136,13 @@ pub struct AccountProgress {
     pub standing: BTreeMap<String, i64>,
     #[serde(default)]
     pub credits: Option<u64>,
+    /// Endo, platinum and ducats held, from the same inventory response.
+    #[serde(default)]
+    pub endo: Option<u64>,
+    #[serde(default)]
+    pub platinum: Option<u64>,
+    #[serde(default)]
+    pub ducats: Option<u64>,
 }
 
 impl AccountProgress {
@@ -145,6 +152,7 @@ impl AccountProgress {
         level: &serde_json::Value,
         affiliations: &serde_json::Value,
         credits: &serde_json::Value,
+        balances: [&serde_json::Value; 3],
     ) -> Self {
         let nodes = missions
             .iter()
@@ -195,6 +203,9 @@ impl AccountProgress {
             mastery_rank: level.as_u64().and_then(|rank| u32::try_from(rank).ok()),
             standing,
             credits: credits.as_u64(),
+            endo: balances[0].as_u64(),
+            platinum: balances[1].as_u64(),
+            ducats: balances[2].as_u64(),
         }
     }
 }
@@ -300,6 +311,12 @@ struct RawInventory {
     affiliations: serde_json::Value,
     #[serde(default)]
     regular_credits: serde_json::Value,
+    #[serde(default)]
+    fusion_points: serde_json::Value,
+    #[serde(default)]
+    premium_credits: serde_json::Value,
+    #[serde(default)]
+    prime_tokens: serde_json::Value,
     #[serde(default, deserialize_with = "rows")]
     suits: Vec<serde_json::Value>,
     #[serde(default, deserialize_with = "rows")]
@@ -516,6 +533,7 @@ impl InventoryJsonDecoder<'_> {
             &raw.player_level,
             &raw.affiliations,
             &raw.regular_credits,
+            [&raw.fusion_points, &raw.premium_credits, &raw.prime_tokens],
         );
         let mut entries = BTreeMap::<String, AccumulatedEntry>::new();
         let report = &mut DecodeReport::default();

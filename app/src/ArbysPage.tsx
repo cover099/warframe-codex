@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { getArbitrations, type Arbitration, type ArbysView } from './backend'
+import { useAlertSettings } from './ArbyAlerts'
 
 type TierFilter = 'all' | 'sa' | 'sb'
 const GOOD: Record<TierFilter, string[] | null> = { all: null, sa: ['S', 'A'], sb: ['S', 'A', 'B'] }
@@ -27,6 +28,8 @@ export default function ArbysPage() {
   const [error, setError] = useState<string | null>(null)
   const [filter, setFilter] = useState<TierFilter>('all')
   const [now, setNow] = useState(() => Date.now() / 1000)
+  const [alerts, saveAlerts] = useAlertSettings()
+  const toggleFavourite = (name: string) => saveAlerts({ ...alerts, favourites: alerts.favourites.includes(name) ? alerts.favourites.filter(entry => entry !== name) : [...alerts.favourites, name] })
 
   useEffect(() => {
     let active = true
@@ -79,6 +82,7 @@ export default function ArbysPage() {
             <span>{arby.mission}</span>
             <span className="arby-faction">{arby.faction}</span>
             <span className="arby-in">in {clock(arby.start - now)}</span>
+            <button type="button" className="af-star" aria-pressed={alerts.favourites.includes(arby.name)} aria-label={`Favourite ${arby.name}`} onClick={() => toggleFavourite(arby.name)}>{alerts.favourites.includes(arby.name) ? '★' : '☆'}</button>
           </li>)}
         </ul>
         {upcoming.length === 0 && <p className="prose">None in the next two days at these tiers.</p>}

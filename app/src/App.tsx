@@ -49,13 +49,18 @@ import { reportBlockVisible } from './reportable'
 import MasteryPage, { type FoundryFocus } from './MasteryPage'
 import ArbysPage from './ArbysPage'
 import TimersPanel from './TimersPanel'
+import ResourcesPage from './ResourcesPage'
+import ModPlannerPage from './ModPlannerPage'
+import StatsPage from './StatsPage'
+import { RivenFinderPage, VeiledRivensPage } from './RivenExtras'
+import ArbyAlertsPage, { useArbyAlerts } from './ArbyAlerts'
 import FoundryPage from './FoundryPage'
 import RelicsPage from './RelicsPage'
 import RivensPage from './RivensPage'
 import { AccessSelector } from './AccessSelector'
 import { accessMode } from './access'
 
-type Page = 'collection' | 'mastery' | 'foundry' | 'arbys' | 'rivens' | 'relics' | 'rewards' | 'orders' | 'diagnostics' | 'settings' | 'about'
+type Page = 'collection' | 'mastery' | 'foundry' | 'arbys' | 'arby-alerts' | 'resources' | 'shards' | 'veiled' | 'finder' | 'stats' | 'modplanner' | 'rivens' | 'relics' | 'rewards' | 'orders' | 'diagnostics' | 'settings' | 'about'
 type Ownership = 'all' | 'owned' | 'mastered' | 'missing' | 'tradeable'
 type Sort = 'name-asc' | 'quantity-desc' | 'category-asc' | 'mastery-asc' | 'platinum-desc' | 'ducats-desc'
 
@@ -96,11 +101,20 @@ function shortDumpDate(isoDate: string): string {
   return `${day} ${monthAbbr[month - 1]}`
 }
 
+type NavEntry = Page | { page: Page; label: string; subs: Array<[Page, string]> }
+
 const pageLabel: Record<Page, string> = {
   collection: 'Inventory',
   mastery: 'Mastery helper',
   foundry: 'Foundry',
   arbys: 'Arbitrations',
+  'arby-alerts': 'Alerts & favourites',
+  resources: 'Resources',
+  shards: 'Archon shards',
+  veiled: 'Veiled stash',
+  finder: 'Riven finder',
+  stats: 'Stats',
+  modplanner: 'Mod planner',
   rivens: 'Rivens',
   relics: 'Relic planner',
   rewards: 'Reward advisor',
@@ -134,6 +148,13 @@ function Mark({ name, className = 'punch-glyph' }: { name: Page | 'refresh' | 's
     // The office's own hallmark cartouche, which is what this page is: the register's statement
     // about itself.
     about: <><path d="M4 3h16v11.5L12 21 4 14.5z"/><path d="M12 8v6"/></>,
+    resources: <><path d="M12 2l7 6-7 14L5 8z"/><path d="M5 8h14"/></>,
+    stats: <><path d="M3 21h18"/><path d="M6 17v-5M11 17V8M16 17v-8M21 17V4"/></>,
+    modplanner: <><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></>,
+    'arby-alerts': <></>,
+    shards: <></>,
+    veiled: <></>,
+    finder: <></>,
     refresh: <><path d="M21 5v6h-6"/><path d="M20 11a8 8 0 1 0-1.5 6"/></>,
     search: <><circle cx="10.5" cy="10.5" r="7"/><path d="M15.5 15.5 22 22"/></>,
   }
@@ -184,6 +205,7 @@ function App() {
   const [modeError, setModeError] = useState<string | null>(null)
   const [view, setView] = useState<AppView | null>(null)
   const [page, setPage] = useState<Page>('collection')
+  useArbyAlerts()
   const [foundryFocus, setFoundryFocus] = useState<FoundryFocus | null>(null)
   const [busy, setBusy] = useState(false)
   const [pricing, setPricing] = useState(false)
@@ -469,11 +491,11 @@ function App() {
   const effectiveMode = setupStatus.access_mode ?? 'companion'
   const liveState = view?.health.game_reader.state ?? 'degraded'
   const freshness = snapshotFreshness(view?.collection.snapshot, clock)
-  const navGroups: { title: string | null; items: Page[] }[] = [
+  const navGroups: { title: string | null; items: NavEntry[] }[] = [
     { title: 'Collection', items: ['foundry', 'mastery'] },
-    { title: 'Inventory', items: ['collection', 'relics', 'rewards'] },
-    { title: 'Trading', items: ['rivens', 'orders'] },
-    { title: 'Overview', items: ['arbys', 'diagnostics'] },
+    { title: 'Inventory', items: ['collection', 'relics', { page: 'resources', label: 'Resources', subs: [['resources', 'Resource inventory'], ['shards', 'Archon shards']] }, 'rewards'] },
+    { title: 'Trading', items: [{ page: 'rivens', label: 'Rivens', subs: [['rivens', 'Unveiled stash'], ['veiled', 'Veiled stash'], ['finder', 'Finder']] }, 'orders'] },
+    { title: 'Overview', items: [{ page: 'arbys', label: 'Arbitrations', subs: [['arbys', 'Schedule'], ['arby-alerts', 'Alerts & favourites']] }, 'stats', 'modplanner', 'diagnostics'] },
     { title: null, items: ['settings', 'about'] },
   ]
   const stateText = effectiveMode === 'companion' ? 'Companion mode' : liveState === 'ready' ? 'Watching Warframe' : liveState === 'idle' ? 'Idle' : liveState === 'failed' ? 'Attention: reader failed' : 'Attention needed'
@@ -508,19 +530,31 @@ function App() {
         <nav className="side-nav" aria-label="Primary">
           {navGroups.map(group => <div key={group.title ?? 'end'} className={group.title ? 'side-group' : 'side-group side-end'}>
             {group.title && <span className="side-title">{group.title}</span>}
-            {group.items.map(item => <button
-              key={item}
-              type="button"
-              aria-label={pageLabel[item]}
-              className={page === item ? 'punch struck' : 'punch'}
-              aria-current={page === item ? 'page' : undefined}
-              onClick={() => openPage(item)}
-            >
-              <Mark name={item}/>
-              <span className="punch-name">{pageLabel[item]}</span>
-              {item === 'rewards' && view?.reward.cards.length ? <em className="punch-count">{view.reward.cards.length}</em> : null}
-              {item === 'orders' && view?.market_account.flagged ? <em className="punch-count">{view.market_account.flagged}</em> : null}
-            </button>)}
+            {group.items.map(entry => {
+              const item = typeof entry === 'string' ? entry : entry.page
+              const subs = typeof entry === 'string' ? null : entry.subs
+              const inside = subs ? subs.some(([sub]) => sub === page) : page === item
+              return <div key={item} className={subs && inside ? 'side-parent open' : 'side-parent'}>
+                <button
+                  type="button"
+                  aria-label={typeof entry === 'string' ? pageLabel[item] : entry.label}
+                  className={inside ? 'punch struck' : 'punch'}
+                  aria-current={page === item && !subs ? 'page' : undefined}
+                  aria-expanded={subs ? inside : undefined}
+                  onClick={() => openPage(item)}
+                >
+                  <Mark name={item}/>
+                  <span className="punch-name">{typeof entry === 'string' ? pageLabel[item] : entry.label}
+                    {subs && inside && <small>{subs.find(([sub]) => sub === page)?.[1]}</small>}</span>
+                  {item === 'rewards' && view?.reward.cards.length ? <em className="punch-count">{view.reward.cards.length}</em> : null}
+                  {item === 'orders' && view?.market_account.flagged ? <em className="punch-count">{view.market_account.flagged}</em> : null}
+                  {subs && <svg className="side-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>}
+                </button>
+                {subs && inside && <div className="side-subs">
+                  {subs.map(([sub, label]) => <button key={sub} type="button" className={page === sub ? 'side-sub current' : 'side-sub'} aria-current={page === sub ? 'page' : undefined} onClick={() => openPage(sub)}>{label}</button>)}
+                </div>}
+              </div>
+            })}
           </div>)}
         </nav>
       </aside>
@@ -544,6 +578,12 @@ function App() {
         {page === 'mastery' && <MasteryPage view={view} onOpenFoundry={next => { setFoundryFocus({ ...next, nonce: Date.now() }); openPage('foundry') }}/>}
         {page === 'foundry' && <div className="with-timers"><FoundryPage focus={foundryFocus}/><TimersPanel/></div>}
         {page === 'arbys' && <ArbysPage/>}
+        {page === 'arby-alerts' && <ArbyAlertsPage/>}
+        {(page === 'resources' || page === 'shards') && <ResourcesPage view={view} tab={page}/>}
+        {page === 'veiled' && <VeiledRivensPage view={view}/>}
+        {page === 'finder' && <RivenFinderPage/>}
+        {page === 'stats' && <StatsPage/>}
+        {page === 'modplanner' && <ModPlannerPage view={view}/>}
         {page === 'rivens' && <RivensPage/>}
         {page === 'relics' && <RelicsPage/>}
         {page === 'rewards' && <RewardPage view={view} effectiveMode={effectiveMode}/>}

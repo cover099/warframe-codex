@@ -16,6 +16,7 @@ mod inventory;
 mod linux_proc;
 mod market;
 mod mastery;
+mod mods;
 mod orchestrator;
 mod relic_catalog;
 mod relic_values;
@@ -65,6 +66,7 @@ pub use market::{
     WarframeMarketHttp, WarmOutcome, lowest_sell_top, market_slug, slug_and_subtype,
 };
 pub use mastery::{Holdings, MasteryEvidence, MasteryLedger};
+pub use mods::{ModInfo, credits_for_endo, endo_to_max, mod_catalog};
 pub use orchestrator::{AcquisitionFailure, InventoryAcquirer};
 pub use relic_catalog::RelicRewardIndex;
 pub use relic_values::{REFINEMENTS, RelicReward, RelicTable, RelicValue};

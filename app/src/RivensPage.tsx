@@ -354,7 +354,7 @@ function listingStat(stat: { name: string; value: number; positive: boolean }) {
   return `${stat.value > 0 ? '+' : ''}${stat.value}${unit} ${stat.name}`
 }
 
-function ListingTable({ title, listings, empty }: { title: string; listings: RivenListing[]; empty: string }) {
+export function ListingTable({ title, listings, empty }: { title: string; listings: RivenListing[]; empty: string }) {
   return <div className="riven-listings">
     <h4>{title}</h4>
     {listings.length
