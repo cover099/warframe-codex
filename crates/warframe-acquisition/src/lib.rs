@@ -6,9 +6,7 @@ use warframe_domain::InventorySnapshot;
 use zeroize::Zeroizing;
 
 mod arbitrations;
-mod arsenal;
 mod authorization;
-mod builds;
 mod catalog;
 mod catalog_cache;
 mod collection_prices;
@@ -35,15 +33,7 @@ pub use arbitrations::{
     ARBITRATION_SECS, ARBYS_SCHEDULE_URL, ARBYS_TIERS_URL, Arbitration, NodeInfo, fetch_browse_wf,
     node_infos, parse_schedule, parse_tiers, upcoming,
 };
-pub use arsenal::{
-    ARSENAL_SECTIONS, AbilityOverride, Arsenal, ArsenalItem, Loadout, SlotRef, UpgradeCopy,
-    extract_arsenal, features,
-};
 pub use authorization::AuthorizationScanner;
-pub use builds::{
-    BuildHelminth, BuildMod, BuildShard, CuratedBuild, UNDERFRAME_BASE, curated_builds,
-    fetch_underframe_data, fetch_underframe_version,
-};
 pub use catalog::{
     CatalogError, CatalogIndex, CatalogMetadata, ComponentKind, DucatTable, Recipe,
     RecipeComponent, RewardCatalogEntry, holding_matches_reward, reward_name_matches,
@@ -87,10 +77,7 @@ pub use riven::{
     RIVEN_MAX_RANK, ReadLine, ReadStat, RivenRecord, RivenRoll, RivenStatView, RivenTables,
     RivenView, StatFormat, extract_rivens, parse_read_lines,
 };
-pub use riven_plan::{
-    Advice, Keep, OnRiven, Plan, PlanRequest, PlanStep, Target, advise, is_spliced,
-    plan as plan_riven, splice_inputs,
-};
+pub use riven_plan::{Plan, PlanRequest, PlanStep, is_spliced, plan as plan_riven, splice_inputs};
 pub use shops::{Currency, EXPORT_SYNDICATES_URL, EXPORT_VENDORS_URL, Offer, Shops};
 pub use star_chart::{
     EXPORT_REGIONS_URL, IntrinsicRank, IntrinsicsView, MissingNode, PlanetProgress, StarChart,

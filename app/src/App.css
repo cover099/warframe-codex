@@ -160,7 +160,7 @@
 
 /* Navigation as a full-width row of hallmark cartouches. Six equal destinations fit without
    horizontal scrolling at the regular desktop width. */
-.hallmark-row { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--hair); min-width: 0; }
+.hallmark-row { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: var(--hair); min-width: 0; }
 
 .punch {
   flex: none; padding: 1px 0 0; border: 0; border-radius: 0; background: var(--rule);
@@ -1763,46 +1763,6 @@ li.have .foundry-component b { color: #6fd28a; }
 .vendor-row .resource-name small { font-family: var(--face-text); font-size: .7rem; color: var(--platinum-deep); }
 .vendor-meta { color: var(--platinum-deep); font-size: .7rem; }
 
-/* Arsenal */
-.badge-riven { color: #b79cf2; }
-.arsenal-slots { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.arsenal-slots > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem .5rem; padding: .35rem .55rem; background: var(--plate); border: 1px solid var(--rule); font-size: .82rem; color: var(--platinum); }
-.arsenal-slots > li small { color: var(--platinum-deep); font-family: var(--face-register); font-size: .7rem; }
-.arsenal-slots > li.slot-riven { border-left: 3px solid #b79cf2; }
-.arsenal-slots > li.slot-arcane { border-left: 3px solid var(--gold); }
-.arsenal-riven { grid-column: 1 / -1; list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; font-size: .74rem; color: #8fd39a; }
-.arsenal-riven .curse { color: var(--oxblood); }
-.arsenal-fields summary { cursor: pointer; color: var(--platinum-dim); font-size: .8rem; }
-.arsenal-field-list { font-family: var(--face-register); font-size: .72rem; color: var(--platinum-deep); line-height: 1.5; }
-.riven-detail h2 small { font-size: .75rem; color: var(--platinum-deep); }
-.arsenal-slots > li.slot-helminth { border-left: 3px solid #e39a4f; }
-.arsenal-riven-card { padding: .6rem .7rem; background: var(--plate); border: 1px solid var(--rule); border-left: 3px solid #b79cf2; }
-.arsenal-riven-card .riven-stats { list-style: none; margin: 0; padding: 0; }
-.riven-title-name { color: #b79cf2; }
-.build-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
-.build-list > li { background: var(--plate); border: 1px solid var(--rule); }
-.build-head { width: 100%; display: flex; justify-content: space-between; gap: .5rem; align-items: baseline; padding: .45rem .6rem; background: none; border: 0; color: var(--platinum); font: inherit; text-align: left; cursor: pointer; }
-.build-head small { color: var(--platinum-deep); font-size: .72rem; }
-.build-name small { color: var(--platinum-deep); }
-.build-body { display: grid; gap: .4rem; padding: 0 .6rem .6rem; }
-.build-tags { display: flex; flex-wrap: wrap; gap: .3rem; margin: 0; }
-.build-tags span { font-size: .66rem; padding: .05rem .35rem; border: 1px solid var(--rule-bright); color: var(--platinum-dim); }
-.arsenal-slots > li.build-missing { opacity: .7; border-left: 3px solid var(--oxblood); }
-.arsenal-slots > li.build-owned { border-left: 3px solid #6fd28a; }
-.build-notes summary { cursor: pointer; font-size: .75rem; color: var(--platinum-dim); }
-.build-notes p { white-space: pre-wrap; font-size: .76rem; color: var(--platinum-dim); line-height: 1.45; margin: .3rem 0 0; }
-.riven-planner { display: grid; gap: var(--tight); border-top: 1px solid var(--rule); padding-top: var(--step); }
-.riven-planner h3 { margin: 0; font-family: var(--face-mark); font-size: 1rem; color: var(--platinum); }
-.planner-chips { display: flex; flex-wrap: wrap; gap: 3px; }
-.planner-chips button { padding: .2rem .45rem; background: var(--plate); border: 1px solid var(--rule); color: var(--platinum-dim); font: inherit; font-size: .74rem; cursor: pointer; }
-.planner-chips button[aria-pressed="true"] { border-color: #6fd28a; color: var(--platinum); background: var(--raised); }
-.planner-chips.spliced button { border-style: dashed; }
-.planner-chips small { color: var(--platinum-deep); font-size: .65rem; }
-.planner-steps { margin: 0; padding-left: 1.3rem; display: grid; gap: .3rem; font-size: .8rem; color: var(--platinum); }
-.planner-steps li.act span { color: var(--gold); }
-.planner-steps small { display: block; color: var(--platinum-deep); font-family: var(--face-register); font-size: .7rem; }
-.planner-total { margin: 0; font-size: .82rem; color: var(--platinum-dim); }
-.planner-total b { color: var(--platinum); font-family: var(--face-register); }
 
 /* Riven cycle overlay */
 .riven-overlay { display: flex; gap: 12px; justify-content: center; align-items: flex-start; flex-wrap: wrap; padding: 8px; font-family: var(--face-text); }
@@ -1817,12 +1777,6 @@ li.have .foundry-component b { color: #6fd28a; }
 .riven-overlay-value { font-family: var(--face-register); }
 .riven-overlay-note { flex-basis: 100%; margin: 0; text-align: center; font-size: 12px; color: var(--platinum-dim); text-shadow: 0 0 3px #000; }
 .riven-watch { display: flex; gap: var(--step); align-items: center; flex-wrap: wrap; }
-.riven-advice { flex-basis: 100%; display: grid; gap: 2px; justify-items: center; padding: 6px 12px; background: rgb(11 12 14 / 92%); border: 2px solid var(--gold); color: var(--platinum); text-align: center; }
-.riven-advice strong { font-family: var(--face-mark); font-size: 20px; letter-spacing: .02em; }
-.riven-advice small { font-size: 12px; color: var(--platinum-dim); }
-.riven-advice.done { border-color: #6fd28a; }
-.riven-advice.done strong { color: #6fd28a; }
-.planner-overlay { display: flex; gap: var(--step); align-items: center; flex-wrap: wrap; }
 
 /* Arbitrations */
 .arby-now { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--step); align-items: center; padding: var(--step); background: var(--raised); border: 1px solid var(--rule-bright); }

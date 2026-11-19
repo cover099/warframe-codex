@@ -39,10 +39,9 @@ where known, where to start.
 
 ## Arsenal
 
-- **Arsenal and Underframe builds "could use some work"** (user, 2026-11-17): no specifics yet;
-  ask what bothers them before changing it. Candidates: compare a build's mods with the item's own
-  loadout, show builds for frames not owned, slot layout instead of a flat list, polarities
-  (`Polarity` field is read but not shown), Incarnon evolutions (`SkillTree`), focus lens.
+- **Removed 2026-11-19** as bloat, with the Underframe builds and the overlay's roll guide (the
+  overlay keeps its grades; Plan rolls stays in the Rivens tab). Restorable from git history:
+  commits 29b9d43 to fd4e509 and 1460953.
 
 ## Rivens
 

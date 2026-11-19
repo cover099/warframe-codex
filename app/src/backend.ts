@@ -225,18 +225,7 @@ export interface CurrencyPlan { currency: VendorCurrency; held: number | null; c
 export interface VendorsView { ready: boolean; currencies: CurrencyPlan[] }
 export const getVendorPlan = () => invoke<VendorsView>('get_vendor_plan')
 
-export interface ArsenalSlot { name: string; kind: 'mod' | 'arcane' | 'riven'; rank: number; max_rank: number | null; riven: Riven | null }
-/** A Helminth ability in a loadout, and the frame's own ability it replaces (slot is 1-based). */
-export interface Helminth { ability: string; replaces: string | null; slot: number }
-export interface ArsenalLoadout { name: string | null; slots: ArsenalSlot[]; helminth: Helminth | null }
-export interface ArsenalItem { id: string; section: string; path: string; name: string; custom_name: string | null; image_name: string | null; rank: number | null; max_rank: number; forma: number; catalyst: boolean; exilus: boolean; arcane_slot: boolean; incarnon: boolean; gilded: boolean; shards: string[]; loadouts: ArsenalLoadout[]; has_riven: boolean }
-export interface ArsenalView { synced_unix: number | null; seen_fields: string[]; items: ArsenalItem[] }
-export const getArsenal = () => invoke<ArsenalView>('get_arsenal')
 
-export interface CuratedBuild { name: string; item: string; kind: string; url: string; mods: Array<{ name: string; rank: number }>; arcanes: string[]; shards: Array<{ effect: string; color: string; tauforged: boolean }>; helminth: { ability: string; slot: number } | null; exilus: boolean; tags: Array<[string, string]>; description: string }
-/** A featured Underframe build; `*_owned` line up with `mods` and `arcanes`. `exact` is false for a Prime or base version's build. */
-export interface BuildView extends CuratedBuild { mods_owned: boolean[]; arcanes_owned: boolean[]; exact: boolean }
-export const getBuilds = (itemName: string) => invoke<BuildView[]>('get_builds', { itemName })
 
 export interface StatChoice { tag: string; label: string; recipe: string | null }
 export interface PlanOptions { rollable: StatChoice[]; spliced: StatChoice[] }
@@ -249,11 +238,7 @@ export const planRivenRolls = (rivenId: string, targets: string[], negative: boo
 export interface CycleStat { label: string; shown: string; curse: boolean; roll: number; grade: string; known: boolean }
 export interface CycleCard { title: string; stats: CycleStat[] }
 /** The cycle screen as last read: `rank` is null when it was assumed (riven not synced). */
-/** What to do next on the cycle screen: which version to keep, then e.g. ["Lock Cold", "Roll for Heat"]. */
-export interface CycleAdvice { keep: 'rolled' | 'current' | null; steps: string[]; done: boolean }
-export interface CycleReading { weapon: string | null; rank: number | null; matched: boolean; current: CycleCard | null; rolled: CycleCard; goal: string | null; advice: CycleAdvice | null }
-/** Point the overlay's advice at a target on one of your rivens; no targets clears it. */
-export const setOverlayGoal = (rivenId: string, targets: string[], negative: boolean) => invoke<void>('set_overlay_goal', { rivenId, targets, negative })
+export interface CycleReading { weapon: string | null; rank: number | null; matched: boolean; current: CycleCard | null; rolled: CycleCard }
 export const setRivenWatch = (on: boolean) => invoke<boolean>('set_riven_watch', { on })
 export interface WatchState { watching: boolean; problem: string | null }
 export const rivenWatchState = () => invoke<WatchState>('riven_watch_state')

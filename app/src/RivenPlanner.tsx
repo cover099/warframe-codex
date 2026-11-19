@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { planRivenRolls, rivenPlanOptions, setOverlayGoal, setRivenWatch, type PlanOptions, type Riven, type RivenPlan } from './backend'
+import { planRivenRolls, rivenPlanOptions, type PlanOptions, type Riven, type RivenPlan } from './backend'
 
 /** Choose the stats you want on a riven and get the cycling steps, locks and splices to get there. */
 export function RivenPlanner({ riven }: { riven: Riven }) {
@@ -9,16 +9,6 @@ export function RivenPlanner({ riven }: { riven: Riven }) {
   const [targets, setTargets] = useState<string[]>([])
   const [plan, setPlan] = useState<RivenPlan | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [following, setFollowing] = useState(false)
-  async function follow(on: boolean) {
-    try {
-      await setOverlayGoal(riven.id, on ? targets : [], negative)
-      if (on) await setRivenWatch(true)
-      setFollowing(on)
-    } catch (reason) {
-      setError(String(reason))
-    }
-  }
 
   useEffect(() => {
     let active = true
@@ -83,12 +73,6 @@ export function RivenPlanner({ riven }: { riven: Riven }) {
       <p className="planner-total">
         In all: about <b>{cycles(plan.cycles)}</b> cycles and <b>{plan.kuva.toLocaleString()}</b> Kuva{plan.splicer ? ', plus one Riven Splicer' : ''}.
       </p>
-      <div className="planner-overlay">
-        <button type="button" className="stamp" onClick={() => { void follow(!following) }}>{following ? 'Stop overlay guide' : 'Show in overlay'}</button>
-        <p className="book-note">{following
-          ? 'The overlay now says what to keep and do after every roll on the cycle screen.'
-          : 'Guides you live on the cycle screen: keep old or new, then the next lock, splice or roll.'}</p>
-      </div>
       <p className="book-note">Expected values: real runs vary a lot either way. Layout odds are taken as an even split; costs start from this riven's {riven.rerolls} rolls so far.</p>
     </>}
   </section>
