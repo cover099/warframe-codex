@@ -333,7 +333,7 @@ describe('MVP desktop interface', () => {
     // Reconciliation is mode-dependent: the downgrade must re-resolve market ownership too,
     // or Full-era verified flags linger after revocation. Startup already fetched once.
     await waitFor(() => expect(backend.marketStatus).toHaveBeenCalledTimes(2))
-    await userEvent.click(screen.getByRole('button', { name: 'Collection' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Inventory' }))
     expect(await screen.findByRole('article', { name: 'Carrier' })).toBeInTheDocument()
     expect(screen.queryByRole('article', { name: 'Rhino' })).not.toBeInTheDocument()
   })
@@ -446,7 +446,7 @@ describe('MVP desktop interface', () => {
     expect(screen.getByRole('heading', { name: 'Saved snapshot' })).toBeInTheDocument()
     expect(screen.getByText('Companion mode')).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Rewards' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Reward advisor' }))
     expect(screen.getByText(/Live reward observation is inactive in Companion/i)).toBeInTheDocument()
     expect(screen.getByRole('article', { name: 'Lex Prime Receiver' })).toHaveTextContent('Unverifiable')
     expect(screen.getByRole('article', { name: 'Lex Prime Receiver' })).not.toHaveTextContent(/Owned|Not owned/)
@@ -543,7 +543,7 @@ describe('MVP desktop interface', () => {
     expect(await screen.findByText('Loading your local collection…')).toBeInTheDocument()
     await act(async () => resolveView?.({ ...view, collection: { items: [], total_entries: 0 }, reward: { cards: [], best_value_index: null, best_ducat_index: null } }))
     expect(screen.getByText(/No inventory items yet/i)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Rewards' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Reward advisor' }))
     expect(screen.getByText(/No reward choices detected/i)).toBeInTheDocument()
     backend.refreshInventory.mockRejectedValueOnce(new Error('synthetic'))
     await userEvent.click(screen.getByRole('button', { name: 'Refresh inventory' }))
@@ -662,7 +662,7 @@ describe('MVP desktop interface', () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
     render(<App />)
     await screen.findByRole('heading', { name: 'Your collection' })
-    await userEvent.click(screen.getByRole('button', { name: 'Rewards' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Reward advisor' }))
     const advisor = screen.getByRole('region', { name: 'Reward advisor' })
     expect(within(advisor).getAllByRole('article')).toHaveLength(4)
     expect(within(advisor).getByRole('article', { name: 'Forma Blueprint' })).toHaveTextContent('Top plat')
@@ -750,7 +750,7 @@ describe('MVP desktop interface', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Settings' }))
     await userEvent.click(screen.getByRole('button', { name: 'Allow desktop capture' }))
 
-    await userEvent.click(screen.getByRole('button', { name: 'Collection' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Inventory' }))
     await userEvent.click(screen.getByRole('button', { name: 'Settings' }))
     const action = screen.getByRole('button', { name: 'Allowing desktop capture…' })
     expect(action).toBeDisabled()
@@ -863,7 +863,7 @@ describe('MVP desktop interface', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Allow desktop capture' }))
     expect(screen.getByText('Desktop capture allowed.')).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Collection' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Inventory' }))
     await userEvent.click(screen.getByRole('button', { name: 'Settings' }))
 
     expect(screen.getByText('Desktop capture allowed.')).toBeInTheDocument()
@@ -896,7 +896,7 @@ describe('MVP desktop interface', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Allow desktop capture' }))
 
     expect(await screen.findByText(/desktop capture was denied or is unavailable.*try again/i)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Collection' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Inventory' }))
     expect(screen.getByRole('heading', { name: 'Your collection' })).toBeInTheDocument()
     expect(screen.getByRole('list', { name: 'Collection items' })).toBeInTheDocument()
   })
@@ -1096,7 +1096,7 @@ describe('MVP desktop interface', () => {
     backend.getMasteryProgress.mockResolvedValue({ synced_unix: 1, mastery_rank: 30, items: {}, intrinsics: null, star_chart: null, star_chart_error: null })
     render(<App />)
     await screen.findByRole('heading', { name: 'Your collection' })
-    await userEvent.click(screen.getByRole('button', { name: 'Mastery' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Mastery helper' }))
     expect(screen.getByRole('heading', { name: 'Mastery' })).toBeInTheDocument()
     expect(await screen.findByText('MR 30')).toBeInTheDocument()
     expect(screen.getByText('40% of 5 masterable items')).toBeInTheDocument()
@@ -1117,7 +1117,7 @@ describe('MVP desktop interface', () => {
     backend.getView.mockResolvedValue({ ...view, mastery: { available: false, items: [], totals: [] } })
     render(<App />)
     await screen.findByRole('heading', { name: 'Saved snapshot' })
-    await userEvent.click(screen.getByRole('button', { name: 'Mastery' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Mastery helper' }))
     expect(await screen.findByText('Mastery needs an inventory read under Full access')).toBeInTheDocument()
     expect(screen.queryByRole('list', { name: 'Mastery items' })).not.toBeInTheDocument()
   })
@@ -1383,7 +1383,7 @@ describe('MVP desktop interface', () => {
     // Only the 20p Lith A1 clears a 20p floor; the 19p Lex Prime Receiver no longer counts.
     expect(screen.getByText(/1 stacks counted · 60 platinum sellable/)).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Collection' }))
+    await user.click(screen.getByRole('button', { name: 'Inventory' }))
     const worth = await screen.findByTestId('band-worth')
     expect(within(worth).getByText('159'), 'the market rate never moves with the floor').toBeInTheDocument()
     expect(worth.querySelector('.band-aside')?.textContent).toBe('60 sellable')
@@ -1422,7 +1422,7 @@ describe('MVP desktop interface', () => {
     render(<App/>)
     await screen.findByRole('heading', { name: 'Your collection' })
     expect(await screen.findByText('2', { selector: '.punch-count' })).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Orders' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Warframe Market' }))
     expect(await screen.findByRole('heading', { name: 'Market orders' })).toBeInTheDocument()
   })
 

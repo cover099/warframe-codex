@@ -46,6 +46,7 @@ export default function ArbysPage() {
   const upcoming = useMemo(() => (data?.arbitrations ?? [])
     .filter(arby => arby.start > now)
     .filter(arby => { const good = GOOD[filter]; return !good || (arby.tier !== null && good.includes(arby.tier)) }), [data, now, filter])
+  const upNext = (data?.arbitrations ?? []).find(arby => arby.start > now) ?? null
   const nextGood = (data?.arbitrations ?? []).find(arby => arby.start > now && (arby.tier === 'S' || arby.tier === 'A'))
 
   return <section className="page" aria-labelledby="arbys-title">
@@ -57,8 +58,14 @@ export default function ArbysPage() {
     {!data
       ? !error && <p className="prose">Loading arbitrations…</p>
       : <div className="register">
-        {current && <ArbyNow arby={current} now={now}/>}
-        {nextGood && <p className="arby-next">Next S/A tier: <Tier tier={nextGood.tier}/> <b>{nextGood.name}</b> ({nextGood.mission}, {nextGood.planet}) in <b>{clock(nextGood.start - now)}</b>, {when(nextGood.start)}</p>}
+        <div className="arby-cards">
+          {current && <ArbyCard label="Current" arby={current} timeLabel="Time left to enter" seconds={current.end - now} progress={(now - current.start) / (current.end - current.start)}/>}
+          {upNext && <ArbyCard label="Up next" arby={upNext} timeLabel={`Starts at ${when(upNext.start).replace('Today ', '')}`} seconds={upNext.start - now}/>}
+          {nextGood
+            ? <ArbyCard label="Next S/A tier" arby={nextGood} timeLabel={`Starts ${when(nextGood.start)}`} seconds={nextGood.start - now} highlight/>
+            : <div className="arby-card highlight"><small>Next S/A tier</small><h2>None in two days</h2></div>}
+        </div>
+        <h2 className="arby-heading">Next two days</h2>
         <div className="register-controls">
           <div className="tally" role="group" aria-label="Tiers">
             {([['all', 'All'], ['sa', 'S–A'], ['sb', 'S–B']] as const).map(([value, label]) => <button type="button" key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}
@@ -80,14 +87,13 @@ export default function ArbysPage() {
   </section>
 }
 
-function ArbyNow({ arby, now }: { arby: Arbitration; now: number }) {
-  return <div className="arby-now">
-    <Tier tier={arby.tier}/>
-    <div>
-      <small>Now</small>
-      <h2>{arby.name} <span>{arby.planet}</span></h2>
-      <p>{arby.mission} · {arby.faction}</p>
-    </div>
-    <div className="arby-left"><small>Ends in</small><b>{clock(arby.end - now)}</b></div>
+function ArbyCard({ label, arby, timeLabel, seconds, progress, highlight }: { label: string; arby: Arbitration; timeLabel: string; seconds: number; progress?: number; highlight?: boolean }) {
+  return <div className={highlight ? 'arby-card highlight' : 'arby-card'}>
+    <div className="arby-card-head"><small>{label}</small><Tier tier={arby.tier}/></div>
+    <h2>{arby.mission}</h2>
+    <p>{arby.name}, {arby.planet}</p>
+    <p className="arby-faction">{arby.faction}</p>
+    <div className="arby-card-time"><small>{timeLabel}</small><b>{seconds > 0 ? clock(seconds) : 'now'}</b></div>
+    {progress !== undefined && <div className="arby-progress"><span style={{ width: `${Math.min(100, Math.max(0, progress * 100))}%` }}/></div>}
   </div>
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import './App.css'
+import './theme.css'
 import {
   authorizeScreenCapture,
   getPreferences,
@@ -95,14 +96,14 @@ function shortDumpDate(isoDate: string): string {
 }
 
 const pageLabel: Record<Page, string> = {
-  collection: 'Collection',
-  mastery: 'Mastery',
+  collection: 'Inventory',
+  mastery: 'Mastery helper',
   foundry: 'Foundry',
-  arbys: 'Arbys',
+  arbys: 'Arbitrations',
   rivens: 'Rivens',
-  relics: 'Relics',
-  rewards: 'Rewards',
-  orders: 'Orders',
+  relics: 'Relic planner',
+  rewards: 'Reward advisor',
+  orders: 'Warframe Market',
   diagnostics: 'Diagnostics',
   settings: 'Settings',
   about: 'About',
@@ -135,7 +136,7 @@ function Mark({ name, className = 'punch-glyph' }: { name: Page | 'refresh' | 's
     refresh: <><path d="M21 5v6h-6"/><path d="M20 11a8 8 0 1 0-1.5 6"/></>,
     search: <><circle cx="10.5" cy="10.5" r="7"/><path d="M15.5 15.5 22 22"/></>,
   }
-  return <svg className={className} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="square" strokeLinejoin="miter">{paths[name]}</svg>
+  return <svg className={className} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>
 }
 
 /**
@@ -467,52 +468,61 @@ function App() {
   const effectiveMode = setupStatus.access_mode ?? 'companion'
   const liveState = view?.health.game_reader.state ?? 'degraded'
   const freshness = snapshotFreshness(view?.collection.snapshot, clock)
+  const navGroups: { title: string | null; items: Page[] }[] = [
+    { title: 'Collection', items: ['foundry', 'mastery'] },
+    { title: 'Inventory', items: ['collection', 'relics', 'rewards'] },
+    { title: 'Trading', items: ['rivens', 'orders'] },
+    { title: 'Overview', items: ['arbys', 'diagnostics'] },
+    { title: null, items: ['settings', 'about'] },
+  ]
+  const stateText = effectiveMode === 'companion' ? 'Companion mode' : liveState === 'ready' ? 'Watching Warframe' : liveState === 'idle' ? 'Idle' : liveState === 'failed' ? 'Attention: reader failed' : 'Attention needed'
+  const stateDetail = effectiveMode === 'companion' ? 'Using saved and reference data' : view?.health.game_reader.message ?? 'Connecting to local backend'
   return <div className="assay">
     <header className="masthead">
-      {/* Window chrome, destination choice, and runtime operations each keep a dedicated row. This
-          leaves every destination visible at the shipped 1180px width and prevents a long reader
-          message or refresh action from clipping the active page. */}
+      {/* The titlebar runs the full width; the sidebar below it holds the account state and the
+          destinations, grouped the way AlecaFrame groups them. */}
       <div className="masthead-top" data-tauri-drag-region="deep">
         <div className="office">
+          <Mark name="rivens" className="office-logo"/>
           <span className="office-name">TennoScope Local</span>
-          <span className="office-role">Local assay register</span>
         </div>
         <WindowControls/>
       </div>
-      <div className="masthead-work">
-        <nav className="hallmark-row" aria-label="Primary">
-          {(['collection', 'mastery', 'foundry', 'arbys', 'rivens', 'relics', 'rewards', 'orders', 'diagnostics', 'settings', 'about'] as const).map(item => <button
-            key={item}
-            type="button"
-            aria-label={pageLabel[item]}
-            className={page === item ? 'punch struck' : 'punch'}
-            aria-current={page === item ? 'page' : undefined}
-            onClick={() => openPage(item)}
-          >
-            <span className="punch-face">
-              <Mark name={item}/>
-              <span className="punch-name">{pageLabel[item]}</span>
-              {item === 'rewards' && view?.reward.cards.length ? <em className="punch-count">{view.reward.cards.length}</em> : null}
-              {item === 'orders' && view?.market_account.flagged ? <em className="punch-count">{view.market_account.flagged}</em> : null}
-            </span>
-          </button>)}
-        </nav>
-      </div>
-      <section className="masthead-state" aria-label="Runtime operations">
+      <aside className="sidebar">
+        <section className="masthead-state" aria-label="Runtime operations">
           <div className={`assay-state ${effectiveMode === 'companion' ? 'idle' : liveState}`}>
             <span className="state-mark" aria-hidden="true"/>
             <span className="assay-state-text">
-              <strong role="status">{effectiveMode === 'companion' ? 'Companion mode' : liveState === 'ready' ? 'Watching Warframe' : liveState === 'idle' ? 'Idle' : liveState === 'failed' ? 'Attention: reader failed' : 'Attention needed'}</strong>
-              <small title={effectiveMode === 'companion' ? 'Using saved and reference data' : view?.health.game_reader.message ?? 'Connecting to local backend'}>{effectiveMode === 'companion' ? 'Using saved and reference data' : view?.health.game_reader.message ?? 'Connecting to local backend'}</small>
+              <strong role="status">{stateText}</strong>
+              <small title={stateDetail}>{stateDetail}</small>
+              {view && <span className="date-letter" title={freshness.detail}>{freshness.label}<span className="sr-only">, {freshness.detail}</span></span>}
             </span>
+            <UpdateMark onOpen={openUpdates}/>
           </div>
-          <UpdateMark onOpen={openUpdates}/>
-          {view && <span className="date-letter" title={freshness.detail}>{freshness.label}<span className="sr-only">, {freshness.detail}</span></span>}
           <button type="button" className="stamp" onClick={refresh} disabled={busy || modeBusy || setupStatus?.access_mode !== 'full'} aria-describedby={setupStatus?.access_mode !== 'full' ? 'inventory-access-note' : undefined}>
             <Mark name="refresh" className="punch-glyph"/><span>{busy ? 'Refreshing…' : 'Refresh inventory'}</span>
           </button>
           {setupStatus?.access_mode !== 'full' && <span id="inventory-access-note" className="sr-only">Full access is required to acquire inventory. The saved snapshot remains available.</span>}
-      </section>
+        </section>
+        <nav className="side-nav" aria-label="Primary">
+          {navGroups.map(group => <div key={group.title ?? 'end'} className={group.title ? 'side-group' : 'side-group side-end'}>
+            {group.title && <span className="side-title">{group.title}</span>}
+            {group.items.map(item => <button
+              key={item}
+              type="button"
+              aria-label={pageLabel[item]}
+              className={page === item ? 'punch struck' : 'punch'}
+              aria-current={page === item ? 'page' : undefined}
+              onClick={() => openPage(item)}
+            >
+              <Mark name={item}/>
+              <span className="punch-name">{pageLabel[item]}</span>
+              {item === 'rewards' && view?.reward.cards.length ? <em className="punch-count">{view.reward.cards.length}</em> : null}
+              {item === 'orders' && view?.market_account.flagged ? <em className="punch-count">{view.market_account.flagged}</em> : null}
+            </button>)}
+          </div>)}
+        </nav>
+      </aside>
     </header>
 
     <main className="sheet">
