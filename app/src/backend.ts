@@ -267,3 +267,7 @@ export const getRivenWeapons = () => invoke<RivenWeapon[]>('get_riven_weapons')
 
 /** Show a desktop notification. */
 export const notifyDesktop = (title: string, body: string) => invoke<void>('notify_desktop', { title, body })
+
+export interface OverlayStatus { shortcut: string | null; problem: string | null; autostart: boolean }
+export const overlayStatus = () => invoke<OverlayStatus>('overlay_status')
+export const setAutostart = (on: boolean) => invoke<void>('set_autostart', { on })

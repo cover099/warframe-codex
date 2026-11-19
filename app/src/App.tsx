@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import './App.css'
 import './theme.css'
 import {
+  overlayStatus,
+  setAutostart,
+  type OverlayStatus,
   authorizeScreenCapture,
   getPreferences,
   getSetupStatus,
@@ -1102,6 +1105,25 @@ function DiagnosticsPage({ view, effectiveMode }: { view: AppView; effectiveMode
   </div>
 }
 
+/** The overlay key and start on login. */
+function BackgroundSetting() {
+  const [status, setStatus] = useState<OverlayStatus | null>(null)
+  const load = useCallback(() => { Promise.resolve().then(overlayStatus).then(setStatus).catch(() => {}) }, [])
+  useEffect(() => { load(); const id = setInterval(load, 5000); return () => clearInterval(id) }, [load])
+  return <div className="setting">
+    <div>
+      <h3>Overlay and background</h3>
+      <p className="prose">Closing the window keeps the app running in the system tray (right-click the tray icon to quit). Press the overlay key in game to bring the app up over Warframe, and again to hide it. Change the key in System Settings → Keyboard → Shortcuts → TennoScope Local.</p>
+      <p className="register-line">
+        {status?.shortcut ? <>Overlay key: <b>{status.shortcut}</b></> : status?.problem ? `Overlay key unavailable: ${status.problem}` : 'Overlay key: waiting for the desktop to confirm it…'}
+      </p>
+    </div>
+    <button type="button" className="stamp" aria-pressed={status?.autostart ?? false} onClick={() => { void setAutostart(!(status?.autostart ?? false)).then(load) }}>
+      {status?.autostart ? 'Starts on login ✓' : 'Start on login'}
+    </button>
+  </div>
+}
+
 function SettingsPage({ view, priceFloor, effectiveMode, selectedMode, modeBusy, modeError, onSelectMode, onConfirmMode, desktopCaptureActionAvailable, captureAuthorizationBusy, captureNote, onCaptureNote, onAuthorizeCapture, onPriceFloor }: { view: AppView; priceFloor: number; effectiveMode: AccessMode; selectedMode: AccessMode; modeBusy: boolean; modeError: string | null; onSelectMode: (mode: AccessMode) => void; onConfirmMode: () => void; desktopCaptureActionAvailable: boolean; captureAuthorizationBusy: boolean; captureNote: string | null; onCaptureNote: (note: string | null) => void; onAuthorizeCapture: () => Promise<void>; onPriceFloor: (floor: number) => void }) {
   const { sellable: total, sellableCount: counted } = collectionTotals(view.collection.items, priceFloor)
   return <section className="page" aria-labelledby="settings-title">
@@ -1157,6 +1179,8 @@ function SettingsPage({ view, priceFloor, effectiveMode, selectedMode, modeBusy,
         </div>
         <p className="band-note">{figure(counted)} stacks counted · {figure(total)} platinum sellable</p>
       </div>
+
+      <BackgroundSetting/>
 
       <MasteryMarksSetting/>
 

@@ -14,7 +14,9 @@ mkdir -p "$bin_dir" "$apps_dir" "$icon_dir"
 install -m 755 "$root/target/release/tennoscope-local" "$bin_dir/tennoscope-local.new"
 mv -f "$bin_dir/tennoscope-local.new" "$bin_dir/tennoscope-local"
 install -m 644 "$root/app/src-tauri/icons/128x128.png" "$icon_dir/tennoscope-local.png"
-cat > "$apps_dir/tennoscope-local.desktop" <<DESKTOP
+# Named after the app ID: the desktop shortcuts portal finds the app by this file name.
+rm -f "$apps_dir/tennoscope-local.desktop"
+cat > "$apps_dir/local.tennoscope-local.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=TennoScope Local
@@ -26,6 +28,11 @@ Terminal=false
 Categories=Utility;Game;
 Keywords=Warframe;Riven;Relic;Prime;Platinum;
 X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2
+Actions=overlay;
+
+[Desktop Action overlay]
+Name=Show over the game
+Exec=$bin_dir/tennoscope-local --toggle
 DESKTOP
 update-desktop-database "$apps_dir" 2>/dev/null || true
 echo "Installed: $bin_dir/tennoscope-local"

@@ -32,6 +32,7 @@ use warframe_acquisition::WindowsProc as GameMemory;
 
 mod access;
 mod arbys;
+mod background;
 mod foundry;
 mod kiosk_geometry;
 mod kiosk_log;
@@ -2108,23 +2109,22 @@ pub fn run() {
         // tail the same EE.log, write the same database and draw two override-redirect overlays at
         // the same coordinates over the game, where whichever raised last wins, so the strip on
         // screen need not be the build you just started.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.show();
-                let _ = window.set_focus();
-            }
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            background::second_launch(app, &args);
         }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         // `reward-overlay` is only ever hidden, never destroyed, so Tauri still holds a live window
         // once the main window closes and the app stays up: tailing the log and drawing the overlay
         // over the game with no UI left to close it by.
+        // Closing the window keeps the app running in the tray, so the overlay key and the reward
+        // overlays keep working; Quit in the tray menu ends it.
         .on_window_event(|window, event| {
             if window.label() == "main"
-                && matches!(event, tauri::WindowEvent::CloseRequested { .. })
+                && let tauri::WindowEvent::CloseRequested { api, .. } = event
             {
-                window.app_handle().exit(0);
+                api.prevent_close();
+                let _ = window.hide();
             }
         })
         .setup(|app| {
@@ -2168,6 +2168,15 @@ pub fn run() {
                     .targets(targets)
                     .build(),
             )?;
+            if let Err(error) = background::setup_tray(app.handle()) {
+                log::warn!("tray: {error}");
+            }
+            background::start_overlay_key(app.handle().clone());
+            if background::started_in_background()
+                && let Some(window) = app.get_webview_window("main")
+            {
+                let _ = window.hide();
+            }
             // Before anything can read a reward screen: the NSIS bundle ships Tesseract under the
             // resource directory so a Windows player installs one thing, not two.
             if let Ok(resources) = app.path().resource_dir() {
@@ -2263,6 +2272,8 @@ pub fn run() {
             stats::get_stats,
             rivens::get_riven_weapons,
             notify::notify_desktop,
+            background::overlay_status,
+            background::set_autostart,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             update::get_version_info,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]

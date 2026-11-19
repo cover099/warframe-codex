@@ -803,3 +803,67 @@ mod tests {
         waiter.join().expect("dispatch waiter");
     }
 }
+
+/// Whether the main window is currently shown over the game by the overlay key.
+static MAIN_OVER_GAME: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The overlay key: show the whole app on top of the game, or hide it again.
+///
+/// Pressed while the app is in front, it hides; otherwise it comes up over the game's window,
+/// kept on top, with keyboard focus, so it can be used without alt-tabbing out. The game itself
+/// is never touched: this only moves our own window.
+pub fn toggle_main_overlay(app: &tauri::AppHandle) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let game = warframe_window_rect_with_origin().map(|(rect, _)| rect);
+    let _ = app.run_on_main_thread(move || {
+        use std::sync::atomic::Ordering;
+        let visible =
+            window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false);
+        if visible && window.is_focused().unwrap_or(false) {
+            let _ = window.hide();
+            let _ = window.set_always_on_top(false);
+            MAIN_OVER_GAME.store(false, Ordering::Relaxed);
+            log::info!("overlay key: hidden");
+            return;
+        }
+        #[cfg(target_os = "linux")]
+        if let Some(rect) = game {
+            use gtk::prelude::GtkWindowExt;
+            // Most of the game's window, leaving its edges visible.
+            let geometry = OverlayGeometry {
+                x: rect.x + (rect.width / 20) as i32,
+                y: rect.y + (rect.height / 20) as i32,
+                width: rect.width * 9 / 10,
+                height: rect.height * 9 / 10,
+            };
+            if let Ok(gtk_window) = window.gtk_window()
+                && let Some(logical) = gdk_placement(&gtk_window, rect, geometry)
+            {
+                gtk_window.resize(
+                    i32::try_from(logical.width).unwrap_or(1280),
+                    i32::try_from(logical.height).unwrap_or(800),
+                );
+                gtk_window.move_(logical.x, logical.y);
+            }
+        }
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_always_on_top(true);
+        let _ = window.set_focus();
+        MAIN_OVER_GAME.store(true, Ordering::Relaxed);
+        log::info!("overlay key: shown over the game at {game:?}");
+    });
+}
+
+/// Bring the main window back as an ordinary window (tray click, second launch).
+pub fn show_main_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_always_on_top(false);
+        MAIN_OVER_GAME.store(false, std::sync::atomic::Ordering::Relaxed);
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
