@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
-import { getRivenCycle, type CycleCard, type CycleReading } from './backend'
+import { getRivenCycle, getRivenPrices, type CycleCard, type CycleReading, type RivenPrices } from './backend'
 import { gradeClass } from './rivenFormat'
 
 /** Over the cycle screen: each stat's roll, for the riven you have and the one just rolled. */
@@ -15,11 +15,27 @@ export default function RivenOverlay() {
     void listen('riven-cycle', refresh).then(stop => { if (active) unlisten = stop; else stop() })
     return () => { active = false; unlisten?.() }
   }, [])
+  // A chat riven is someone else's, so what it sells for is the question: the weapon's cheapest.
+  const [prices, setPrices] = useState<RivenPrices | null>(null)
+  const pricePath = reading?.chat ? reading.weapon_path : null
+  useEffect(() => {
+    setPrices(null)
+    if (!pricePath) return
+    let active = true
+    void getRivenPrices(pricePath).then(next => { if (active) setPrices(next) }).catch(() => {})
+    return () => { active = false }
+  }, [pricePath])
   if (!reading) return null
+  const chat = reading.chat && !reading.current
+  const cheapest = prices?.cheapest_ingame[0]?.price ?? prices?.cheapest[0]?.price
   return <div className="riven-overlay">
     {reading.current && <Card label="Current" card={reading.current}/>}
-    <Card label="Rolled" card={reading.rolled}/>
-    {reading.rank === null && <p className="riven-overlay-note">Riven not synced yet: graded at rank 8.</p>}
+    <Card label={chat ? 'Chat riven' : 'Rolled'} card={reading.rolled}/>
+    {chat && <p className="riven-overlay-note">
+      {reading.rank !== null ? `Graded at rank ${reading.rank}.` : ''}
+      {cheapest !== undefined ? ` Cheapest ${reading.weapon} riven on warframe.market: ${cheapest}p (any rolls).` : ''}
+    </p>}
+    {!chat && reading.rank === null && <p className="riven-overlay-note">Riven not synced yet: graded at rank 8.</p>}
   </div>
 }
 

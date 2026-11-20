@@ -838,6 +838,14 @@ impl RivenTables {
             .max_by_key(|(_, name)| name.len())
     }
 
+    /// The path of the weapon with this exact name.
+    pub fn weapon_path(&self, name: &str) -> Option<&str> {
+        self.weapons
+            .iter()
+            .find(|(_, weapon)| weapon.name.eq_ignore_ascii_case(name))
+            .map(|(path, _)| path.as_str())
+    }
+
     /// Every weapon that takes a riven: (path, name, riven kind, image file), by name.
     pub fn riven_weapons(&self) -> Vec<(String, String, &'static str, Option<String>)> {
         let mut list: Vec<_> = self

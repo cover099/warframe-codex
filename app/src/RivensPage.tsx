@@ -144,10 +144,10 @@ export default function RivensPage() {
     </div>
 
     <div className="riven-watch">
-      <button type="button" className="stamp" aria-pressed={watching} onClick={toggleWatch}>{watching ? 'Stop watching cycle screen' : 'Watch cycle screen'}</button>
+      <button type="button" className="stamp" aria-pressed={watching} onClick={toggleWatch}>{watching ? 'Stop watching rivens' : 'Watch rerolls & chat rivens'}</button>
       <p className="book-note">{watching
         ? 'Reading the screen every couple of seconds. Open a riven\'s Cycle screen in game and the overlay shows each stat\'s roll for both versions.'
-        : 'Shows the roll % of every stat on both versions while you cycle a riven, over the game. Reads screen pixels only.'}</p>
+        : 'Over the game: the roll % of every stat while you cycle a riven, and the grades of a riven you open from a chat link. Reads screen pixels only.'}</p>
       {watching && watchProblem && <p className="riven-sell-error">{watchProblem}</p>}
     </div>
 

@@ -238,7 +238,7 @@ export const planRivenRolls = (rivenId: string, targets: string[], negative: boo
 export interface CycleStat { label: string; shown: string; curse: boolean; roll: number; grade: string; known: boolean }
 export interface CycleCard { title: string; stats: CycleStat[] }
 /** The cycle screen as last read: `rank` is null when it was assumed (riven not synced). */
-export interface CycleReading { weapon: string | null; rank: number | null; matched: boolean; current: CycleCard | null; rolled: CycleCard }
+export interface CycleReading { weapon: string | null; rank: number | null; matched: boolean; current: CycleCard | null; rolled: CycleCard; chat: boolean; weapon_path: string | null }
 export const setRivenWatch = (on: boolean) => invoke<boolean>('set_riven_watch', { on })
 export interface WatchState { watching: boolean; problem: string | null }
 export const rivenWatchState = () => invoke<WatchState>('riven_watch_state')

@@ -48,6 +48,10 @@ pub struct CycleReading {
     matched: bool,
     current: Option<CardReading>,
     rolled: CardReading,
+    /// A single riven opened from a chat link, not the cycle screen.
+    chat: bool,
+    /// The weapon's path, for its market prices.
+    weapon_path: Option<String>,
 }
 
 /// What a riven card's text can contain. Narrowing it stops a minus turning into a tilde.
@@ -70,6 +74,15 @@ const ROLLED: CardBox = CardBox {
     right: 0.16,
     top: 0.62,
     bottom: 0.77,
+    thresholds: &[120, 100, 140],
+};
+/// A riven opened from a chat link: one card, centred. Tried when the cycle screen's centre card
+/// reads nothing.
+const CHAT: CardBox = CardBox {
+    left: -0.17,
+    right: 0.17,
+    top: 0.5,
+    bottom: 0.72,
     thresholds: &[120, 100, 140],
 };
 const CURRENT: CardBox = CardBox {
@@ -188,12 +201,19 @@ fn read_frame(
             .unwrap_or(0);
         (known, lines.len())
     };
-    let rolled_text = read_card(image, &ROLLED, "rolled", &any_type)?;
+    let (rolled_text, from_chat_box) = match read_card(image, &ROLLED, "rolled", &any_type) {
+        Some(text) if parse_read_lines(&text).len() >= 2 => (text, false),
+        _ => (read_card(image, &CHAT, "chat", &any_type)?, true),
+    };
     let rolled_lines = parse_read_lines(&rolled_text);
     if rolled_lines.len() < 2 {
         return None;
     }
-    let current_text = read_card(image, &CURRENT, "current", &any_type);
+    let current_text = if from_chat_box {
+        None
+    } else {
+        read_card(image, &CURRENT, "current", &any_type)
+    };
     let rolled_title = title(&rolled_text);
     let current_title = current_text.as_deref().map(title).unwrap_or_default();
     // The current card carries the riven's name from the last sync; failing that, its weapon.
@@ -235,7 +255,12 @@ fn read_frame(
             .filter(|stat| stat.known)
             .count()
     };
-    let rank_used = [rank.unwrap_or(8), 8]
+    // Someone else's riven (from chat) could be any rank: every rank is tried.
+    let candidates: Vec<u32> = match rank {
+        Some(rank) => vec![rank, 8],
+        None => (0..=8).collect(),
+    };
+    let rank_used = candidates
         .into_iter()
         .max_by_key(|candidate| (known_at(*candidate), *candidate == 8))
         .unwrap_or(8);
@@ -250,7 +275,14 @@ fn read_frame(
         stats: tables.grade_read(&riven_type, rank_used, &parse_read_lines(&text)),
         title: current_title,
     });
+    let chat = current.as_ref().is_none_or(|card| card.stats.is_empty());
+    let weapon_path = weapon
+        .as_deref()
+        .and_then(|name| tables.weapon_path(name))
+        .map(str::to_owned);
     Some(CycleReading {
+        chat,
+        weapon_path,
         weapon,
         rank: (matched.is_some() || rank_used != 8).then_some(rank_used),
         matched: matched.is_some(),
