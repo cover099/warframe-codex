@@ -55,6 +55,7 @@ import TimersPanel from './TimersPanel'
 import ResourcesPage from './ResourcesPage'
 import ModPlannerPage from './ModPlannerPage'
 import StatsPage from './StatsPage'
+import FarmingPage from './FarmingPage'
 import { RivenFinderPage, VeiledRivensPage } from './RivenExtras'
 import ArbyAlertsPage, { useArbyAlerts } from './ArbyAlerts'
 import FoundryPage from './FoundryPage'
@@ -63,7 +64,7 @@ import RivensPage from './RivensPage'
 import { AccessSelector } from './AccessSelector'
 import { accessMode } from './access'
 
-type Page = 'collection' | 'mastery' | 'foundry' | 'arbys' | 'arby-alerts' | 'resources' | 'shards' | 'veiled' | 'finder' | 'stats' | 'modplanner' | 'rivens' | 'relics' | 'rewards' | 'orders' | 'diagnostics' | 'settings' | 'about'
+type Page = 'collection' | 'mastery' | 'foundry' | 'farming' | 'arbys' | 'arby-alerts' | 'resources' | 'shards' | 'veiled' | 'finder' | 'stats' | 'modplanner' | 'rivens' | 'relics' | 'rewards' | 'orders' | 'diagnostics' | 'settings' | 'about'
 type Ownership = 'all' | 'owned' | 'mastered' | 'missing' | 'tradeable'
 type Sort = 'name-asc' | 'quantity-desc' | 'category-asc' | 'mastery-asc' | 'platinum-desc' | 'ducats-desc'
 
@@ -110,6 +111,7 @@ const pageLabel: Record<Page, string> = {
   collection: 'Inventory',
   mastery: 'Mastery helper',
   foundry: 'Foundry',
+  farming: 'Farming list',
   arbys: 'Arbitrations',
   'arby-alerts': 'Alerts & favourites',
   resources: 'Resources',
@@ -152,6 +154,7 @@ function Mark({ name, className = 'punch-glyph' }: { name: Page | 'refresh' | 's
     // about itself.
     about: <><path d="M4 3h16v11.5L12 21 4 14.5z"/><path d="M12 8v6"/></>,
     resources: <><path d="M12 2l7 6-7 14L5 8z"/><path d="M5 8h14"/></>,
+    farming: <><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></>,
     stats: <><path d="M3 21h18"/><path d="M6 17v-5M11 17V8M16 17v-8M21 17V4"/></>,
     modplanner: <><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></>,
     'arby-alerts': <></>,
@@ -495,7 +498,7 @@ function App() {
   const liveState = view?.health.game_reader.state ?? 'degraded'
   const freshness = snapshotFreshness(view?.collection.snapshot, clock)
   const navGroups: { title: string | null; items: NavEntry[] }[] = [
-    { title: 'Collection', items: ['foundry', 'mastery'] },
+    { title: 'Collection', items: ['foundry', 'farming', 'mastery'] },
     { title: 'Inventory', items: ['collection', 'relics', { page: 'resources', label: 'Resources', subs: [['resources', 'Resource inventory'], ['shards', 'Archon shards']] }, 'rewards'] },
     { title: 'Trading', items: [{ page: 'rivens', label: 'Rivens', subs: [['rivens', 'Unveiled stash'], ['veiled', 'Veiled stash'], ['finder', 'Finder']] }, 'orders'] },
     { title: 'Overview', items: [{ page: 'arbys', label: 'Arbitrations', subs: [['arbys', 'Schedule'], ['arby-alerts', 'Alerts & favourites']] }, 'stats', 'modplanner', 'diagnostics'] },
@@ -586,6 +589,7 @@ function App() {
         {page === 'veiled' && <VeiledRivensPage view={view}/>}
         {page === 'finder' && <RivenFinderPage/>}
         {page === 'stats' && <StatsPage/>}
+        {page === 'farming' && <FarmingPage onOpenItem={path => { setFoundryFocus({ nonce: Date.now(), tab: 'all', select: path }); openPage('foundry') }}/>}
         {page === 'modplanner' && <ModPlannerPage view={view}/>}
         {page === 'rivens' && <RivensPage/>}
         {page === 'relics' && <RelicsPage/>}

@@ -3,6 +3,7 @@ import { writeText } from '@tauri-apps/plugin-clipboard-manager'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { FoundryVendors } from './FoundryVendors'
 import type { FoundryFocus } from './MasteryPage'
+import { useFarmList } from './farmList'
 import { getFoundry, getFoundrySources, getPartSellers, getWikiGuide, type PartSellers, type ComponentSourcesView, type FoundryEntry, type GuidePoint, type Ingredient, type WikiGuideView, type ComponentStatus, type FoundryItem, type FoundryTab, type FoundryView } from './backend'
 
 const IMAGE_BASE = 'https://raw.githubusercontent.com/WFCD/warframe-items/master/data/img/'
@@ -44,6 +45,7 @@ function bySort(sort: Sort) {
 const matches = (filter: Tri, value: boolean) => filter === 'any' || (filter === 'yes') === value
 
 export default function FoundryPage({ focus }: { focus?: FoundryFocus | null }) {
+  const [farm, toggleFarm] = useFarmList()
   const [data, setData] = useState<FoundryView | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [tab, setTab] = useState<FoundryTab | 'all'>('warframe')
@@ -147,8 +149,9 @@ export default function FoundryPage({ focus }: { focus?: FoundryFocus | null }) 
             {visible.length
               ? <div>
                 <ul className="foundry-grid" aria-label="Foundry items">
-                  {visible.slice(0, shown).map(item => <li key={item.path}>
+                  {visible.slice(0, shown).map(item => <li key={item.path} className="foundry-cell">
                     <FoundryCard item={item} active={item.path === selected} onSelect={() => setSelected(current => current === item.path ? null : item.path)}/>
+                    {!item.mastered && <button type="button" className="af-star foundry-star" aria-pressed={farm.includes(item.path)} aria-label={`${farm.includes(item.path) ? 'Remove' : 'Add'} ${item.name} ${farm.includes(item.path) ? 'from' : 'to'} the farming list`} title="Farming list" onClick={() => toggleFarm(item.path)}>{farm.includes(item.path) ? '★' : '☆'}</button>}
                   </li>)}
                 </ul>
                 {shown < visible.length && <button type="button" className="stamp foundry-more" onClick={() => setShown(count => count + PAGE_SIZE)}>Show more ({visible.length - shown} left)</button>}

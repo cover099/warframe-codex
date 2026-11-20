@@ -352,3 +352,23 @@ select {
   background: var(--touchstone); border: 1px solid var(--rule-bright); font-size: .62rem; font-style: normal; color: var(--platinum-dim);
 }
 .foundry-card .foundry-badges { justify-content: flex-start; }
+
+/* Farming list */
+.foundry-cell { position: relative; }
+.foundry-star { position: absolute; top: .45rem; right: .55rem; margin: 0; z-index: 1; }
+.farm-items { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
+.farm-item { padding: .8rem 1rem; background: var(--card); border: 1px solid var(--rule); border-radius: var(--radius); }
+.farm-item.done { opacity: .6; }
+.farm-item-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .8rem; align-items: center; }
+.farm-item-head img { width: 3.2rem; height: 3.2rem; object-fit: contain; }
+.farm-item-head h3 { margin: 0; font-size: 1rem; font-weight: 600; }
+.farm-item-actions { display: flex; gap: .5rem; align-items: center; }
+.farm-item-actions .af-star { margin: 0; }
+.farm-parts { list-style: none; margin: .6rem 0 0; padding: .5rem 0 0; border-top: 1px solid var(--rule); display: grid; gap: .35rem; }
+.farm-parts li { display: grid; grid-template-columns: minmax(9rem, 14rem) minmax(0, 1fr); gap: .8rem; font-size: .86rem; }
+.farm-part-name { color: var(--oxblood); font-weight: 500; }
+.farm-parts small { color: var(--platinum-dim); font-size: .82rem; }
+.farm-resource { display: block !important; }
+.farm-resource-head { display: flex; width: 100%; align-items: center; gap: .6rem; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.farm-resource-head > span:first-child { flex: 1; min-width: 0; display: grid; }
+.farm-resource .wiki-guide { margin-top: .5rem; }
