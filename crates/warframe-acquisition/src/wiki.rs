@@ -211,6 +211,7 @@ pub enum SpanKind {
     Resource,
     Vendor,
     Place,
+    Enemy,
     Number,
 }
 
@@ -220,6 +221,95 @@ pub struct Span {
     pub kind: SpanKind,
 }
 
+/// The people who sell things. "Eleanor of The Hex" is cut to "Eleanor": the person is who you
+/// go to, the group is just who they belong to.
+const VENDOR_PEOPLE: [&str; 36] = [
+    "Eleanor",
+    "Arthur",
+    "Aoi",
+    "Quincy",
+    "Amir",
+    "Lettie",
+    "Cephalon Melica",
+    "Hunhow",
+    "Chipper",
+    "Ergo Glast",
+    "Palladino",
+    "Nakak",
+    "Hai-Luk",
+    "Fisher Hai-Luk",
+    "Old Man Suumbaat",
+    "Master Teasonai",
+    "Smokefinger",
+    "Rude Zuud",
+    "Legs",
+    "Daughter",
+    "Son",
+    "Roky",
+    "The Business",
+    "Darvo",
+    "Maroo",
+    "Ordis",
+    "Tagfer",
+    "Bonne",
+    "Hombask",
+    "Marie Leroux",
+    "Cephalon Cy",
+    "Clem",
+    "Nora Night",
+    "Fibonacci",
+    "Archimedean Yonta",
+    "Dominus Thrax",
+];
+/// Enemies and bosses something drops from.
+const ENEMIES: [&str; 46] = [
+    "Technocyte Coda",
+    "Technocyte",
+    "Kuva Lich",
+    "Sister of Parvos",
+    "Mutalist Alad V",
+    "Alad V",
+    "Nihil",
+    "Entropic Eximus",
+    "Hollow Thrax Centurion",
+    "Hollow Thrax Legatus",
+    "Thrax Centurion",
+    "Thrax Legatus",
+    "Necramech",
+    "Necramechs",
+    "Eidolon Teralyst",
+    "Eidolon Gantulyst",
+    "Eidolon Hydrolyst",
+    "Teralyst",
+    "Gantulyst",
+    "Hydrolyst",
+    "Profit-Taker",
+    "Exploiter Orb",
+    "Lephantis",
+    "Ropalolyst",
+    "Corrupted Vor",
+    "Captain Vor",
+    "Lech Kril",
+    "Kela De Thaym",
+    "Tyl Regor",
+    "Vay Hek",
+    "Sargas Ruk",
+    "Ambulas",
+    "Raptors",
+    "Hyena Pack",
+    "Jackal",
+    "Phorid",
+    "Orowyrm",
+    "Archon Amar",
+    "Archon Boreal",
+    "Archon Nira",
+    "Zealoid Prelate",
+    "Juggernaut",
+    "Wolf of Saturn Six",
+    "Fragmented One",
+    "Acolyte",
+    "Stalker",
+];
 /// Vendors, dojo labs and other places to buy or research from, which no catalogue lists.
 const VENDORS: [&str; 50] = [
     "Cephalon Simaris",
@@ -274,7 +364,7 @@ const VENDORS: [&str; 50] = [
     "New Loka",
 ];
 /// Places the node list does not name.
-const PLACES: [&str; 18] = [
+const PLACES: [&str; 31] = [
     "Cambion Drift",
     "Orb Vallis",
     "Plains of Eidolon",
@@ -289,10 +379,23 @@ const PLACES: [&str; 18] = [
     "Höllvania",
     "Kuva Fortress",
     "Relay",
-    "Kuva Lich",
-    "Sister of Parvos",
-    "Technocyte Coda",
-    "Mutalist Alad V",
+    "Höllvania Central Mall",
+    "La Cathédrale",
+    "La Cathėdrale",
+    "Scoria's Angel",
+    "The Kuva Wytch",
+    "Pontis Tower",
+    "Dormizone",
+    "Isleweaver",
+    "Chrysalith",
+    "Zariman Ten Zero",
+    "Yuvan Peak",
+    "Conjunction Survival",
+    "Isolation Vault",
+    "Isolation Vaults",
+    "The Perita Rebellion",
+    "The Descendia",
+    "Kahl's Garrison",
 ];
 /// Currencies and standing, which are not items.
 const CURRENCIES: [&str; 12] = [
@@ -323,9 +426,15 @@ impl Glossary {
         let mut seen = std::collections::HashSet::new();
         let mut names = Vec::new();
         let mut kinds = Vec::new();
-        let fixed = VENDORS
+        let fixed = VENDOR_PEOPLE
             .iter()
+            .chain(VENDORS.iter())
             .map(|name| ((*name).to_owned(), SpanKind::Vendor))
+            .chain(
+                ENEMIES
+                    .iter()
+                    .map(|name| ((*name).to_owned(), SpanKind::Enemy)),
+            )
             .chain(
                 PLACES
                     .iter()
@@ -373,11 +482,13 @@ pub fn spans(text: &str, glossary: Option<&Glossary>) -> Vec<Span> {
             if before.is_some_and(is_word) || after.is_some_and(is_word) {
                 continue;
             }
-            marks.push((
-                found.start(),
-                found.end(),
-                glossary.kinds[found.pattern().as_usize()],
-            ));
+            let mut kind = glossary.kinds[found.pattern().as_usize()];
+            // "The Hex Quest": the group's name is the quest's name.
+            if kind == SpanKind::Vendor && text[found.end()..].to_lowercase().starts_with(" quest")
+            {
+                kind = SpanKind::Quest;
+            }
+            marks.push((found.start(), found.end(), kind));
         }
     }
     for found in number_pattern().find_iter(text) {
@@ -450,7 +561,10 @@ const SOURCE_WORDS: [&str; 24] = [
     "sold",
 ];
 /// Openings of sentences that comment rather than inform.
-const ASIDES: [&str; 18] = [
+const ASIDES: [&str; 21] = [
+    "Following",
+    "Previously",
+    "Prior to",
     "However",
     "Unlike",
     "Thus",
@@ -489,7 +603,7 @@ fn relevance(point: &GuidePoint, rewritten: bool) -> i32 {
         score += 1;
     }
     if ASIDES.iter().any(|aside| point.text.starts_with(aside)) {
-        score -= 3;
+        score -= 6;
     }
     if point.text.len() > 140 {
         score -= 1;
@@ -568,6 +682,7 @@ fn rewrites() -> &'static [(regex::Regex, &'static str)] {
             (r"(?i)^(?P<s>.+?) (?:can|may) (?:also )?be researched (?:from|in|at) (?-i:the )?(?P<o>.+)$", "${s}: research in ${o}"),
             (r"(?i)^(?P<s>.+?) (?:is|are|can be|may be|can also be) (?:acquired|obtained|earned|found|dropped|farmed) by (?P<v>defeating|completing|vanquishing|killing|playing) (?P<o>.+)$", "${s}: ${v} ${o}"),
             (r"(?i)^(?P<s>.+?) (?:is|are|can be|may be|can also be) (?:acquired|obtained|earned|found|dropped|farmed) (?:(?:from|during|in|through|via) (?-i:the )?)?(?P<o>.+)$", "${s}: ${o}"),
+            (r"(?i)^(?P<s>.+?) (?:is|are) (?:available|sold) for (?P<c>[\d,]+(?: [A-Za-z']+)?) (?:from|at) (?-i:the )?(?P<o>.+)$", "${s}: buy from ${o} for ${c}"),
             (r"(?i)^(?P<s>.+?) (?:is|are) (?:obtainable|available|sold) (?:from|during|in|through|by|at) (?-i:the )?(?P<o>.+)$", "${s}: ${o}"),
             (r"(?i)^(?P<s>.+?) (?:is|are) (?:purchased|bought) (?:from|at) (?-i:the )?(?P<o>.+)$", "${s}: buy from ${o}"),
             (r"(?i)^(?P<s>.+?) drops? from (?-i:the )?(?P<o>.+)$", "${s}: drops from ${o}"),
@@ -588,7 +703,9 @@ fn rewrites() -> &'static [(regex::Regex, &'static str)] {
 }
 
 /// Phrases that add nothing, removed wherever they appear.
-const FILLER: [(&str, &str); 12] = [
+const FILLER: [(&str, &str); 14] = [
+    ("Alternatively ", "Or: "),
+    (" which are dropped by ", " dropped by "),
     ("Note that ", ""),
     ("Additionally, ", ""),
     ("Alternatively, ", "Or: "),
@@ -626,6 +743,45 @@ fn without_subject(sentence: &str, item: &str) -> String {
     sentence.to_owned()
 }
 
+/// Cuts that make a point shorter without losing where to go: the group after a vendor's name,
+/// access requirements in brackets, per-rotation quantities, and leftover pronouns.
+fn trim_detail(text: &str) -> String {
+    static RULES: std::sync::OnceLock<Vec<(regex::Regex, String)>> = std::sync::OnceLock::new();
+    let rules = RULES.get_or_init(|| {
+        let people = VENDOR_PEOPLE.map(regex::escape).join("|");
+        [
+            // "Eleanor of The Hex" → "Eleanor".
+            (format!(r"\b(?P<p>{people}) of (?:the |The )?[A-Z][\w']*(?: [A-Z][\w']*)*"), "${p}".to_owned()),
+            // "(requires completion of X to access)".
+            (r"\s*\([^()]*(?:requires|access|complet)[^()]*\)".to_owned(), String::new()),
+            // "in quantities of 3 (Yuvarium), 5 (…) per rotation".
+            (r"\s*in quantities of .*? per rotation".to_owned(), String::new()),
+            (r"\s*that appears? at the end of [^,.]*".to_owned(), String::new()),
+            (r",? (?:obtained|awarded|earned) (?:from|by) (?:vanquishing|defeating|killing) (?:an? |the )?".to_owned(), " from ".to_owned()),
+            (r", awarded from ".to_owned(), ", from ".to_owned()),
+            // "130 for the each component blueprint and 400 for the warframe blueprint, 790 in total".
+            (r"(?P<a>[\d,]+) for (?:the )?each (?:component|part) blueprint and (?P<b>[\d,]+) for the (?:\w+ )?blueprint, (?P<t>[\d,]+) in total".to_owned(), "${t} total (${a} per part, ${b} main)".to_owned()),
+            (r"(?i)\b(?:they|these|them): ".to_owned(), String::new()),
+            (r"Or: Or: ".to_owned(), "Or: ".to_owned()),
+            (r",? whose access requires [^,.]*".to_owned(), String::new()),
+            (r",? requiring (?:players|you) to be at (?P<r>Rank [^,]+?) to (?:purchase|buy)".to_owned(), ", at ${r}".to_owned()),
+            (r" available after completing ".to_owned(), " after ".to_owned()),
+            (r"(?i)^while (?:the )?".to_owned(), String::new()),
+            (r" from mission completion plus shooting down targets from [^,.]*".to_owned(), String::new()),
+            (r" respectively".to_owned(), String::new()),
+            (r"(?i)^Or: the blueprints: ".to_owned(), "Or: ".to_owned()),
+        ]
+        .into_iter()
+        .filter_map(|(pattern, to)| Some((regex::Regex::new(&pattern).ok()?, to)))
+        .collect()
+    });
+    let mut text = text.to_owned();
+    for (rule, to) in rules {
+        text = rule.replace_all(&text, to.as_str()).into_owned();
+    }
+    text
+}
+
 /// The condensed sentence, and whether a rewrite rule recognised it as a source.
 fn condense_sentence_marked(sentence: &str, item: &str) -> (String, bool) {
     // "Alternatively, upon completion of X, Mesa's … from Y" → "Or: … Y, after X".
@@ -654,6 +810,10 @@ fn condense_sentence_marked(sentence: &str, item: &str) -> (String, bool) {
     let mut text = without_subject(sentence, item);
     // The item named mid-sentence, after a leading word: "Mesa's main …".
     text = text.replace(&format!("{item}'s "), "");
+    text = text
+        .replace(&format!(" for the {item}"), "")
+        .replace(&format!(" for {item}"), "");
+    text = text.replace(&format!(" {item} blueprint"), " blueprint");
     for (from, to) in FILLER {
         text = text.replace(from, to);
     }
@@ -669,7 +829,7 @@ fn condense_sentence_marked(sentence: &str, item: &str) -> (String, bool) {
     if let Some(cut) = text.find(", complete with ") {
         text.truncate(cut);
     }
-    let text = text.replace("It: ", "").replace("It ", "");
+    let text = trim_detail(&text.replace("It: ", "").replace("It ", ""));
     (capitalised(text.trim()), rewritten)
 }
 
@@ -758,7 +918,7 @@ pub fn condense(guide: &[GuideLine], item: &str, glossary: Option<&Glossary>) ->
     let mut parent_kept = false;
     let mut details_under = 0;
     for (point, rewritten) in raw {
-        if point.text.is_empty() {
+        if point.text.is_empty() || (!point.heading && !point.text.contains(' ')) {
             continue;
         }
         if point.heading {
@@ -923,5 +1083,25 @@ mod number_tests {
             numbers,
             ["3.57-4.72%", "Rank 5 - Old Mate", "lvl 15-25", "1,000"]
         );
+    }
+
+    #[test]
+    fn names_the_vendor_not_their_group_and_marks_enemies() {
+        let glossary = Glossary::new([("Live Heartcell".to_owned(), SpanKind::Resource)]).unwrap();
+        let guide = [GuideLine::Text("Coda Pathocyst is purchased from Eleanor of The Hex in the Höllvania Central Mall for 10 Live Heartcell obtained from vanquishing a Technocyte Coda.".to_owned())];
+        let points = condense(&guide, "Coda Pathocyst", Some(&glossary));
+        assert_eq!(
+            points[0].text,
+            "Buy from Eleanor in the Höllvania Central Mall for 10 Live Heartcell from Technocyte Coda"
+        );
+        let kind = |word: &str| {
+            points[0]
+                .spans
+                .iter()
+                .find(|span| span.text == word)
+                .map(|span| span.kind)
+        };
+        assert_eq!(kind("Eleanor"), Some(SpanKind::Vendor));
+        assert_eq!(kind("Technocyte Coda"), Some(SpanKind::Enemy));
     }
 }

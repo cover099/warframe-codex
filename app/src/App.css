@@ -1703,6 +1703,7 @@ li.have .foundry-component b { color: #6fd28a; }
 .key-vendor { color: #b79cf2; }
 .key-resource { color: #6fd2c4; }
 .key-place { color: #8fb4f0; }
+.key-enemy { color: #f08a8a; }
 .key-number { color: var(--platinum); font-family: var(--face-register); font-weight: 400 !important; }
 .guide-legend { display: inline-flex; gap: .45rem; font-size: 0.78rem; letter-spacing: normal; }
 .guide-legend mark { background: none; padding: 0; }

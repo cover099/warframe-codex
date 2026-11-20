@@ -273,9 +273,7 @@ function FoundryDetail({ item, onClose }: { item: FoundryEntry; onClose: () => v
             {short && component.tradable && component.role !== 'resource' && <Sellers path={component.path} missing={component.needed - component.held}/>}
             {!sources
               ? <p className="book-note">{sourceError ? `Sources unavailable: ${sourceError}` : 'Loading sources…'}</p>
-              : !hasSources
-                ? <p className="book-note">No drop source listed: usually the market, a dojo lab, a quest or a vendor.</p>
-                : <Sources source={source!}/>}
+              : hasSources && <Sources source={source!}/>}
             {(component.role === 'resource' || component.role === 'item') && <WikiGuide title={component.name} heading={`Getting ${component.name}`} empty="The wiki has no how-to-get section for this." compact/>}
           </div>}
         </li>
@@ -338,7 +336,7 @@ export function WikiGuide({ title, heading, empty, compact = false }: { title: s
     <div className="wiki-guide-head">
       <h3>{heading}</h3>
       <span className="wiki-guide-links">
-        {view?.points && view.guide && <span className="guide-legend" aria-hidden="true"><mark className="key-quest">quest</mark><mark className="key-vendor">vendor</mark><mark className="key-resource">resource</mark><mark className="key-place">place</mark></span>}
+        {view?.points && view.guide && <span className="guide-legend" aria-hidden="true"><mark className="key-quest">quest</mark><mark className="key-vendor">vendor</mark><mark className="key-resource">resource</mark><mark className="key-place">place</mark><mark className="key-enemy">enemy</mark></span>}
         {view?.points && view.guide && <button type="button" className="foundry-toggle" onClick={() => setOriginal(value => !value)}>{original ? 'Show summary' : 'Show wiki text'}</button>}
         {view && <button type="button" className="foundry-toggle" onClick={() => { void openUrl(view.url) }}>Open on wiki</button>}
       </span>
