@@ -848,6 +848,18 @@ pub fn toggle_main_overlay(app: &tauri::AppHandle) {
                 gtk_window.move_(logical.x, logical.y);
             }
         }
+        // Windows: the game's rect is in physical pixels, which Tauri places directly.
+        #[cfg(not(target_os = "linux"))]
+        if let Some(rect) = game {
+            let _ = window.set_size(tauri::PhysicalSize::new(
+                rect.width * 9 / 10,
+                rect.height * 9 / 10,
+            ));
+            let _ = window.set_position(tauri::PhysicalPosition::new(
+                rect.x + (rect.width / 20) as i32,
+                rect.y + (rect.height / 20) as i32,
+            ));
+        }
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_always_on_top(true);

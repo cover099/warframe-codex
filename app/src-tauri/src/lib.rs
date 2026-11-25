@@ -2104,6 +2104,9 @@ pub fn run() {
     // is absent on mobile, so registration gates together with the module.
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    // Arbitration alerts on Windows (Linux uses notify-send; see notify.rs).
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_notification::init());
     builder
         // Raise the window that is already open rather than starting a rival process. Two instances
         // tail the same EE.log, write the same database and draw two override-redirect overlays at

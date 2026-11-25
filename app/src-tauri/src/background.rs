@@ -1,11 +1,13 @@
 //! Running in the background: the tray icon, start on login, and the overlay key.
 //!
-//! The overlay key is registered through the desktop's global-shortcuts portal (KDE asks once to
-//! confirm it and lists it under System Settings → Shortcuts). It is a desktop shortcut only:
+//! On Linux the overlay key is registered through the desktop's global-shortcuts portal (KDE asks
+//! once to confirm it and lists it under System Settings → Shortcuts), and start on login is an
+//! XDG autostart file. On Windows the key is a system hotkey (the global-shortcut plugin) and start
+//! on login is the per-user `Run` registry entry. Either way the key is a desktop shortcut only:
 //! nothing is sent to or read from the game. `tennoscope-local --toggle` does the same thing, for
 //! binding by hand.
 
-use std::{fs, path::PathBuf, sync::Mutex};
+use std::sync::Mutex;
 
 use serde::Serialize;
 use tauri::{
@@ -16,9 +18,14 @@ use tauri::{
 
 use crate::overlay_window::{show_main_window, toggle_main_overlay};
 
+#[cfg(target_os = "linux")]
 const APP_ID: &str = "local.tennoscope-local";
+#[cfg(target_os = "linux")]
 const SHORTCUT_ID: &str = "toggle-overlay";
+#[cfg(target_os = "linux")]
 const PREFERRED_KEY: &str = "ALT+O";
+#[cfg(windows)]
+const WINDOWS_KEY: &str = "Alt+O";
 
 #[derive(Clone, Default, Serialize)]
 pub struct OverlayStatus {
@@ -27,26 +34,44 @@ pub struct OverlayStatus {
     /// Why the key could not be set up, if it could not.
     problem: Option<String>,
     autostart: bool,
+    /// How to change the key on this system, as a sentence for Settings.
+    rebind_hint: &'static str,
 }
 
 static STATUS: Mutex<OverlayStatus> = Mutex::new(OverlayStatus {
     shortcut: None,
     problem: None,
     autostart: false,
+    rebind_hint: "",
 });
 
-fn autostart_file() -> Option<PathBuf> {
+#[cfg(target_os = "linux")]
+const REBIND_HINT: &str =
+    "Change the key in System Settings → Keyboard → Shortcuts → TennoScope Local.";
+#[cfg(windows)]
+const REBIND_HINT: &str = "On Windows the key is Alt+O.";
+#[cfg(not(any(target_os = "linux", windows)))]
+const REBIND_HINT: &str = "";
+
+// ---------- start on login ----------
+
+#[cfg(target_os = "linux")]
+fn autostart_file() -> Option<std::path::PathBuf> {
+    use std::path::PathBuf;
     let config = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))?;
     Some(config.join("autostart").join(format!("{APP_ID}.desktop")))
 }
 
+#[cfg(target_os = "linux")]
 fn autostart_enabled() -> bool {
     autostart_file().is_some_and(|path| path.exists())
 }
 
+#[cfg(target_os = "linux")]
 fn set_autostart_file(on: bool) -> Result<(), String> {
+    use std::fs;
     let path = autostart_file().ok_or("no home folder")?;
     if on {
         let exe = std::env::current_exe().map_err(|error| error.to_string())?;
@@ -68,6 +93,60 @@ fn set_autostart_file(on: bool) -> Result<(), String> {
     }
 }
 
+/// The per-user `Run` key: what Task Manager's Startup tab lists and switches.
+#[cfg(windows)]
+const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+#[cfg(windows)]
+const RUN_VALUE: &str = "TennoScope Local";
+
+/// `reg.exe`, without the console window it would otherwise flash up.
+#[cfg(windows)]
+fn reg(args: &[&str]) -> std::io::Result<std::process::ExitStatus> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    std::process::Command::new("reg")
+        .args(args)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .status()
+}
+
+#[cfg(windows)]
+fn autostart_enabled() -> bool {
+    reg(&["query", RUN_KEY, "/v", RUN_VALUE]).is_ok_and(|status| status.success())
+}
+
+#[cfg(windows)]
+fn set_autostart_file(on: bool) -> Result<(), String> {
+    let result = if on {
+        let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+        let command = format!("\"{}\" --background", exe.display());
+        reg(&[
+            "add", RUN_KEY, "/v", RUN_VALUE, "/t", "REG_SZ", "/d", &command, "/f",
+        ])
+    } else if autostart_enabled() {
+        reg(&["delete", RUN_KEY, "/v", RUN_VALUE, "/f"])
+    } else {
+        return Ok(());
+    };
+    match result {
+        Ok(status) if status.success() => Ok(()),
+        Ok(_) => Err("the startup entry could not be changed".to_owned()),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+#[cfg(not(any(target_os = "linux", windows)))]
+fn autostart_enabled() -> bool {
+    false
+}
+
+#[cfg(not(any(target_os = "linux", windows)))]
+fn set_autostart_file(_on: bool) -> Result<(), String> {
+    Err("start on login is not supported on this system".to_owned())
+}
+
 #[tauri::command]
 pub fn overlay_status() -> OverlayStatus {
     let mut status = STATUS
@@ -75,6 +154,7 @@ pub fn overlay_status() -> OverlayStatus {
         .map(|status| status.clone())
         .unwrap_or_default();
     status.autostart = autostart_enabled();
+    status.rebind_hint = REBIND_HINT;
     status
 }
 
@@ -154,7 +234,43 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Register the overlay key with the desktop and listen for it, on a thread of its own.
+// ---------- the overlay key ----------
+
+/// Windows: a system-wide hotkey through the global-shortcut plugin.
+#[cfg(windows)]
+pub fn start_overlay_key(app: AppHandle) {
+    use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+    let plugin = tauri_plugin_global_shortcut::Builder::new()
+        .with_handler(|app, _shortcut, event| {
+            if event.state() == ShortcutState::Pressed {
+                toggle_main_overlay(app);
+            }
+        })
+        .build();
+    if let Err(error) = app.plugin(plugin) {
+        return problem(format!("could not start: {error}"));
+    }
+    match app.global_shortcut().register(WINDOWS_KEY) {
+        Ok(()) => {
+            log::info!("overlay key: bound as {WINDOWS_KEY}");
+            if let Ok(mut status) = STATUS.lock() {
+                status.shortcut = Some(WINDOWS_KEY.to_owned());
+                status.problem = None;
+            }
+        }
+        Err(error) => problem(format!(
+            "{WINDOWS_KEY} could not be registered (another app may use it): {error}"
+        )),
+    }
+}
+
+#[cfg(not(any(target_os = "linux", windows)))]
+pub fn start_overlay_key(_app: AppHandle) {
+    problem("the overlay key is not supported on this system".to_owned());
+}
+
+/// Linux: register the overlay key with the desktop and listen for it, on a thread of its own.
+#[cfg(target_os = "linux")]
 pub fn start_overlay_key(app: AppHandle) {
     let spawned = std::thread::Builder::new()
         .name("overlay-key".into())
@@ -182,6 +298,7 @@ fn problem(message: String) {
     }
 }
 
+#[cfg(target_os = "linux")]
 async fn listen(app: &AppHandle) -> Result<(), String> {
     use ashpd::desktop::global_shortcuts::{GlobalShortcuts, NewShortcut};
     use futures_util::StreamExt;

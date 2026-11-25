@@ -73,6 +73,10 @@ tokio = { version = "1", default-features = false, features = [
 
 [target."cfg(windows)".dependencies]
 win-capture = { path = "../../crates/win-capture" }
+# Windows stand-ins for the Linux desktop services the background mode uses: the overlay key
+# (Linux: the global-shortcuts portal) and arbitration alerts (Linux: notify-send).
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-notification = "2"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-updater = "2"

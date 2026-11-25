@@ -1,5 +1,7 @@
-//! Desktop notifications for arbitration alerts, through the desktop's own `notify-send`.
+//! Desktop notifications for arbitration alerts: the desktop's own `notify-send` on Linux, a
+//! Windows toast through the notification plugin on Windows.
 
+#[cfg(target_os = "linux")]
 #[tauri::command]
 pub async fn notify_desktop(title: String, body: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -23,4 +25,26 @@ pub async fn notify_desktop(title: String, body: String) -> Result<(), String> {
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub async fn notify_desktop(
+    app: tauri::AppHandle,
+    title: String,
+    body: String,
+) -> Result<(), String> {
+    use tauri_plugin_notification::NotificationExt;
+    app.notification()
+        .builder()
+        .title(title)
+        .body(body)
+        .show()
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(any(target_os = "linux", windows)))]
+#[tauri::command]
+pub async fn notify_desktop(_title: String, _body: String) -> Result<(), String> {
+    Err("desktop notifications are not supported on this system".to_owned())
 }

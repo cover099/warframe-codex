@@ -1117,7 +1117,7 @@ function BackgroundSetting() {
   return <div className="setting">
     <div>
       <h3>Overlay and background</h3>
-      <p className="prose">Closing the window keeps the app running in the system tray (right-click the tray icon to quit). Press the overlay key in game to bring the app up over Warframe, and again to hide it. Change the key in System Settings → Keyboard → Shortcuts → TennoScope Local.</p>
+      <p className="prose">Closing the window keeps the app running in the system tray (right-click the tray icon to quit). Press the overlay key in game to bring the app up over Warframe, and again to hide it. {status?.rebind_hint}</p>
       <p className="register-line">
         {status?.shortcut ? <>Overlay key: <b>{status.shortcut}</b></> : status?.problem ? `Overlay key unavailable: ${status.problem}` : 'Overlay key: waiting for the desktop to confirm it…'}
       </p>
