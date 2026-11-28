@@ -223,13 +223,18 @@ pub struct Span {
 
 /// The people who sell things. "Eleanor of The Hex" is cut to "Eleanor": the person is who you
 /// go to, the group is just who they belong to.
-const VENDOR_PEOPLE: [&str; 36] = [
+const VENDOR_PEOPLE: &[&str] = &[
     "Eleanor",
     "Arthur",
     "Aoi",
     "Quincy",
     "Amir",
     "Lettie",
+    "Flare",
+    "Kaya",
+    "Minerva",
+    "Velimir",
+    "Aspirant Zorba",
     "Cephalon Melica",
     "Hunhow",
     "Chipper",
@@ -254,6 +259,9 @@ const VENDOR_PEOPLE: [&str; 36] = [
     "Bonne",
     "Hombask",
     "Marie Leroux",
+    "Marie",
+    "Lyon Allard",
+    "Lyon",
     "Cephalon Cy",
     "Clem",
     "Nora Night",
@@ -311,7 +319,7 @@ const ENEMIES: [&str; 46] = [
     "Stalker",
 ];
 /// Vendors, dojo labs and other places to buy or research from, which no catalogue lists.
-const VENDORS: [&str; 50] = [
+const VENDORS: &[&str] = &[
     "Cephalon Simaris",
     "Baro Ki'Teer",
     "Little Duck",
@@ -320,6 +328,7 @@ const VENDORS: [&str; 50] = [
     "Market",
     "Nightwave",
     "Arbitration Honors",
+    "Teshin's Cave",
     "Teshin",
     "Varzia",
     "Cavalero",
@@ -336,11 +345,14 @@ const VENDORS: [&str; 50] = [
     "Otak",
     "Roathe",
     "Fibonacci",
+    "Koumei's Shrine",
     "Tenno Lab",
     "Bio Lab",
     "Chem Lab",
     "Energy Lab",
     "Orokin Lab",
+    "Ventkids' Bash Lab",
+    "Bash Lab",
     "Dagath's Hollow",
     "Crimson Branch",
     "Dojo",
@@ -748,7 +760,11 @@ fn without_subject(sentence: &str, item: &str) -> String {
 fn trim_detail(text: &str) -> String {
     static RULES: std::sync::OnceLock<Vec<(regex::Regex, String)>> = std::sync::OnceLock::new();
     let rules = RULES.get_or_init(|| {
-        let people = VENDOR_PEOPLE.map(regex::escape).join("|");
+        let people = VENDOR_PEOPLE
+            .iter()
+            .map(|person| regex::escape(person))
+            .collect::<Vec<_>>()
+            .join("|");
         [
             // "Eleanor of The Hex" → "Eleanor".
             (format!(r"\b(?P<p>{people}) of (?:the |The )?[A-Z][\w']*(?: [A-Z][\w']*)*"), "${p}".to_owned()),

@@ -1682,11 +1682,14 @@ li.have .foundry-component b { color: #6fd28a; }
 .wiki-guide.compact p { font-size: 0.86rem; }
 .part-recipe { list-style: none; margin: 0; padding: 0 .55rem .45rem 5.5rem; display: grid; gap: 1px; font-size: 0.86rem; }
 .part-recipe.built { color: #6fd28a; font-size: 0.82rem; letter-spacing: normal; }
-.part-recipe li, .foundry-totals li { display: flex; justify-content: space-between; gap: .5rem; color: var(--platinum-dim); }
+.part-recipe.nested { margin: 2px 0 3px .3rem; padding: 2px 0 2px .65rem; border-left: 2px solid var(--rule-bright); font-size: 0.8rem; }
+.part-recipe li, .foundry-totals li { display: grid; gap: 2px; color: var(--platinum-dim); }
+.ingredient-line, .part-recipe li.part-credits { display: flex; justify-content: space-between; gap: .5rem; }
+.part-recipe li.part-craft-note { font-size: 0.76rem; color: var(--platinum-deep); }
 .part-recipe b, .foundry-totals b { font-family: var(--face-register); font-weight: 400; }
-.part-recipe li.short b, .foundry-totals li.short b { color: var(--oxblood); }
-.part-recipe li.enough b, .foundry-totals li.enough b { color: #6fd28a; }
-.part-recipe li:last-child b { color: var(--platinum-dim); }
+.part-recipe li.short > .ingredient-line b, .foundry-totals li.short > .ingredient-line b { color: var(--oxblood); }
+.part-recipe li.enough > .ingredient-line b, .foundry-totals li.enough > .ingredient-line b { color: #6fd28a; }
+.part-recipe li.part-credits b { color: var(--platinum-dim); }
 .foundry-totals { display: grid; gap: .35rem; }
 .foundry-totals ul { list-style: none; margin: 0; padding: .5rem .65rem; display: grid; gap: 2px; background: var(--plate); border: 1px solid var(--rule); font-size: 0.8rem; }
 .wiki-guide-links { display: flex; gap: .75rem; }

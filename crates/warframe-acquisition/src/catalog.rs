@@ -645,11 +645,62 @@ pub(crate) fn catalog_max_rank(name: &str) -> u32 {
         || name.starts_with("Kuva ")
         || name.starts_with("Tenet ")
         || name.starts_with("Coda ")
+        || name.starts_with("Dual Coda ")
     {
         40
     } else {
         30
     }
+}
+
+/// Items WFCD omits or leaves `masterable: false` on even though Warframe awards Mastery XP for
+/// levelling them (and records their affinity in `XPInfo`): Railjack Plexus, Khora's Venari /
+/// Venari Prime, Operator Amp Prisms, Infested Kitgun chambers (Sporelacer, Vermisplicer), plus
+/// path fallbacks for modular gear and Necramechs when not resolved by the main catalog index.
+pub fn extra_mastery_spec(path: &str) -> Option<(Category, u32)> {
+    if path == "/Lotus/Types/Game/CrewShip/RailJack/DefaultHarness" {
+        return Some((Category::Vehicle, 30));
+    }
+    if matches!(
+        path,
+        "/Lotus/Powersuits/Khora/Kavat/KhoraKavatPowerSuit"
+            | "/Lotus/Powersuits/Khora/Kavat/KhoraPrimeKavatPowerSuit"
+    ) {
+        return Some((Category::Companion, 30));
+    }
+    if path.contains("/Powersuits/EntratiMech/") {
+        return Some((Category::Frame, 40));
+    }
+    if path.contains("/HoverboardParts/") && path.ends_with("Deck") {
+        return Some((Category::Vehicle, 30));
+    }
+    if path.contains("/MoaPetParts/MoaPetHead") || path.contains("/ZanukaPetParts/ZanukaPetPartHead")
+    {
+        return Some((Category::Companion, 30));
+    }
+    if (path.contains("/OperatorAmplifiers/")
+        && (path.contains("/Barrel/") || path.ends_with("SentAmpTrainingBarrel")))
+        || path.contains("/InfKitGun/Barrels/")
+        || (path.contains("/SUModularSecondary") && path.contains("/Barrel/"))
+        || (path.contains("/ModularMelee")
+            && (path.contains("/Tip/") || path.contains("/Tips/"))
+            && !path.contains("PvPVariant"))
+    {
+        return Some((Category::Weapon, 30));
+    }
+    None
+}
+
+/// WFCD entries marked `masterable: false` that still earn Mastery XP and belong in the Foundry
+/// list: Operator Amp Prisms, Infested Kitgun chambers (Sporelacer, Vermisplicer), and Venari /
+/// Venari Prime.
+pub(crate) fn is_extra_foundry_masterable(path: &str, name: &str) -> bool {
+    matches!(
+        path,
+        "/Lotus/Powersuits/Khora/Kavat/KhoraKavatPowerSuit"
+            | "/Lotus/Powersuits/Khora/Kavat/KhoraPrimeKavatPowerSuit"
+    ) || path.contains("/InfKitGun/Barrels/")
+        || (path.contains("/OperatorAmplifiers/") && name.ends_with(" Prism"))
 }
 
 fn component_order(name: &str) -> usize {

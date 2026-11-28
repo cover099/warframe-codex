@@ -54,7 +54,7 @@ export default function MasteryPage({ view, onOpenFoundry }: { view: AppView; on
 
   const estimate = useMemo(() => {
     if (!items || !progress?.synced_unix) return null
-    const equipment = items.reduce((sum, item) => sum + (item.mastered ? item.max_rank : item.rank ?? 0) * item.xp_per_rank, 0)
+    const equipment = progress.equipment_xp
     const chart = progress.star_chart ? progress.star_chart.xp + progress.star_chart.steel_xp : 0
     const intrinsics = progress.intrinsics?.xp ?? 0
     const heldLeft = items.filter(item => item.owned).reduce((sum, item) => sum + xpLeft(item), 0)
@@ -75,9 +75,9 @@ export default function MasteryPage({ view, onOpenFoundry }: { view: AppView; on
       ? <EmptyState title="Mastery needs an inventory read under Full access" detail="Refresh the inventory once under Full access. Companion and Overlay show the saved snapshot only."/>
       : <>
         <div className="assay-band">
-          <Band summary="rank" value={rank === null ? '–' : `MR ${rank}`} label="Mastery rank" note={toNext !== null && toNext > 0 ? `About ${xp(toNext)} XP to MR ${rank! + 1}` : undefined}/>
+          <Band summary="rank" value={rank === null ? '–' : `MR ${rank}`} label="Mastery rank" note={toNext === null ? undefined : toNext > 0 ? `${xp(toNext)} XP to MR ${rank! + 1}` : `Ready for MR ${rank! + 1} test`}/>
           <Band summary="mastered" value={String(mastered)} label="Mastered" note={total ? `${Math.round(mastered / total * 100)}% of ${total} masterable items` : 'No masterable items'}/>
-          {estimate && <Band summary="xp" value={xp(estimate.total)} label="Mastery XP" note="Estimate: equipment, star chart and intrinsics"/>}
+          {estimate && <Band summary="xp" value={xp(estimate.total)} label="Mastery XP" note="Equipment, star chart and intrinsics"/>}
           {estimate && <Band summary="held-left" value={xp(estimate.heldLeft)} label="XP left on held gear" note="Mastery still to earn from what you own"/>}
         </div>
 

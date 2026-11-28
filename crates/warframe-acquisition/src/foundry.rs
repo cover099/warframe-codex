@@ -30,6 +30,8 @@ struct RawItem {
     unique_name: String,
     name: String,
     category: Option<String>,
+    #[serde(rename = "type")]
+    item_type: Option<String>,
     #[serde(default)]
     is_prime: bool,
     vaulted: Option<bool>,
@@ -118,21 +120,35 @@ pub struct FoundryCatalog {
     glossary: Vec<(String, crate::SpanKind)>,
 }
 
-/// What building one crafted part takes, from DE's recipe export.
+/// What building one craft of a part, item or crafted resource takes, from DE's recipe export.
 #[derive(Clone, Debug)]
 struct PartRecipe {
     credits: u64,
+    /// Copies produced by one craft (1 for parts/Forma/Fieldron; 20 for alloys; 3–10 for cut gems).
+    yield_count: u32,
     ingredients: Vec<(String, u32)>,
 }
 
-/// The recipes that build parts, keyed by the part they make. WFCD lists a build's parts but not
-/// what each part takes; DE's `ExportRecipes` does (mirrored by warframe-public-export-plus).
+/// The recipes that build parts, items and crafted resources, keyed by what they make. WFCD lists
+/// a build's top-level components but not what each crafted component takes; DE's `ExportRecipes`
+/// does (mirrored by warframe-public-export-plus). Also tracks which blueprints carry
+/// `excludeFromMarket: true`, separating Dojo lab research blueprints from Market ones.
 #[derive(Clone, Debug, Default)]
 pub struct PartRecipes {
     by_result: std::collections::HashMap<String, PartRecipe>,
+    market_excluded: std::collections::HashSet<String>,
 }
 
 pub const EXPORT_RECIPES_URL: &str = "https://raw.githubusercontent.com/calamity-inc/warframe-public-export-plus/senpai/ExportRecipes.json";
+
+/// Skip conversion blueprints for normal dropped resources (Orokin Cells, Morphics, Railjack
+/// Carbides, Sentient Core conversions): expanding those turns a 2-Orokin-Cell build into 100,000
+/// Alloy Plate.
+fn skip_recipe(blueprint_path: &str, result_type: &str) -> bool {
+    blueprint_path.ends_with("ResourceBlueprint")
+        || blueprint_path.contains("Conversion")
+        || result_type.contains("/RailjackMiscItems/")
+}
 
 impl PartRecipes {
     pub fn from_export(bytes: &[u8]) -> Result<Self, serde_json::Error> {
@@ -141,6 +157,9 @@ impl PartRecipes {
         struct RawRecipe {
             result_type: Option<String>,
             build_price: Option<u64>,
+            num: Option<u32>,
+            #[serde(default)]
+            exclude_from_market: bool,
             #[serde(default)]
             ingredients: Vec<RawIngredient>,
         }
@@ -154,30 +173,54 @@ impl PartRecipes {
         let raw: std::collections::HashMap<String, serde_json::Value> =
             serde_json::from_slice(bytes)?;
         let mut by_result = std::collections::HashMap::new();
-        for value in raw.into_values() {
+        let mut market_excluded = std::collections::HashSet::new();
+        for (blueprint_path, value) in raw {
             let Ok(recipe) = serde_json::from_value::<RawRecipe>(value) else {
                 continue;
             };
+            if recipe.exclude_from_market {
+                market_excluded.insert(blueprint_path.clone());
+            }
             let Some(result) = recipe.result_type else {
                 continue;
             };
+            if skip_recipe(&blueprint_path, &result) {
+                continue;
+            }
+            // DE repeats some ingredients (e.g. Akbolto lists Bolto twice): sum while keeping order.
+            let mut ingredients: Vec<(String, u32)> = Vec::new();
+            for ingredient in recipe.ingredients {
+                if let Some((_, count)) = ingredients
+                    .iter_mut()
+                    .find(|(path, _)| *path == ingredient.item_type)
+                {
+                    *count += ingredient.item_count;
+                } else {
+                    ingredients.push((ingredient.item_type, ingredient.item_count));
+                }
+            }
             by_result.insert(
                 result,
                 PartRecipe {
                     credits: recipe.build_price.unwrap_or(0),
-                    ingredients: recipe
-                        .ingredients
-                        .into_iter()
-                        .map(|ingredient| (ingredient.item_type, ingredient.item_count))
-                        .collect(),
+                    yield_count: recipe.num.unwrap_or(1).max(1),
+                    ingredients,
                 },
             );
         }
-        Ok(Self { by_result })
+        Ok(Self {
+            by_result,
+            market_excluded,
+        })
     }
 
     pub fn is_empty(&self) -> bool {
         self.by_result.is_empty()
+    }
+
+    /// True when DE marks this blueprint `excludeFromMarket: true` (e.g. Dojo lab research).
+    pub fn is_excluded_from_market(&self, blueprint_path: &str) -> bool {
+        self.market_excluded.contains(blueprint_path)
     }
 }
 
@@ -231,7 +274,7 @@ impl FoundryCatalog {
                 _ => {}
             }
         }
-        let names = rows
+        let mut names: std::collections::HashMap<String, String> = rows
             .iter()
             .filter_map(|row| {
                 Some((
@@ -240,6 +283,63 @@ impl FoundryCatalog {
                 ))
             })
             .collect();
+        // Sub-parts referenced by nested recipes (e.g. Chroma's Ember Neuroptics, Akbronco's
+        // Bronco Prime Barrel) live inside their parent's `components`, not as top-level rows.
+        for row in &rows {
+            let Some(parent) = row.get("name").and_then(serde_json::Value::as_str) else {
+                continue;
+            };
+            let Some(components) = row.get("components").and_then(serde_json::Value::as_array)
+            else {
+                continue;
+            };
+            for component in components {
+                let (Some(path), Some(part)) = (
+                    component
+                        .get("uniqueName")
+                        .and_then(serde_json::Value::as_str),
+                    component.get("name").and_then(serde_json::Value::as_str),
+                ) else {
+                    continue;
+                };
+                if path.contains("/Recipes/") {
+                    names
+                        .entry(path.to_owned())
+                        .or_insert_with(|| format!("{parent} {part}"));
+                }
+            }
+        }
+        // Equinox's Day/Night Aspect sub-parts do not appear as WFCD components on Equinox itself.
+        for (path, label) in [
+            (
+                "/Lotus/Types/Recipes/WarframeRecipes/AnimaHelmetComponent",
+                "Equinox Night Aspect Neuroptics",
+            ),
+            (
+                "/Lotus/Types/Recipes/WarframeRecipes/AnimaChassisComponent",
+                "Equinox Night Aspect Chassis",
+            ),
+            (
+                "/Lotus/Types/Recipes/WarframeRecipes/AnimaSystemsComponent",
+                "Equinox Night Aspect Systems",
+            ),
+            (
+                "/Lotus/Types/Recipes/WarframeRecipes/AnimusHelmetComponent",
+                "Equinox Day Aspect Neuroptics",
+            ),
+            (
+                "/Lotus/Types/Recipes/WarframeRecipes/AnimusChassisComponent",
+                "Equinox Day Aspect Chassis",
+            ),
+            (
+                "/Lotus/Types/Recipes/WarframeRecipes/AnimusSystemsComponent",
+                "Equinox Day Aspect Systems",
+            ),
+        ] {
+            names
+                .entry(path.to_owned())
+                .or_insert_with(|| label.to_owned());
+        }
         let raws: Vec<(RawItem, &'static str)> = rows
             .into_iter()
             .filter(|row| {
@@ -248,7 +348,10 @@ impl FoundryCatalog {
                     .is_some_and(|category| CATEGORIES.iter().any(|(name, _)| *name == category))
             })
             .filter_map(|row| serde_json::from_value::<RawItem>(row).ok())
-            .filter(|item| item.masterable)
+            .filter(|item| {
+                item.masterable
+                    || crate::catalog::is_extra_foundry_masterable(&item.unique_name, &item.name)
+            })
             .filter_map(|item| {
                 let tab = CATEGORIES
                     .iter()
@@ -316,6 +419,7 @@ impl FoundryCatalog {
                 credits: item.build_price.unwrap_or(0),
                 xp_per_rank: match item.category.as_deref() {
                     Some("Warframes" | "Sentinels" | "Pets" | "Archwing") => 200,
+                    _ if item.item_type.as_deref() == Some("K-Drive Component") => 200,
                     _ => 100,
                 },
                 max_rank: crate::catalog::catalog_max_rank(&item.name),
@@ -354,9 +458,9 @@ impl FoundryCatalog {
         crate::Glossary::new(self.glossary.iter().cloned())
     }
 
-    /// Every item with what the account holds against its recipe.
-    /// Every item with what the account holds against its recipe. With `parts`, a crafted part's
-    /// own recipe counts too: its resources for every copy still to build from a blueprint.
+    /// Every item with what the account holds against its recipe. With `parts`, crafted parts,
+    /// consumed sub-items and crafted resources (Mutagen Mass, Fieldron, Forma, refined alloys and
+    /// gems) are expanded recursively into their own ingredients.
     pub fn status(
         &self,
         holdings: &dyn FoundryHoldings,
@@ -368,44 +472,45 @@ impl FoundryCatalog {
                 .cloned()
                 .unwrap_or_else(|| path.rsplit('/').next().unwrap_or(path).to_owned())
         };
+        let is_sub_part = |path: &str| {
+            self.equipment.contains(path)
+                || path.contains("/Recipes/")
+                || path.contains("/Resources/Mechs/")
+                || path.contains("/BardQuest/")
+        };
         self.items
             .iter()
             .map(|item| {
-                // Resource path → (needed, held), across the main recipe and every part's.
+                // Resource path → total needed across the main build, unbuilt sub-parts, and any
+                // crafted resources still short of what is needed.
                 let mut totals: BTreeMap<String, u32> = BTreeMap::new();
                 let mut credits = item.credits;
                 let components: Vec<ComponentStatus> = item
                     .components
                     .iter()
                     .map(|component| {
-                        let built = holdings.quantity(&component.path);
-                        let recipe = (component.role == ComponentRole::Part)
-                            .then(|| parts?.by_result.get(&component.path))
-                            .flatten()
-                            .map(|recipe| {
-                                let to_build = component.count.saturating_sub(built);
-                                credits += recipe.credits * u64::from(to_build);
-                                PartRecipeStatus {
-                                    built,
-                                    credits: recipe.credits,
-                                    ingredients: recipe
-                                        .ingredients
-                                        .iter()
-                                        .map(|(path, count)| {
-                                            let needed = count * to_build;
-                                            *totals.entry(path.clone()).or_default() += needed;
-                                            Ingredient {
-                                                path: path.clone(),
-                                                name: name(path),
-                                                needed,
-                                                held: holdings.quantity(path),
-                                            }
-                                        })
-                                        .collect(),
-                                }
-                            });
+                        let recipe = (component.role != ComponentRole::Blueprint)
+                            .then(|| {
+                                let mut visited = vec![item.path.as_str()];
+                                expand_recipe(
+                                    &component.path,
+                                    component.count,
+                                    holdings,
+                                    parts?,
+                                    &name,
+                                    &mut visited,
+                                )
+                            })
+                            .flatten();
                         if component.role == ComponentRole::Resource {
                             *totals.entry(component.path.clone()).or_default() += component.count;
+                        } else if let Some(recipe) = &recipe {
+                            collect_part_resources(
+                                recipe,
+                                &is_sub_part,
+                                &mut totals,
+                                &mut credits,
+                            );
                         }
                         ComponentStatus {
                             path: component.path.clone(),
@@ -419,6 +524,12 @@ impl FoundryCatalog {
                         }
                     })
                     .collect();
+                // Expand crafted resources (Fieldron, Mutagen Mass, Forma, refined alloys/gems)
+                // after summing across all parts so shared shortfalls are computed against total
+                // need rather than per-part.
+                if let Some(parts) = parts {
+                    expand_crafted_resource_totals(holdings, parts, &mut totals, &mut credits);
+                }
                 let total_resources: Vec<Ingredient> = totals
                     .into_iter()
                     .filter(|(_, needed)| *needed > 0)
@@ -427,6 +538,7 @@ impl FoundryCatalog {
                         held: holdings.quantity(&path),
                         needed,
                         path,
+                        recipe: None,
                     })
                     .collect();
                 let missing_parts = components
@@ -437,6 +549,14 @@ impl FoundryCatalog {
                     .iter()
                     .filter(|ingredient| ingredient.held < ingredient.needed)
                     .count();
+                // Affinity per level squared is 5x the mastery a level gives.
+                let rank = holdings.xp(&item.path).map(|xp| {
+                    let per_level_squared = u64::from(item.xp_per_rank) * 5;
+                    (xp / per_level_squared)
+                        .isqrt()
+                        .min(u64::from(item.max_rank)) as u32
+                });
+                let mastered = holdings.mastered(&item.path) || rank == Some(item.max_rank);
                 FoundryItem {
                     path: item.path.clone(),
                     name: item.name.clone(),
@@ -448,14 +568,8 @@ impl FoundryCatalog {
                     credits: item.credits,
                     total_credits: credits,
                     owned: holdings.quantity(&item.path) > 0,
-                    mastered: holdings.mastered(&item.path),
-                    // Affinity per level squared is 5x the mastery a level gives.
-                    rank: holdings.xp(&item.path).map(|xp| {
-                        let per_level_squared = u64::from(item.xp_per_rank) * 5;
-                        (xp / per_level_squared)
-                            .isqrt()
-                            .min(u64::from(item.max_rank)) as u32
-                    }),
+                    mastered,
+                    rank,
                     max_rank: item.max_rank,
                     xp_per_rank: item.xp_per_rank,
                     // Something with no recipe is got whole, never built.
@@ -571,22 +685,138 @@ pub struct ComponentStatus {
     pub recipe: Option<PartRecipeStatus>,
 }
 
-/// One resource and how much of it a build takes.
+/// Recursively expand a component or ingredient into its crafting tree.
+fn expand_recipe<'a>(
+    path: &'a str,
+    needed: u32,
+    holdings: &dyn FoundryHoldings,
+    parts: &'a PartRecipes,
+    name_of: &dyn Fn(&str) -> String,
+    visited: &mut Vec<&'a str>,
+) -> Option<PartRecipeStatus> {
+    if visited.len() >= 8 || visited.contains(&path) {
+        return None;
+    }
+    let recipe = parts.by_result.get(path)?;
+    let built = holdings.quantity(path);
+    let to_build = needed.saturating_sub(built);
+    let batches = if to_build == 0 {
+        0
+    } else {
+        to_build.div_ceil(recipe.yield_count)
+    };
+    visited.push(path);
+    let ingredients = recipe
+        .ingredients
+        .iter()
+        .map(|(ing_path, count)| {
+            let ing_needed = count * batches;
+            let nested =
+                expand_recipe(ing_path, ing_needed, holdings, parts, name_of, visited).map(Box::new);
+            Ingredient {
+                path: ing_path.clone(),
+                name: name_of(ing_path),
+                needed: ing_needed,
+                held: holdings.quantity(ing_path),
+                recipe: nested,
+            }
+        })
+        .collect();
+    visited.pop();
+    Some(PartRecipeStatus {
+        built,
+        yield_count: recipe.yield_count,
+        batches,
+        credits: recipe.credits,
+        ingredients,
+    })
+}
+
+/// Walk a part/item's expanded recipe tree, adding sub-part credits and all resource requirements
+/// into `totals` without leaking sub-parts (like Equinox Aspect pieces or Kunai) as resources.
+fn collect_part_resources(
+    recipe: &PartRecipeStatus,
+    is_sub_part: &dyn Fn(&str) -> bool,
+    totals: &mut BTreeMap<String, u32>,
+    credits: &mut u64,
+) {
+    if recipe.batches == 0 {
+        return;
+    }
+    *credits += recipe.credits * u64::from(recipe.batches);
+    for ingredient in &recipe.ingredients {
+        if ingredient.needed == 0 {
+            continue;
+        }
+        if is_sub_part(&ingredient.path) {
+            if let Some(nested) = &ingredient.recipe {
+                collect_part_resources(nested, is_sub_part, totals, credits);
+            }
+        } else {
+            *totals.entry(ingredient.path.clone()).or_default() += ingredient.needed;
+        }
+    }
+}
+
+/// For any crafted resource in `totals` where `needed > held`, add the raw ingredients and credits
+/// needed to craft the shortfall.
+fn expand_crafted_resource_totals(
+    holdings: &dyn FoundryHoldings,
+    parts: &PartRecipes,
+    totals: &mut BTreeMap<String, u32>,
+    credits: &mut u64,
+) {
+    let mut expanded = std::collections::BTreeSet::new();
+    for _ in 0..6 {
+        let pending: Vec<(String, u32)> = totals
+            .iter()
+            .filter(|(path, _)| !expanded.contains(*path) && parts.by_result.contains_key(*path))
+            .map(|(path, needed)| (path.clone(), *needed))
+            .collect();
+        if pending.is_empty() {
+            break;
+        }
+        for (path, needed) in pending {
+            expanded.insert(path.clone());
+            let Some(recipe) = parts.by_result.get(&path) else {
+                continue;
+            };
+            let shortfall = needed.saturating_sub(holdings.quantity(&path));
+            if shortfall == 0 {
+                continue;
+            }
+            let batches = shortfall.div_ceil(recipe.yield_count);
+            *credits += recipe.credits * u64::from(batches);
+            for (ing_path, ing_count) in &recipe.ingredients {
+                *totals.entry(ing_path.clone()).or_default() += ing_count * batches;
+            }
+        }
+    }
+}
+
+/// One resource or sub-component and how much of it a build takes.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Ingredient {
     pub path: String,
     pub name: String,
     pub needed: u32,
     pub held: u32,
+    /// This ingredient's own crafting recipe, when it is itself crafted.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recipe: Option<Box<PartRecipeStatus>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct PartRecipeStatus {
     /// Built copies held, which need no resources.
     pub built: u32,
-    /// Credits to build one.
+    /// Copies produced by one craft (1 for parts/Forma/Fieldron; 20 for alloys; 3–10 for cut gems).
+    pub yield_count: u32,
+    /// Crafts still needed (`ceil((needed - built) / yield_count)`).
+    pub batches: u32,
+    /// Credits to build one craft.
     pub credits: u64,
-    /// For every copy still to build; 0 needed once all are built.
+    /// For every batch still to build; 0 needed once all are built.
     pub ingredients: Vec<Ingredient>,
 }
 
@@ -817,5 +1047,175 @@ mod tests {
                 .all(|r| !r.path.ends_with("Rubedo"))
         );
         assert_eq!(ash.total_credits, 25000);
+    }
+
+    #[test]
+    fn expands_nested_crafted_resources_and_multi_yield_alloys_while_skipping_conversions() {
+        let rows = serde_json::json!([
+            {"uniqueName": "/Lotus/Weapons/ClanTech/Energy/Lanka", "name": "Lanka", "category": "Primary",
+             "masterable": true, "buildPrice": 25000,
+             "components": [
+                {"uniqueName": "/Lotus/Weapons/ClanTech/Energy/LankaBlueprint", "name": "Blueprint", "itemCount": 1},
+                {"uniqueName": "/Lotus/Types/Items/Research/EnergyComponent", "name": "Fieldron", "itemCount": 5},
+                {"uniqueName": "/Lotus/Types/Recipes/Weapons/LankaBarrelComponent", "name": "Barrel", "itemCount": 1},
+                {"uniqueName": "/Lotus/Types/Items/MiscItems/OrokinCell", "name": "Orokin Cell", "itemCount": 1}
+             ]},
+            {"uniqueName": "/Lotus/Types/Items/Research/EnergyComponent", "name": "Fieldron", "category": "Resources"},
+            {"uniqueName": "/Lotus/Types/Items/Research/EnergyFragment", "name": "Fieldron Sample", "category": "Resources"},
+            {"uniqueName": "/Lotus/Types/Items/Gems/Deimos/AdramalAlloy", "name": "Adramal Alloy", "category": "Resources"},
+            {"uniqueName": "/Lotus/Types/Items/Gems/Deimos/Adramalium", "name": "Adramalium", "category": "Resources"},
+            {"uniqueName": "/Lotus/Types/Items/MiscItems/OrokinCell", "name": "Orokin Cell", "category": "Resources"},
+            {"uniqueName": "/Lotus/Types/Items/MiscItems/AlloyPlate", "name": "Alloy Plate", "category": "Resources"}
+        ]);
+        let catalog = FoundryCatalog::from_wfcd_json(&serde_json::to_vec(&rows).unwrap()).unwrap();
+        let recipes = PartRecipes::from_export(
+            &serde_json::to_vec(&serde_json::json!({
+                "/Lotus/Types/Recipes/Weapons/LankaBarrelBlueprint": {
+                    "resultType": "/Lotus/Types/Recipes/Weapons/LankaBarrelComponent",
+                    "buildPrice": 1000,
+                    "num": 1,
+                    "ingredients": [
+                        {"ItemType": "/Lotus/Types/Items/Gems/Deimos/AdramalAlloy", "ItemCount": 30}
+                    ]
+                },
+                "/Lotus/Types/Items/Research/EnergyComponentBlueprint": {
+                    "resultType": "/Lotus/Types/Items/Research/EnergyComponent",
+                    "buildPrice": 15000,
+                    "num": 1,
+                    "ingredients": [
+                        {"ItemType": "/Lotus/Types/Items/Research/EnergyFragment", "ItemCount": 10}
+                    ]
+                },
+                "/Lotus/Types/Items/Gems/Deimos/AdramalAlloyBlueprint": {
+                    "resultType": "/Lotus/Types/Items/Gems/Deimos/AdramalAlloy",
+                    "buildPrice": 1000,
+                    "num": 20,
+                    "ingredients": [
+                        {"ItemType": "/Lotus/Types/Items/Gems/Deimos/Adramalium", "ItemCount": 20}
+                    ]
+                },
+                // Conversion blueprint must be ignored so Orokin Cell stays a raw resource.
+                "/Lotus/Types/Recipes/ResourceRecipes/OrokinCellResourceBlueprint": {
+                    "resultType": "/Lotus/Types/Items/MiscItems/OrokinCell",
+                    "buildPrice": 15000,
+                    "num": 1,
+                    "ingredients": [
+                        {"ItemType": "/Lotus/Types/Items/MiscItems/AlloyPlate", "ItemCount": 50000}
+                    ]
+                }
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+
+        // Holding 2/5 Fieldron (needs 3 crafts) and 5/30 Adramal Alloy (short 25 → 2 batches of 20).
+        let held = Held(
+            [
+                ("/Lotus/Types/Items/Research/EnergyComponent", 2),
+                ("/Lotus/Types/Items/Gems/Deimos/AdramalAlloy", 5),
+                ("/Lotus/Types/Items/MiscItems/OrokinCell", 0),
+            ]
+            .into_iter()
+            .collect(),
+            BTreeSet::new(),
+        );
+        let items = catalog.status(&held, Some(&recipes));
+        let lanka = &items[0];
+
+        // Fieldron component expands to 3 crafts × 10 Fieldron Sample = 30.
+        let fieldron = lanka.components.iter().find(|c| c.name == "Fieldron").unwrap();
+        let fieldron_recipe = fieldron.recipe.as_ref().unwrap();
+        assert_eq!((fieldron_recipe.built, fieldron_recipe.batches), (2, 3));
+        assert_eq!(fieldron_recipe.ingredients[0].needed, 30);
+
+        // Barrel → Adramal Alloy (30 needed, 5 held → 2 batches of 20 → 40 Adramalium).
+        let barrel = lanka.components.iter().find(|c| c.name == "Barrel").unwrap();
+        let alloy_ing = &barrel.recipe.as_ref().unwrap().ingredients[0];
+        let alloy_recipe = alloy_ing.recipe.as_ref().unwrap();
+        assert_eq!((alloy_recipe.yield_count, alloy_recipe.batches), (20, 2));
+        assert_eq!(alloy_recipe.ingredients[0].needed, 40);
+
+        // Orokin Cell conversion blueprint was skipped.
+        let cell = lanka.components.iter().find(|c| c.name == "Orokin Cell").unwrap();
+        assert!(cell.recipe.is_none());
+        assert!(lanka.total_resources.iter().all(|r| !r.path.ends_with("AlloyPlate")));
+
+        // Totals include both crafted resources and the raw ingredients for their shortfalls.
+        let total = |suffix: &str| {
+            lanka
+                .total_resources
+                .iter()
+                .find(|r| r.path.ends_with(suffix))
+                .map(|r| (r.needed, r.held))
+        };
+        assert_eq!(total("EnergyComponent"), Some((5, 2)));
+        assert_eq!(total("EnergyFragment"), Some((30, 0)));
+        assert_eq!(total("AdramalAlloy"), Some((30, 5)));
+        assert_eq!(total("Adramalium"), Some((40, 0)));
+        // Credits: 25k main + 1k barrel + 3*15k Fieldron + 2*1k Adramal Alloy = 73k.
+        assert_eq!(lanka.total_credits, 25000 + 1000 + 45000 + 2000);
+    }
+
+    #[test]
+    fn includes_amps_infested_kitguns_venari_and_fixes_kdrive_and_dual_coda_mastery() {
+        struct HeldWithXp(BTreeMap<&'static str, u64>);
+        impl FoundryHoldings for HeldWithXp {
+            fn quantity(&self, _path: &str) -> u32 {
+                0
+            }
+            fn mastered(&self, _path: &str) -> bool {
+                false
+            }
+            fn xp(&self, path: &str) -> Option<u64> {
+                self.0.get(path).copied()
+            }
+        }
+        let rows = serde_json::json!([
+            {"uniqueName": "/Lotus/Powersuits/Khora/Kavat/KhoraPrimeKavatPowerSuit", "name": "Venari Prime", "category": "Pets", "type": "Warframe", "masterable": false},
+            {"uniqueName": "/Lotus/Weapons/Corpus/OperatorAmplifiers/Set1/Barrel/CorpAmpSet1BarrelPartA", "name": "Cantic Prism", "category": "Misc", "type": "Amp", "masterable": false},
+            {"uniqueName": "/Lotus/Weapons/Infested/Pistols/InfKitGun/Barrels/InfBarrelEgg/InfModularBarrelEggPart", "name": "Sporelacer", "category": "Misc", "type": "Pistol", "masterable": false},
+            {"uniqueName": "/Lotus/Types/Vehicles/Hoverboard/HoverboardParts/PartComponents/HoverboardCorpusA/HoverboardCorpusADeck", "name": "Flatbelly", "category": "Misc", "type": "K-Drive Component", "masterable": true},
+            {"uniqueName": "/Lotus/Weapons/Infested/InfestedLich/Pistols/1999InfSporePistol/1999InfSporePistolWeapon", "name": "Dual Coda Torxica", "category": "Secondary", "type": "Pistol", "masterable": true}
+        ]);
+        let catalog = FoundryCatalog::from_wfcd_json(&serde_json::to_vec(&rows).unwrap()).unwrap();
+        let held = HeldWithXp(
+            [
+                (
+                    "/Lotus/Powersuits/Khora/Kavat/KhoraPrimeKavatPowerSuit",
+                    900_000,
+                ),
+                (
+                    "/Lotus/Weapons/Corpus/OperatorAmplifiers/Set1/Barrel/CorpAmpSet1BarrelPartA",
+                    450_000,
+                ),
+                (
+                    "/Lotus/Weapons/Infested/Pistols/InfKitGun/Barrels/InfBarrelEgg/InfModularBarrelEggPart",
+                    450_000,
+                ),
+                (
+                    "/Lotus/Types/Vehicles/Hoverboard/HoverboardParts/PartComponents/HoverboardCorpusA/HoverboardCorpusADeck",
+                    338_667,
+                ),
+                (
+                    "/Lotus/Weapons/Infested/InfestedLich/Pistols/1999InfSporePistol/1999InfSporePistolWeapon",
+                    800_000,
+                ),
+            ]
+            .into_iter()
+            .collect(),
+        );
+        let items = catalog.status(&held, None);
+        assert_eq!(items.len(), 5);
+        let by_name = |name: &str| items.iter().find(|i| i.name == name).unwrap();
+        let venari = by_name("Venari Prime");
+        assert_eq!((venari.xp_per_rank, venari.rank, venari.mastered), (200, Some(30), true));
+        let prism = by_name("Cantic Prism");
+        assert_eq!((prism.xp_per_rank, prism.rank, prism.mastered), (100, Some(30), true));
+        let sporelacer = by_name("Sporelacer");
+        assert_eq!((sporelacer.xp_per_rank, sporelacer.rank, sporelacer.mastered), (100, Some(30), true));
+        let kdrive = by_name("Flatbelly");
+        assert_eq!((kdrive.xp_per_rank, kdrive.rank, kdrive.mastered), (200, Some(18), false));
+        let torxica = by_name("Dual Coda Torxica");
+        assert_eq!((torxica.max_rank, torxica.rank, torxica.mastered), (40, Some(40), true));
     }
 }

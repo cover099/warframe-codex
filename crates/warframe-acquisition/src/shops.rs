@@ -79,9 +79,112 @@ fn game_path(store_item: &str) -> String {
     store_item.replacen("/Lotus/StoreItems/", "/Lotus/", 1)
 }
 
-/// `/…/InfestedLichWeaponVendorManifest` → `Infested Lich Weapon vendor`.
+/// Known vendor manifests mapped to the in-game NPC or station name.
+///
+/// Entries with a `/` match the path after `VendorManifests/` (used where several hubs share the
+/// same manifest filename, such as `ConservationRewardsManifest`); bare entries match the final
+/// path segment.
+const VENDORS: [(&str, &str); 69] = [
+    // Shared manifest filenames disambiguated by hub.
+    ("Deimos/ConservationRewardsManifest", "Son"),
+    ("Ostron/ConservationRewardsManifest", "Master Teasonai"),
+    ("Solaris/ConservationRewardsManifest", "The Business"),
+    ("Deimos/FishmongerVendorManifest", "Daughter"),
+    ("Ostron/FishmongerVendorManifest", "Fisher Hai-Luk"),
+    ("Solaris/FishmongerVendorManifest", "The Business"),
+    ("Deimos/PetVendorManifest", "Son"),
+    ("Ostron/PetVendorManifest", "Master Teasonai"),
+    ("Deimos/ProspectorVendorManifest", "Otak"),
+    ("Ostron/ProspectorVendorManifest", "Old Man Suumbaat"),
+    ("Solaris/ProspectorVendorManifest", "Smokefinger"),
+    // Deimos (Necralisk)
+    ("EntratiFragmentVendorProductsManifest", "Grandmother"),
+    ("HivemindCommisionsManifestFishmonger", "Daughter"),
+    ("HivemindCommisionsManifestNecromech", "Loid"),
+    ("HivemindCommisionsManifestPetVendor", "Son"),
+    ("HivemindCommisionsManifestProspector", "Otak"),
+    ("HivemindCommisionsManifestTokenVendor", "Grandmother"),
+    ("HivemindCommisionsManifestWeaponsmith", "Father"),
+    ("HivemindTokenVendorManifest", "Grandmother"),
+    ("OtakLastWishManifest", "Otak"),
+    // Duviri
+    ("AcrithisEnigmaGyrumShopManifest", "Acrithis"),
+    ("AcrithisKullervoShopManifest", "Acrithis"),
+    ("AcrithisVendorManifest", "Acrithis"),
+    ("DrifterWeaponsVendorManifest", "Teshin's Cave"),
+    // Sanctum Anatomica (Entrati Labs)
+    ("EntratiLabVendorManifest", "Bird 3"),
+    ("EntratiLabsArcaneShopManifest", "Loid"),
+    ("EntratiLabsCommisionsManifest", "Loid"),
+    ("EntratiLabsDisruptionVendorManifest", "Loid"),
+    // Focus schools
+    ("MaduraiVendorManifest", "Madurai"),
+    ("NaramonVendorManifest", "Naramon"),
+    ("UnairuVendorManifest", "Unairu"),
+    ("VazarinVendorManifest", "Vazarin"),
+    ("ZenurikVendorManifest", "Zenurik"),
+    // Game modes
+    ("AscensionVendorManifest", "Ordis"),
+    // Relays & hubs
+    ("AspirantZorbaVendorManifest", "Aspirant Zorba"),
+    ("EliteAlertVendorManifest", "Arbitration Honors"),
+    ("GuildAdvertisementVendorManifest", "Maroo"),
+    ("HunhowVendorManifest", "Hunhow"),
+    ("IronwakeDondaVendorManifest", "Palladino"),
+    ("IronwakeFlawedModVendorManifest", "Iron Wake"),
+    ("PerrinSequenceWeaponVendorManifest", "Ergo Glast"),
+    ("RailjackCrewMemberVendorManifest", "Ticker"),
+    ("RailjackResourcesCorpusVendorManifest", "Dry Dock"),
+    ("RailjackResourcesGrineerVendorManifest", "Dry Dock"),
+    ("TeshinHardModeVendorManifest", "Teshin"),
+    // Kahl's Garrison
+    ("ChipperVendorManifest", "Chipper"),
+    // Cetus (Ostron)
+    ("FiveFatesVendorManifest", "Koumei's Shrine"),
+    ("MaskSalesmanManifest", "Nakak"),
+    // Fortuna (Solaris)
+    ("DebtTokenVendorManifest", "Ticker"),
+    ("DebtTokenVendorRepossessionsManifest", "Ticker"),
+    ("NightcapCosmeticVendorManifest", "Nightcap"),
+    ("NightcapVendorManifest", "Nightcap"),
+    ("SentientInvasionManifest", "Little Duck"),
+    // La Cathédrale (The Devil's Triad)
+    ("RoatheHonoriaVendorManifest", "Roathe"),
+    ("TriadAntiqueVendorManifest", "Marie"),
+    ("TriadDecorationsVendorManifest", "Lyon"),
+    ("TriadEventVendorManifest", "Roathe"),
+    ("TriadExchangeVendorManifest", "Marie"),
+    ("TriadPityVendorManifest", "Roathe"),
+    // Höllvania (The Hex)
+    ("AmirNightwaveVendorManifest", "Amir"),
+    ("HexFurnitureVendorManifest", "Velimir"),
+    ("HexScaldranWeaponsVendorManifest", "Minerva"),
+    ("InfestedLichWeaponVendorManifest", "Eleanor"),
+    ("Nova1999ConquestShopManifest", "Kaya"),
+    ("Temple1999VendorManifest", "Flare"),
+    // Chrysalith (Zariman)
+    ("ArchimedeanVendorManifest", "Archimedean Yonta"),
+    ("ArchimedeanVoidEclipseManifest", "Archimedean Yonta"),
+    ("ZarimanCommisionsManifestArchimedean", "Archimedean Yonta"),
+    ("ZarimanWeaponsmithIncarnonShopManifest", "Cavalero"),
+];
+
+/// Map a DE vendor manifest path to its in-game NPC or station name, falling back to splitting the
+/// manifest key (`…/SomeNewVendorManifest` → `Some New vendor`).
 fn vendor_name(manifest: &str) -> String {
     let key = manifest.rsplit('/').next().unwrap_or(manifest);
+    let rel = manifest
+        .split_once("/VendorManifests/")
+        .map(|(_, tail)| tail);
+    if let Some((_, name)) = VENDORS.iter().find(|(pattern, _)| {
+        if pattern.contains('/') {
+            rel == Some(*pattern)
+        } else {
+            key == *pattern
+        }
+    }) {
+        return (*name).to_owned();
+    }
     let key = key
         .trim_end_matches("Manifest")
         .trim_end_matches("Vendor")
@@ -94,6 +197,75 @@ fn vendor_name(manifest: &str) -> String {
         out.push(ch);
     }
     format!("{} vendor", out.trim())
+}
+
+/// Which Clan Dojo lab researches a blueprint whose `ExportRecipes` entry has
+/// `excludeFromMarket: true`.
+fn dojo_lab(blueprint: &str) -> &'static str {
+    if blueprint.contains("/ClanTech/Bio/") {
+        return "Bio Lab";
+    }
+    if blueprint.contains("/ClanTech/Chemical/") {
+        return "Chem Lab";
+    }
+    if blueprint.contains("/ClanTech/Energy/") {
+        return "Energy Lab";
+    }
+    if blueprint.contains("/ClanTech/Tenno/") {
+        return "Tenno Lab";
+    }
+    match blueprint.rsplit('/').next().unwrap_or(blueprint) {
+        "DagathBlueprint" | "TnDagathBladeWhipBlueprint" => "Dagath's Hollow",
+        "GrnGhoulSawBlueprint" => "Ventkids' Bash Lab",
+        "InfBeamPistolBlueprint" | "InfestedShotgunBlueprint" => "Bio Lab",
+        "GrineerJetPolearmBlueprint" => "Chem Lab",
+        "CrpSentExperimentRifleBlueprint"
+        | "CrpSentAmalgPistolBlueprint"
+        | "CrpChargeGunBlueprint"
+        | "DualCorpusMinigunBlueprint"
+        | "CorpusRailgunBlueprint"
+        | "CrpSentAmlgSniperBlueprint"
+        | "CrpVenusHatchetBlueprint"
+        | "CrpSentExperimentPistolBlueprint" => "Energy Lab",
+        "TennoUziBlueprint"
+        | "ParisScytheBlueprint"
+        | "TnoPrmryXbowBlueprint"
+        | "BansheeBlueprint"
+        | "TnSMGWeaponBlueprint"
+        | "TnHalberdPolearmWeaponBlueprint"
+        | "TaserStarBlueprint"
+        | "AsymetricalBowBlueprint"
+        | "DualRazaBlueprint"
+        | "ThreeLeafBlueprint"
+        | "ArchRocketCrossbowBlueprint"
+        | "DjinnMacheteBlueprint"
+        | "TnGuandaoPolearmBlueprint"
+        | "WarfanBlueprint"
+        | "StalkerMiosBlueprint"
+        | "TnShieldFrameArchGunBlueprint"
+        | "TnChiselKanaboBlueprint"
+        | "CutlassPoignardBlueprint"
+        | "NezhaBlueprint"
+        | "KatanaBlueprint"
+        | "TennoSaisBlueprint"
+        | "TennoHandShotgunBlueprint"
+        | "TnPriestSpeargunBlueprint"
+        | "TnoNunchakuBlueprint"
+        | "TennoSwordShieldBlueprint"
+        | "TennoLeverActionRifleBlueprint"
+        | "U18ThrowingKnivesBlueprint"
+        | "TnBardRifleBlueprint"
+        | "FlowerPowerPolearmBlueprint"
+        | "TnRevolverRifleBlueprint"
+        | "ArchRailgunBlueprint"
+        | "SentJointedScytheBlueprint"
+        | "TennoClawsBlueprint"
+        | "VOLTBlueprint"
+        | "WukongBlueprint"
+        | "TnGuandaoPistolBlueprint"
+        | "TenguBlueprint" => "Tenno Lab",
+        _ => "Dojo lab",
+    }
 }
 
 impl Shops {
@@ -232,10 +404,30 @@ impl Shops {
 
     /// The Market's own blueprints, priced in credits.
     pub fn add_market(&mut self, blueprint: String, credits: u64) {
+        self.add_credit_blueprint(blueprint, credits, false);
+    }
+
+    /// A credit blueprint from WFCD's `bpCost`: Market when sold there, or its Clan Dojo lab when
+    /// DE marks it `excludeFromMarket: true`. An excluded blueprint that already has a syndicate or
+    /// vendor offer (such as Protea at Cephalon Simaris) is left under that vendor alone.
+    pub fn add_credit_blueprint(
+        &mut self,
+        blueprint: String,
+        credits: u64,
+        excluded_from_market: bool,
+    ) {
+        if excluded_from_market && !self.offers(&blueprint).is_empty() {
+            return;
+        }
+        let vendor = if excluded_from_market {
+            dojo_lab(&blueprint)
+        } else {
+            "Market"
+        };
         self.add(
             blueprint,
             Offer {
-                vendor: "Market".to_owned(),
+                vendor: vendor.to_owned(),
                 currency: Currency::Credits,
                 cost: credits,
                 credits: 0,
@@ -306,7 +498,7 @@ mod tests {
         assert_eq!((lavos[0].cost, lavos[0].rank), (5000, Some(3)));
         let tysis = shops.offers("/Lotus/Weapons/Infested/InfestedLich/Pistols/CodaTysis");
         assert_eq!(tysis.len(), 1, "event vendors are left out");
-        assert_eq!(tysis[0].vendor, "Infested Lich Weapon vendor");
+        assert_eq!(tysis[0].vendor, "Eleanor");
         assert!(tysis[0].rotating);
         assert_eq!(
             tysis[0].currency,
@@ -316,5 +508,111 @@ mod tests {
             }
         );
         assert!(shops.offers("/Lotus/Types/Items/Free").is_empty());
+    }
+
+    #[test]
+    fn maps_vendor_manifests_to_npc_names_with_hub_disambiguation_and_fallback() {
+        assert_eq!(
+            vendor_name("/Lotus/Types/Game/VendorManifests/TheHex/InfestedLichWeaponVendorManifest"),
+            "Eleanor"
+        );
+        assert_eq!(
+            vendor_name("/Lotus/Types/Game/VendorManifests/Zariman/ArchimedeanVoidEclipseManifest"),
+            "Archimedean Yonta"
+        );
+        assert_eq!(
+            vendor_name("/Lotus/Types/Game/VendorManifests/Hubs/PerrinSequenceWeaponVendorManifest"),
+            "Ergo Glast"
+        );
+        assert_eq!(
+            vendor_name("/Lotus/Types/Game/VendorManifests/Deimos/ConservationRewardsManifest"),
+            "Son"
+        );
+        assert_eq!(
+            vendor_name("/Lotus/Types/Game/VendorManifests/Ostron/ConservationRewardsManifest"),
+            "Master Teasonai"
+        );
+        assert_eq!(
+            vendor_name("/Lotus/Types/Game/VendorManifests/Solaris/ConservationRewardsManifest"),
+            "The Business"
+        );
+        assert_eq!(
+            vendor_name("/Lotus/Types/Game/VendorManifests/Hubs/UnknownFutureVendorManifest"),
+            "Unknown Future vendor"
+        );
+    }
+
+    #[test]
+    fn separates_market_and_dojo_lab_credit_blueprints_and_skips_syndicate_duplicates() {
+        let syndicates = serde_json::json!({
+            "/Lotus/Syndicates/LibrarySyndicate": {"favours": [
+                {"storeItem": "/Lotus/StoreItems/Types/Recipes/WarframeRecipes/ProteaBlueprint", "standingCost": 50000}
+            ]}
+        });
+        let mut shops = Shops::from_exports(
+            &serde_json::to_vec(&syndicates).unwrap(),
+            b"{}",
+            &|_| None,
+        )
+        .unwrap();
+        shops.add_credit_blueprint(
+            "/Lotus/Types/Recipes/Weapons/AFurisBlueprint".into(),
+            15000,
+            false,
+        );
+        shops.add_credit_blueprint(
+            "/Lotus/Weapons/ClanTech/Bio/InfArmCannonBlueprint".into(),
+            50000,
+            true,
+        );
+        shops.add_credit_blueprint(
+            "/Lotus/Weapons/ClanTech/Chemical/FlameThrowerBlueprint".into(),
+            15000,
+            true,
+        );
+        shops.add_credit_blueprint(
+            "/Lotus/Weapons/ClanTech/Energy/ChainLightningRifleBlueprint".into(),
+            50000,
+            true,
+        );
+        shops.add_credit_blueprint(
+            "/Lotus/Types/Recipes/WarframeRecipes/BansheeBlueprint".into(),
+            35000,
+            true,
+        );
+        shops.add_credit_blueprint(
+            "/Lotus/Types/Recipes/WarframeRecipes/DagathBlueprint".into(),
+            15000,
+            true,
+        );
+        shops.add_credit_blueprint(
+            "/Lotus/Types/Recipes/Weapons/GrnGhoulSawBlueprint".into(),
+            15000,
+            true,
+        );
+        shops.add_credit_blueprint(
+            "/Lotus/Types/Recipes/Weapons/FutureDojoBlueprint".into(),
+            20000,
+            true,
+        );
+        // Excluded and already sold by Cephalon Simaris: must not be duplicated as a Dojo lab.
+        shops.add_credit_blueprint(
+            "/Lotus/Types/Recipes/WarframeRecipes/ProteaBlueprint".into(),
+            35000,
+            true,
+        );
+
+        let vendor_of = |path: &str| shops.offers(path)[0].vendor.as_str();
+        assert_eq!(vendor_of("/Lotus/Types/Recipes/Weapons/AFurisBlueprint"), "Market");
+        assert_eq!(vendor_of("/Lotus/Weapons/ClanTech/Bio/InfArmCannonBlueprint"), "Bio Lab");
+        assert_eq!(vendor_of("/Lotus/Weapons/ClanTech/Chemical/FlameThrowerBlueprint"), "Chem Lab");
+        assert_eq!(vendor_of("/Lotus/Weapons/ClanTech/Energy/ChainLightningRifleBlueprint"), "Energy Lab");
+        assert_eq!(vendor_of("/Lotus/Types/Recipes/WarframeRecipes/BansheeBlueprint"), "Tenno Lab");
+        assert_eq!(vendor_of("/Lotus/Types/Recipes/WarframeRecipes/DagathBlueprint"), "Dagath's Hollow");
+        assert_eq!(vendor_of("/Lotus/Types/Recipes/Weapons/GrnGhoulSawBlueprint"), "Ventkids' Bash Lab");
+        assert_eq!(vendor_of("/Lotus/Types/Recipes/Weapons/FutureDojoBlueprint"), "Dojo lab");
+        let protea = shops.offers("/Lotus/Types/Recipes/WarframeRecipes/ProteaBlueprint");
+        assert_eq!(protea.len(), 1);
+        assert_eq!(protea[0].vendor, "Cephalon Simaris");
     }
 }

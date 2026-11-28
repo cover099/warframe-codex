@@ -14,7 +14,8 @@ use atomicwrites::{AtomicFile, OverwriteBehavior};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 use warframe_acquisition::{
-    AccountProgress, IntrinsicsView, MasteryFacts, StarChart, StarChartView, mastery_rank,
+    AccountProgress, CatalogIndex, IntrinsicsView, MasteryFacts, StarChart, StarChartView,
+    extra_mastery_spec, mastery_rank,
 };
 use warframe_domain::Category;
 
@@ -151,11 +152,53 @@ pub struct MasteryProgressView {
     /// When the progress was read, or `None` before a sync under Full access.
     synced_unix: Option<u64>,
     mastery_rank: Option<u32>,
+    /// Total Mastery XP earned from all equipment in `XPInfo` (including modular gear, Necramechs,
+    /// Venari, Amp Prisms, K-Drives and the Railjack Plexus).
+    equipment_xp: u64,
     /// Item path → level, for every masterable item the account has levelled at all.
     items: BTreeMap<String, ItemLevel>,
     intrinsics: Option<IntrinsicsView>,
     star_chart: Option<StarChartView>,
     star_chart_error: Option<String>,
+}
+
+/// Resolve each `XPInfo` entry's mastery rank and sum its earned Mastery XP.
+fn equipment_levels(
+    xp_by_path: &BTreeMap<String, u64>,
+    catalog: Option<&CatalogIndex>,
+) -> (BTreeMap<String, ItemLevel>, u64) {
+    let mut items = BTreeMap::new();
+    let mut equipment_xp = 0u64;
+    for (path, xp) in xp_by_path {
+        let spec = catalog
+            .and_then(|catalog| catalog.resolve(path))
+            .filter(|meta| meta.masterable())
+            .and_then(|meta| Some((meta.category()?, meta.max_rank())))
+            .or_else(|| extra_mastery_spec(path));
+        let Some((category, max_rank)) = spec else {
+            continue;
+        };
+        let Some(rank) = mastery_rank(category, *xp, max_rank) else {
+            continue;
+        };
+        // Weapons give 100 mastery per level, everything else (frames, companions, vehicles,
+        // Necramechs, K-Drives, Plexus) gives 200.
+        let per_rank = if category == Category::Weapon {
+            100
+        } else {
+            200
+        };
+        equipment_xp += u64::from(rank * per_rank);
+        items.insert(
+            path.clone(),
+            ItemLevel {
+                rank,
+                max_rank,
+                xp_left: per_rank * max_rank.saturating_sub(rank),
+            },
+        );
+    }
+    (items, equipment_xp)
 }
 
 #[tauri::command]
@@ -177,41 +220,14 @@ pub async fn get_mastery_progress(
             return Ok(MasteryProgressView {
                 synced_unix: None,
                 mastery_rank: None,
+                equipment_xp: 0,
                 items: BTreeMap::new(),
                 intrinsics: None,
                 star_chart: None,
                 star_chart_error: None,
             });
         };
-        let mut items = BTreeMap::new();
-        if let Some(catalog) = catalog {
-            for (path, xp) in &saved.xp {
-                let Some(metadata) = catalog.resolve(path).filter(|meta| meta.masterable()) else {
-                    continue;
-                };
-                let Some(category) = metadata.category() else {
-                    continue;
-                };
-                let max_rank = metadata.max_rank();
-                let Some(rank) = mastery_rank(category, *xp, max_rank) else {
-                    continue;
-                };
-                // Weapons give 100 mastery per level, everything else 200.
-                let per_rank = if category == Category::Weapon {
-                    100
-                } else {
-                    200
-                };
-                items.insert(
-                    path.clone(),
-                    ItemLevel {
-                        rank,
-                        max_rank,
-                        xp_left: per_rank * max_rank.saturating_sub(rank),
-                    },
-                );
-            }
-        }
+        let (items, equipment_xp) = equipment_levels(&saved.xp, catalog.as_deref());
         let (star_chart, star_chart_error) = match chart(&app_data) {
             Ok(chart) if !chart.is_empty() => (Some(chart.progress(&saved.progress)), None),
             Ok(_) => (
@@ -223,6 +239,7 @@ pub async fn get_mastery_progress(
         Ok(MasteryProgressView {
             synced_unix: Some(saved.synced_unix),
             mastery_rank: saved.progress.mastery_rank,
+            equipment_xp,
             items,
             intrinsics: Some(warframe_acquisition::intrinsics(&saved.progress)),
             star_chart,
@@ -231,4 +248,53 @@ pub async fn get_mastery_progress(
     })
     .await
     .map_err(|_| "mastery task failed".to_owned())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn counts_plexus_venari_amps_kitguns_kdrives_and_necramechs() {
+        let xp: BTreeMap<String, u64> = [
+            // Railjack Plexus: 200/rank × 30 = 6,000
+            (
+                "/Lotus/Types/Game/CrewShip/RailJack/DefaultHarness".into(),
+                900_000,
+            ),
+            // Venari Prime: 200/rank × 30 = 6,000
+            (
+                "/Lotus/Powersuits/Khora/Kavat/KhoraPrimeKavatPowerSuit".into(),
+                900_000,
+            ),
+            // Cantic Prism (Amp): 100/rank × 30 = 3,000
+            (
+                "/Lotus/Weapons/Corpus/OperatorAmplifiers/Set1/Barrel/CorpAmpSet1BarrelPartA"
+                    .into(),
+                450_000,
+            ),
+            // Sporelacer (Infested Kitgun): 100/rank × 30 = 3,000
+            (
+                "/Lotus/Weapons/Infested/Pistols/InfKitGun/Barrels/InfBarrelEgg/InfModularBarrelEggPart"
+                    .into(),
+                450_000,
+            ),
+            // K-Drive deck at rank 18 (338,667 affinity on 1000*r^2 curve): 18 × 200 = 3,600
+            (
+                "/Lotus/Types/Vehicles/Hoverboard/HoverboardParts/PartComponents/HoverboardCorpusA/HoverboardCorpusADeck"
+                    .into(),
+                338_667,
+            ),
+            // Voidrig Necramech at rank 40 (1,600,000 affinity): 40 × 200 = 8,000
+            (
+                "/Lotus/Powersuits/EntratiMech/NechroTech".into(),
+                1_600_000,
+            ),
+        ]
+        .into_iter()
+        .collect();
+        let (items, total) = equipment_levels(&xp, None);
+        assert_eq!(items.len(), 6);
+        assert_eq!(total, 6_000 + 6_000 + 3_000 + 3_000 + 3_600 + 8_000);
+    }
 }

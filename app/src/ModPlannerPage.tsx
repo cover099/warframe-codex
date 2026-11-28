@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { getModPlanner, type AppView, type ModInfo, type ModPlannerView } from './backend'
+import { WikiGuide } from './FoundryPage'
 
 type Filter = 'all' | 'notmaxed' | 'owned' | 'missing'
 const PAGE = 96
@@ -32,6 +33,7 @@ export default function ModPlannerPage({ view }: { view: AppView }) {
   const [search, setSearch] = useState('')
   const [shown, setShown] = useState(PAGE)
   const [plan, setPlan] = useState<string[]>(readPlan)
+  const [selected, setSelected] = useState<string | null>(null)
 
   useEffect(() => {
     let active = true
@@ -91,6 +93,7 @@ export default function ModPlannerPage({ view }: { view: AppView }) {
   const planCredits = creditsFor(planEndo)
   const endo = data?.endo ?? null
   const credits = data?.credits ?? null
+  const chosen = useMemo(() => rows.find(row => row.mod.unique_name === selected) ?? null, [rows, selected])
 
   function toggle(path: string) {
     const next = plan.includes(path) ? plan.filter(entry => entry !== path) : [...plan, path]
@@ -123,25 +126,39 @@ export default function ModPlannerPage({ view }: { view: AppView }) {
         </div>
         <p className="register-line">{data ? `${visible.length.toLocaleString()} mods` : 'Loading mods…'}</p>
         <ul className="af-grid">
-          {visible.slice(0, shown).map(row => <li key={row.mod.unique_name} className="af-card">
+          {visible.slice(0, shown).map(row => <li key={row.mod.unique_name} className={selected === row.mod.unique_name ? 'af-card mod-card current' : 'af-card mod-card'}>
             <button type="button" className="af-star" aria-pressed={plan.includes(row.mod.unique_name)} aria-label={`Plan ${row.mod.name}`} onClick={() => toggle(row.mod.unique_name)}>{plan.includes(row.mod.unique_name) ? '★' : '☆'}</button>
-            {row.mod.image && <img src={row.mod.image} alt="" loading="lazy"/>}
-            <h3>{row.mod.name}</h3>
-            <span className="af-sub">{row.mod.kind}, {row.mod.rarity}</span>
-            {row.copies > 0
-              ? <span className="af-tag good">✓ Owned, {row.copies} {row.copies === 1 ? 'copy' : 'copies'}</span>
-              : <span className="af-tag warn">Not owned</span>}
-            <div className="af-rows">
-              <span>{row.copies > 0 ? `Rank ${row.rank} / ${row.mod.max_rank}` : `Max rank ${row.mod.max_rank}`}</span>
-              <div className="af-bar"><span style={{ width: `${row.rank / row.mod.max_rank * 100}%` }}/></div>
-              <span>{row.endo === 0 && row.copies > 0 ? 'Max rank owned' : `${row.endo.toLocaleString()} Endo to max`}</span>
-              <span>{row.credits.toLocaleString()} credits to max</span>
-            </div>
+            <button type="button" className="mod-card-body" aria-pressed={selected === row.mod.unique_name} onClick={() => setSelected(current => current === row.mod.unique_name ? null : row.mod.unique_name)}>
+              {row.mod.image && <img src={row.mod.image} alt="" loading="lazy"/>}
+              <h3>{row.mod.name}</h3>
+              <span className="af-sub">{row.mod.kind}, {row.mod.rarity}</span>
+              {row.copies > 0
+                ? <span className="af-tag good">✓ Owned, {row.copies} {row.copies === 1 ? 'copy' : 'copies'}</span>
+                : <span className="af-tag warn">Not owned</span>}
+              <div className="af-rows">
+                <span>{row.copies > 0 ? `Rank ${row.rank} / ${row.mod.max_rank}` : `Max rank ${row.mod.max_rank}`}</span>
+                <div className="af-bar"><span style={{ width: `${row.copies === 0 ? 0 : row.mod.max_rank > 0 ? row.rank / row.mod.max_rank * 100 : 100}%` }}/></div>
+                <span>{row.endo === 0 && row.copies > 0 ? 'Max rank owned' : `${row.endo.toLocaleString()} Endo to max`}</span>
+                <span>{row.credits.toLocaleString()} credits to max</span>
+              </div>
+              <span className="af-sub">How to get ›</span>
+            </button>
           </li>)}
         </ul>
         {visible.length > shown && <button type="button" className="stamp af-more" onClick={() => setShown(shown + PAGE)}>Show more ({visible.length - shown} left)</button>}
       </div>
-      <aside className="af-side" aria-label="Your upgrade plan">
+      <aside className="af-side" aria-label="Mod details and upgrade plan">
+        {chosen && <section className="mod-detail" aria-label={chosen.mod.name}>
+          <div className="riven-detail-head">
+            {chosen.mod.image ? <img src={chosen.mod.image} alt=""/> : <span/>}
+            <div>
+              <h2>{chosen.mod.name}</h2>
+              <p className="af-sub">{chosen.mod.kind}, {chosen.mod.rarity}{chosen.copies > 0 ? ` · Rank ${chosen.rank}/${chosen.mod.max_rank} (${chosen.copies} held)` : ' · Not owned'}</p>
+            </div>
+            <button type="button" className="riven-close" aria-label="Close mod details" onClick={() => setSelected(null)}>×</button>
+          </div>
+          <WikiGuide key={chosen.mod.name} title={chosen.mod.name} heading="How to get" empty="The wiki has no how-to-get section for this mod." compact/>
+        </section>}
         <h2>Your upgrade plan <small className="af-sub">{planned.length}</small></h2>
         {planned.length === 0
           ? <p className="prose">Star mods to plan their max-rank upgrades.</p>

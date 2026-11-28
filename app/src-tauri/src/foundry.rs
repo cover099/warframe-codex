@@ -298,6 +298,8 @@ pub struct SourcesView {
     market_name: Option<String>,
     /// What the part sold for on the last day of trades.
     platinum: Option<u32>,
+    /// Vendors, syndicates, Market or Dojo labs that sell this blueprint/part/item directly.
+    offers: Vec<warframe_acquisition::Offer>,
     relics: Vec<RelicOption>,
     missions: Vec<warframe_acquisition::MissionSource>,
 }
@@ -320,8 +322,9 @@ pub async fn get_foundry_sources(
             .sources(&item_path)
             .ok_or("that item is not in the catalog")?;
         let relic_table = relics(&app_data);
+        let shop_table = shops(&app_data, &catalog);
         let (_, relics_held, _) = holdings(&shared)?;
-        Ok(sources
+        let mut views: Vec<SourcesView> = sources
             .into_iter()
             .map(|component: ComponentSources| {
                 let mut relics: Vec<RelicOption> = component
@@ -346,11 +349,16 @@ pub async fn get_foundry_sources(
                         .then(b.chances[3].total_cmp(&a.chances[3]))
                         .then(a.relic.cmp(&b.relic))
                 });
+                let offers = shop_table
+                    .as_deref()
+                    .map(|table| table.offers(&component.path).to_vec())
+                    .unwrap_or_default();
                 SourcesView {
                     platinum: component
                         .market_name
                         .as_deref()
                         .and_then(|name| prices.as_ref().and_then(|prices| prices.price_for(name))),
+                    offers,
                     path: component.path,
                     name: component.name,
                     market_name: component.market_name,
@@ -358,7 +366,26 @@ pub async fn get_foundry_sources(
                     missions: component.missions,
                 }
             })
-            .collect())
+            .collect();
+        // Whole items bought directly from a vendor (e.g. Coda weapons from Eleanor, Tenet melees
+        // from Ergo Glast) have no crafting components, so expose their vendor offers directly.
+        if views.is_empty()
+            && let Some(offers) = shop_table
+                .as_deref()
+                .map(|table| table.offers(&item_path).to_vec())
+                .filter(|offers| !offers.is_empty())
+        {
+            views.push(SourcesView {
+                path: item_path,
+                name: "Whole item".to_owned(),
+                market_name: None,
+                platinum: None,
+                offers,
+                relics: Vec::new(),
+                missions: Vec::new(),
+            });
+        }
+        Ok(views)
     })
     .await
     .map_err(|_| "foundry task failed".to_owned())?
@@ -475,10 +502,10 @@ pub async fn get_wiki_guide(
 
 const SYNDICATES_FILE: &str = "export-syndicates.json";
 const VENDORS_FILE: &str = "export-vendors.json";
-/// File stamps of the two exports, and the shops built from them.
+/// File stamps of the syndicate, vendor and recipe exports, and the shops built from them.
 type ShopCache = Mutex<
     Option<(
-        (Option<SystemTime>, Option<SystemTime>),
+        (Option<SystemTime>, Option<SystemTime>, Option<SystemTime>),
         Arc<warframe_acquisition::Shops>,
     )>,
 >;
@@ -511,6 +538,7 @@ fn weekly_export(app_data: &Path, file: &str, url: &str) -> Option<SystemTime> {
 
 /// Every shop, from the syndicate and vendor exports plus the catalogue's credit blueprints.
 fn shops(app_data: &Path, catalog: &FoundryCatalog) -> Option<Arc<warframe_acquisition::Shops>> {
+    let recipes = part_recipes(app_data);
     let stamps = (
         weekly_export(
             app_data,
@@ -522,6 +550,9 @@ fn shops(app_data: &Path, catalog: &FoundryCatalog) -> Option<Arc<warframe_acqui
             VENDORS_FILE,
             warframe_acquisition::EXPORT_VENDORS_URL,
         ),
+        fs::metadata(app_data.join(RECIPES_FILE))
+            .and_then(|meta| meta.modified())
+            .ok(),
     );
     let mut cache = SHOPS.lock().ok()?;
     if let Some((cached, shops)) = cache.as_ref()
@@ -536,7 +567,10 @@ fn shops(app_data: &Path, catalog: &FoundryCatalog) -> Option<Arc<warframe_acqui
     })
     .ok()?;
     for (blueprint, credits) in catalog.credit_blueprints() {
-        shops.add_market(blueprint.to_owned(), credits);
+        let excluded = recipes
+            .as_deref()
+            .is_some_and(|recipes| recipes.is_excluded_from_market(blueprint));
+        shops.add_credit_blueprint(blueprint.to_owned(), credits, excluded);
     }
     let shops = Arc::new(shops);
     *cache = Some((stamps, Arc::clone(&shops)));

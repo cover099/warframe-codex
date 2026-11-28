@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { getFoundry, getFoundrySources, type ComponentSourcesView, type FoundryEntry } from './backend'
 import { useFarmList } from './farmList'
+import { formatOfferLine } from './foundryOffers'
 import { WikiGuide } from './FoundryPage'
 
 const IMAGE_BASE = 'https://raw.githubusercontent.com/WFCD/warframe-items/master/data/img/'
@@ -82,14 +83,14 @@ function FarmItem({ item, onOpen, onRemove }: { item: FoundryEntry; onOpen: () =
   const missing = item.components.filter(part => part.role !== 'resource' && part.held < part.needed)
 
   useEffect(() => {
-    if (done || missing.length === 0) return
+    if (done || (item.craftable && missing.length === 0)) return
     let active = true
     Promise.resolve().then(() => getFoundrySources(item.path)).then(next => { if (active) setSources(next) }).catch(() => {})
     return () => { active = false }
     // The parts missing only change with a new sync, which reloads the page.
-  }, [item.path, done, missing.length])
+  }, [item.path, item.craftable, done, missing.length])
 
-  // Where a part comes from, in one short line: the best relic you hold, else the best drop.
+  // Where a part comes from, in one short line: the best relic you hold, a direct vendor/lab, or the best drop.
   const where = (path: string) => {
     const source = sources?.find(entry => entry.path === path)
     if (!source) return null
@@ -98,19 +99,21 @@ function FarmItem({ item, onOpen, onRemove }: { item: FoundryEntry; onOpen: () =
     const relic = [...source.relics].sort((a, b) => Number(a.vaulted) - Number(b.vaulted) || b.chances[0] - a.chances[0])[0]
     const mission = [...source.missions].sort((a, b) => b.chance - a.chance)[0]
     const bits = [
+      source.offers[0] && formatOfferLine(source.offers[0]),
       mission && `${mission.location} (${mission.chance}%)`,
       relic && `${relic.relic}${relic.vaulted ? ' (vaulted)' : ''}`,
       source.platinum !== null && `about ${source.platinum}p on the market`,
     ].filter(Boolean)
     return bits.length ? bits.join(' · ') : null
   }
+  const wholeOffer = !item.craftable ? sources?.find(entry => entry.path === item.path)?.offers[0] : undefined
 
   return <li className={done ? 'farm-item done' : 'farm-item'}>
     <div className="farm-item-head">
       {item.image_name && <img src={IMAGE_BASE + item.image_name} alt="" loading="lazy"/>}
       <div>
         <h3>{item.name}</h3>
-        <span className="af-sub">{done ? (item.mastered ? 'Mastered: done' : 'Built: level it to master') : item.ready ? 'Ready to build' : `${item.missing_parts} parts, ${item.missing_resources} resources missing`}</span>
+        <span className="af-sub">{done ? (item.mastered ? 'Mastered: done' : 'Built: level it to master') : !item.craftable ? (wholeOffer ? formatOfferLine(wholeOffer) : 'Not crafted: see how to get') : item.ready ? 'Ready to build' : `${item.missing_parts} parts, ${item.missing_resources} resources missing`}</span>
       </div>
       <div className="farm-item-actions">
         <button type="button" className="stamp" onClick={onOpen}>Open in Foundry</button>

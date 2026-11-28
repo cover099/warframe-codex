@@ -4,7 +4,8 @@ import { openUrl } from '@tauri-apps/plugin-opener'
 import { FoundryVendors } from './FoundryVendors'
 import type { FoundryFocus } from './MasteryPage'
 import { useFarmList } from './farmList'
-import { getFoundry, getFoundrySources, getPartSellers, getWikiGuide, type PartSellers, type ComponentSourcesView, type FoundryEntry, type GuidePoint, type Ingredient, type WikiGuideView, type ComponentStatus, type FoundryItem, type FoundryTab, type FoundryView } from './backend'
+import { formatOfferCost } from './foundryOffers'
+import { getFoundry, getFoundrySources, getPartSellers, getWikiGuide, type PartSellers, type ComponentSourcesView, type FoundryEntry, type GuidePoint, type Ingredient, type PartRecipeStatus, type WikiGuideView, type ComponentStatus, type FoundryItem, type FoundryTab, type FoundryView } from './backend'
 
 const IMAGE_BASE = 'https://raw.githubusercontent.com/WFCD/warframe-items/master/data/img/'
 const PAGE_SIZE = 60
@@ -233,6 +234,11 @@ function FoundryDetail({ item, onClose }: { item: FoundryEntry; onClose: () => v
       .catch(reason => { if (active) setSourceError(String(reason)) })
     return () => { active = false }
   }, [item.path])
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
 
   return <aside className="riven-detail foundry-detail" aria-label={item.name}>
     <div className="riven-detail-head">
@@ -258,12 +264,24 @@ function FoundryDetail({ item, onClose }: { item: FoundryEntry; onClose: () => v
       empty={item.prime && item.craftable ? 'Drops from relics: open a part below to see which ones.' : 'The wiki has no how-to-get section for this item.'}
     />
 
+    {!item.craftable && (() => {
+      const whole = sources?.find(entry => entry.path === item.path && entry.offers.length > 0)
+      return whole ? <section className="foundry-totals" aria-label="Where to buy">
+        <h3 className="foundry-subhead">Available from</h3>
+        <ul className="foundry-offers">
+          {whole.offers.map((offer, index) => <li key={`${offer.vendor}-${index}`}>
+            <span>{offer.vendor}</span><b>{formatOfferCost(offer)}</b>
+          </li>)}
+        </ul>
+      </section> : null
+    })()}
+
     {item.craftable && <h3 className="foundry-subhead">Components</h3>}
     <ul className="foundry-components">
       {item.components.map(component => {
         const short = component.held < component.needed
         const source = sources?.find(entry => entry.path === component.path)
-        const hasSources = !!source && (source.relics.length > 0 || source.missions.length > 0 || source.platinum !== null)
+        const hasSources = !!source && (source.offers.length > 0 || source.relics.length > 0 || source.missions.length > 0 || source.platinum !== null)
         const expanded = open === component.path
         return <li key={component.path} className={short ? 'short' : 'have'}>
           <button type="button" className="foundry-component" aria-expanded={expanded} onClick={() => setOpen(current => current === component.path ? null : component.path)}>
@@ -271,7 +289,7 @@ function FoundryDetail({ item, onClose }: { item: FoundryEntry; onClose: () => v
             <span className="foundry-component-name">{component.name}</span>
             <b>{component.held.toLocaleString()}/{component.needed.toLocaleString()}</b>
           </button>
-          {component.recipe && <PartRecipe recipe={component.recipe} needed={component.needed}/>}
+          {component.recipe && <PartRecipe recipe={component.recipe} needed={component.needed} showBuilt={component.role !== 'resource'}/>}
           {expanded && <div className="foundry-sources">
             {short && component.tradable && component.role !== 'resource' && <Sellers path={component.path} missing={component.needed - component.held}/>}
             {!sources
@@ -285,7 +303,7 @@ function FoundryDetail({ item, onClose }: { item: FoundryEntry; onClose: () => v
 
     {item.total_resources.length > 0 && <section className="foundry-totals" aria-label="Total resources">
       <h3 className="foundry-subhead">Total resources</h3>
-      <p className="book-note">The build plus every part still to craft from its blueprint, {item.total_credits.toLocaleString()} credits in all.</p>
+      <p className="book-note">The build plus every part and crafted resource still to craft, {item.total_credits.toLocaleString()} credits in all.</p>
       <ul>{item.total_resources.map(ingredient => <IngredientRow key={ingredient.path} ingredient={ingredient}/>)}</ul>
     </section>}
   </aside>
@@ -295,6 +313,11 @@ function Sources({ source }: { source: ComponentSourcesView }) {
   const [allRelics, setAllRelics] = useState(false)
   const relics = allRelics ? source.relics : source.relics.slice(0, 6)
   return <>
+    {source.offers.length > 0 && <ul className="foundry-offers" aria-label="Vendors">
+      {source.offers.map((offer, index) => <li key={`${offer.vendor}-${index}`}>
+        <span>{offer.vendor}</span><b>{formatOfferCost(offer)}</b>
+      </li>)}
+    </ul>}
     {source.platinum !== null && <p className="foundry-price">Sold for about <b>{source.platinum}p</b> on warframe.market</p>}
     {source.relics.length > 0 && <table className="foundry-relics">
       <thead><tr><th scope="col">Relic</th><th scope="col">Intact</th><th scope="col">Radiant</th><th scope="col">You have</th></tr></thead>
@@ -358,19 +381,31 @@ export function WikiGuide({ title, heading, empty, compact = false }: { title: s
   </section>
 }
 
-/** What crafting a part from its blueprint takes, or that it is already built. */
-function PartRecipe({ recipe, needed }: { recipe: { built: number; credits: number; ingredients: Ingredient[] }; needed: number }) {
-  if (recipe.built >= needed) return <p className="part-recipe built">Built</p>
-  return <ul className="part-recipe" aria-label="Crafting the part takes">
+/** What crafting a part, sub-item or crafted resource takes, expanding nested recipes recursively. */
+function PartRecipe({ recipe, needed, showBuilt = true, nested = false }: { recipe: PartRecipeStatus; needed: number; showBuilt?: boolean; nested?: boolean }) {
+  if (recipe.batches === 0 || recipe.built >= needed) {
+    return showBuilt && !nested ? <p className="part-recipe built">Built</p> : null
+  }
+  const craftNote = recipe.yield_count > 1
+    ? `Craft ${recipe.batches}× (makes ${(recipe.batches * recipe.yield_count).toLocaleString()})`
+    : recipe.batches > 1
+      ? `Craft ${recipe.batches}×`
+      : null
+  return <ul className={nested ? 'part-recipe nested' : 'part-recipe'} aria-label="Crafting takes">
+    {craftNote && <li className="part-craft-note"><span>{craftNote}</span></li>}
     {recipe.ingredients.map(ingredient => <IngredientRow key={ingredient.path} ingredient={ingredient}/>)}
-    <li className="enough"><span>Credits</span><b>{(recipe.credits * (needed - recipe.built)).toLocaleString()}</b></li>
+    {recipe.credits > 0 && <li className="part-credits"><span>Credits</span><b>{(recipe.credits * recipe.batches).toLocaleString()}</b></li>}
   </ul>
 }
 
 function IngredientRow({ ingredient }: { ingredient: Ingredient }) {
-  return <li className={ingredient.held >= ingredient.needed ? 'enough' : 'short'}>
-    <span>{ingredient.name}</span>
-    <b>{ingredient.held.toLocaleString()}/{ingredient.needed.toLocaleString()}</b>
+  const hasNested = !!ingredient.recipe && ingredient.recipe.batches > 0
+  return <li className={`${ingredient.held >= ingredient.needed ? 'enough' : 'short'}${hasNested ? ' has-nested' : ''}`}>
+    <div className="ingredient-line">
+      <span>{ingredient.name}</span>
+      <b>{ingredient.held.toLocaleString()}/{ingredient.needed.toLocaleString()}</b>
+    </div>
+    {hasNested && ingredient.recipe && <PartRecipe recipe={ingredient.recipe} needed={ingredient.needed} showBuilt={false} nested/>}
   </li>
 }
 

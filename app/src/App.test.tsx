@@ -1093,7 +1093,7 @@ describe('MVP desktop interface', () => {
         entry({ path: '/Lotus/VaubanPrime', name: 'Vauban Prime', tab: 'warframe', xp_per_rank: 200, missing_parts: 1, plat_to_finish: 30 }),
       ],
     })
-    backend.getMasteryProgress.mockResolvedValue({ synced_unix: 1, mastery_rank: 30, items: {}, intrinsics: null, star_chart: null, star_chart_error: null })
+    backend.getMasteryProgress.mockResolvedValue({ synced_unix: 1, mastery_rank: 30, equipment_xp: 2_260_000, items: {}, intrinsics: null, star_chart: null, star_chart_error: null })
     render(<App />)
     await screen.findByRole('heading', { name: 'Your collection' })
     await userEvent.click(screen.getByRole('button', { name: 'Mastery helper' }))

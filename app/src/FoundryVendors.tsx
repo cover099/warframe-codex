@@ -75,7 +75,6 @@ export function FoundryVendors({ onOpenItem }: { onOpenItem: (path: string) => v
               </button>
             </li>)}
         </ul>
-        {chosen.currency.kind === 'credits' && <p className="book-note">Credit blueprints come from the Market or a dojo lab; the item's how-to-get says which.</p>}
       </aside>}
     </div>
   </div>

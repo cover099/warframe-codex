@@ -182,13 +182,13 @@ export interface MissingNode { name: string; junction: boolean; xp: number; norm
 export interface PlanetProgress { planet: string; done: number; steel_done: number; total: number; xp: number; steel_xp: number; max_xp: number; missing: MissingNode[] }
 export interface StarChartView { done: number; steel_done: number; total: number; xp: number; steel_xp: number; max_xp: number; planets: PlanetProgress[] }
 export interface IntrinsicsView { railjack: Array<{ name: string; rank: number }>; drifter: Array<{ name: string; rank: number }>; xp: number; max_xp: number }
-export interface MasteryProgressView { synced_unix: number | null; mastery_rank: number | null; items: Record<string, ItemLevel>; intrinsics: IntrinsicsView | null; star_chart: StarChartView | null; star_chart_error: string | null }
+export interface MasteryProgressView { synced_unix: number | null; mastery_rank: number | null; equipment_xp: number; items: Record<string, ItemLevel>; intrinsics: IntrinsicsView | null; star_chart: StarChartView | null; star_chart_error: string | null }
 export const getMasteryProgress = () => invoke<MasteryProgressView>('get_mastery_progress')
 
 export type ComponentRole = 'blueprint' | 'part' | 'item' | 'resource'
-export interface Ingredient { path: string; name: string; needed: number; held: number }
-/** A crafted part's own recipe: `needed` covers only the copies still to build from a blueprint. */
-export interface PartRecipeStatus { built: number; credits: number; ingredients: Ingredient[] }
+export interface Ingredient { path: string; name: string; needed: number; held: number; recipe?: PartRecipeStatus | null }
+/** A crafted part, sub-item or crafted resource's own recipe: `needed` covers only batches still to craft. */
+export interface PartRecipeStatus { built: number; yield_count: number; batches: number; credits: number; ingredients: Ingredient[] }
 export interface ComponentStatus { path: string; name: string; role: ComponentRole; needed: number; held: number; image_name: string | null; tradable: boolean; recipe: PartRecipeStatus | null }
 export type FoundryTab = 'warframe' | 'primary' | 'secondary' | 'melee' | 'companion' | 'archwing' | 'other'
 export interface FoundryItem { path: string; name: string; tab: FoundryTab; prime: boolean; vaulted: boolean; image_name: string | null; mastery_req: number; credits: number; total_credits: number; owned: boolean; mastered: boolean; rank: number | null; max_rank: number; xp_per_rank: number; craftable: boolean; ready: boolean; missing_parts: number; missing_resources: number; components: ComponentStatus[]; total_resources: Ingredient[] }
@@ -197,7 +197,8 @@ export interface FoundryEntry extends FoundryItem { plat_to_finish: number | nul
 export interface FoundryView { catalog_ready: boolean; holdings_known: boolean; part_recipes: boolean; items: FoundryEntry[] }
 /** Chances are percent at Intact, Exceptional, Flawless, Radiant; 0 where the relic does not list it. */
 export interface RelicOption { relic: string; chances: [number, number, number, number]; vaulted: boolean | null; held: number }
-export interface ComponentSourcesView { path: string; name: string; market_name: string | null; platinum: number | null; relics: RelicOption[]; missions: Array<{ location: string; chance: number }> }
+export interface VendorOffer { vendor: string; currency: VendorCurrency; cost: number; credits: number; rank: number | null; rotating: boolean }
+export interface ComponentSourcesView { path: string; name: string; market_name: string | null; platinum: number | null; offers: VendorOffer[]; relics: RelicOption[]; missions: Array<{ location: string; chance: number }> }
 export const getFoundry = () => invoke<FoundryView>('get_foundry')
 export const getFoundrySources = (itemPath: string) => invoke<ComponentSourcesView[]>('get_foundry_sources', { itemPath })
 

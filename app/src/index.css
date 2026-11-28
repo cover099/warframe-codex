@@ -71,7 +71,7 @@ body {
   margin: 0;
   min-width: 20rem;
   min-height: 100vh;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 html.overlay-mode body { background-image: none; }
 
