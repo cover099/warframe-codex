@@ -1,5 +1,5 @@
-/* AlecaFrame-style layer, loaded after App.css. Navy panels, rounded cards, a grouped left sidebar,
-   a violet highlight for the current choice, and plain sentence-case text. App.css keeps the
+/* Visual theme layer, loaded after App.css. Navy panels, rounded cards, a grouped left sidebar,
+   a teal highlight for the current choice, and plain sentence-case text. App.css keeps the
    layout of each page; this file only changes how it looks. */
 
 body { background: var(--touchstone); font-size: 15px; }
@@ -56,7 +56,7 @@ body { background: var(--touchstone); font-size: 15px; }
 }
 .side-nav .punch:hover { background: var(--card); color: var(--platinum); }
 .side-nav .punch.struck {
-  background: linear-gradient(90deg, var(--accent), #7b4fe6); border-color: var(--accent-bright);
+  background: linear-gradient(90deg, var(--accent), var(--accent-end)); border-color: var(--accent-bright);
   color: #fff;
 }
 .side-nav .punch:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 1px; background: var(--card); }
@@ -95,7 +95,7 @@ h2.mark, .mark-head h2 { font-size: 1.25rem; }
 }
 .stamp:hover:not(:disabled) { background: var(--accent); border-color: var(--accent-bright); color: #fff; }
 
-/* Filter rows (All / Warframe / Primary …): separate rounded chips, violet when chosen. */
+/* Filter rows (All / Warframe / Primary …): separate rounded chips, teal when chosen. */
 .tally { flex-wrap: wrap; gap: .3rem; }
 .tally button {
   padding: .45rem .8rem; border: 1px solid transparent; border-radius: var(--radius-sm);
@@ -144,7 +144,7 @@ select {
 }
 .riven-grid, .foundry-grid { gap: .6rem; }
 
-/* Summary figures as their own tiles, like AlecaFrame's stat boxes. */
+/* Summary figures as their own stat tiles. */
 .assay-band { gap: .6rem; border: 0; }
 .band-cell, .band-cell + .band-cell {
   padding: .8rem 1rem; border: 1px solid var(--rule); background: var(--card);
@@ -169,7 +169,7 @@ select {
 .assay-state-text { gap: .1rem; }
 .date-letter { padding: 0; border: 0; font-size: .76rem; letter-spacing: normal; color: var(--platinum-deep); }
 
-/* Inventory: separate cards with the art on top, like AlecaFrame's resource grid. */
+/* Inventory: separate cards with the art on top. */
 .collection-grid {
   grid-template-columns: repeat(auto-fill, minmax(min(12.5rem, 100%), 1fr));
   gap: .6rem; border: 0;
@@ -197,7 +197,7 @@ select {
 .shield-face b { display: none; }
 .register-bar { border-bottom: 0; padding-bottom: .2rem; font-size: .82rem; }
 
-/* Arbitrations: three cards across the top, like AlecaFrame. */
+/* Arbitrations: three summary cards across the top. */
 .arby-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .7rem; }
 .arby-card {
   display: grid; gap: .25rem; align-content: start; padding: 1rem 1.1rem;
@@ -226,7 +226,7 @@ select {
 .foundry-card [class*="badge"], .foundry-card [class*="tag"], .foundry-badges > * { border-radius: 5px; }
 .display-switch, .display-track { border-radius: 999px; }
 
-/* Foundry with the timers panel on its right, like AlecaFrame. */
+/* Foundry with the timers panel on its right. */
 .with-timers { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; gap: 1.2rem; align-items: start; }
 .timers {
   position: sticky; top: 52px; display: grid; gap: .7rem; max-height: calc(100vh - 70px); overflow-y: auto;
@@ -319,6 +319,19 @@ select {
 .foundry-offers { list-style: none; margin: 0 0 .35rem; padding: 0; display: grid; gap: 2px; font-size: 0.84rem; }
 .foundry-offers li { display: flex; justify-content: space-between; gap: .5rem; padding: .2rem .4rem; background: var(--well); border-radius: 5px; color: var(--platinum-dim); }
 .foundry-offers b { font-weight: 500; color: var(--gold); }
+.about-link { padding: 0; border: 0; background: none; color: var(--accent-bright); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.about-link:hover { color: var(--platinum); }
+.about-credits { margin: .25rem 0 0; padding-left: 1.1rem; display: grid; gap: .35rem; color: var(--platinum-dim); font-size: .92rem; line-height: 1.5; }
+.theme-swatches { display: flex; flex-wrap: wrap; gap: .45rem; }
+.theme-swatch {
+  display: inline-flex; align-items: center; gap: .5rem; padding: .45rem .75rem;
+  border: 1px solid var(--rule-control); border-radius: var(--radius-sm);
+  background: var(--card); color: var(--platinum-dim); font-size: .86rem; font-weight: 500; cursor: pointer;
+}
+.theme-swatch:hover { background: var(--card-hover); color: var(--platinum); border-color: var(--rule-bright); }
+.theme-swatch[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-bright); color: #fff; }
+.theme-dots { display: inline-flex; gap: 3px; }
+.theme-dots i { width: .65rem; height: .65rem; border-radius: 50%; border: 1px solid rgb(255 255 255 / 22%); }
 .af-star { justify-self: end; margin: -.4rem -.3rem -.6rem 0; padding: .2rem; border: 0; background: none; color: var(--platinum-deep); cursor: pointer; font-size: 1.1rem; line-height: 1; }
 .af-star[aria-pressed="true"] { color: var(--gold); }
 .af-more { justify-self: center; }

@@ -284,3 +284,49 @@ export function clearUpdateOffered(): void {
     // Removing is best-effort; a stale offer re-checks into place.
   }
 }
+
+export type ThemeId = 'void-teal' | 'orokin-gold' | 'crimson-veil' | 'corpus-blue' | 'emerald-grove'
+
+export interface ThemeOption {
+  id: ThemeId
+  name: string
+  /** Preview dots: [ground, card, accent]. */
+  swatch: [string, string, string]
+}
+
+export const THEMES: readonly ThemeOption[] = [
+  { id: 'void-teal', name: 'Void Teal', swatch: ['#10131b', '#1d2334', '#2ac4c0'] },
+  { id: 'orokin-gold', name: 'Orokin Gold', swatch: ['#12110f', '#221f1a', '#e3bc5b'] },
+  { id: 'crimson-veil', name: 'Red Veil', swatch: ['#131013', '#231c23', '#e85670'] },
+  { id: 'corpus-blue', name: 'Corpus Blue', swatch: ['#0d131d', '#1a2538', '#4da3ff'] },
+  { id: 'emerald-grove', name: 'Silver Grove', swatch: ['#0e1513', '#1c2925', '#3fd191'] },
+]
+
+const THEME_KEY = 'tennoscope.theme'
+
+function isThemeId(value: unknown): value is ThemeId {
+  return typeof value === 'string' && THEMES.some(theme => theme.id === value)
+}
+
+export function readTheme(): ThemeId {
+  try {
+    const stored = localStorage.getItem(THEME_KEY)
+    return isThemeId(stored) ? stored : 'void-teal'
+  } catch {
+    return 'void-teal'
+  }
+}
+
+export function writeTheme(theme: ThemeId): void {
+  try {
+    localStorage.setItem(THEME_KEY, theme)
+  } catch {
+    // A preference that cannot be saved is still applied for this session.
+  }
+}
+
+export function applyTheme(theme: ThemeId): void {
+  if (typeof document === 'undefined') return
+  if (theme === 'void-teal') delete document.documentElement.dataset.theme
+  else document.documentElement.dataset.theme = theme
+}

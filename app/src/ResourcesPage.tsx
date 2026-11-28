@@ -55,7 +55,7 @@ function ResourceInventory({ items, onOpenItem }: { items: CollectionItem[]; onO
 
   return <section className="page" aria-labelledby="resources-title">
     <div className="mark-head">
-      <h1 id="resources-title" className="mark">Resource inventory</h1>
+      <h1 id="resources-title" className="mark">Materials</h1>
       <p className="prose">Every resource you hold, and how many of each the items you have neither built nor mastered still need.</p>
     </div>
     <div className="af-controls">

@@ -1498,7 +1498,7 @@ svg.set-glyph { background: none; fill: currentColor; padding: .125rem; }
 .riven-card:hover { border-color: var(--rule-bright); }
 .riven-card.active { border-color: var(--platinum-deep); background: var(--raised); }
 .riven-title { color: var(--platinum); font-family: var(--face-mark); font-size: 1.05rem; }
-.riven-title b, .riven-detail h2 span { color: #b79cf2; font-weight: 600; }
+.riven-title b, .riven-detail h2 span { color: var(--accent-bright); font-weight: 600; }
 .riven-stats { display: grid; gap: 2px; font-size: 0.85rem; }
 .riven-stat { display: flex; gap: .45rem; align-items: baseline; color: #8fd39a; }
 .riven-stat.curse, .riven-rolls .curse .riven-roll-name { color: var(--oxblood); }
@@ -1545,13 +1545,13 @@ svg.set-glyph { background: none; fill: currentColor; padding: .125rem; }
 .riven-listing-price { font-family: var(--face-register); font-size: 0.9rem; font-weight: 700; color: var(--platinum); }
 .riven-listing-price small { font-size: 0.78rem; color: var(--gold); font-weight: 400; }
 .riven-listing-body { display: grid; gap: 1px; min-width: 0; }
-.riven-listing-name { color: #b79cf2; text-transform: capitalize; }
+.riven-listing-name { color: var(--accent-bright); text-transform: capitalize; }
 .riven-listing-stats { display: flex; flex-wrap: wrap; gap: 0 .6rem; color: #8fd39a; }
 .riven-listing-stats .curse { color: var(--oxblood); }
 .riven-listing-seller { display: grid; grid-template-columns: auto 1fr; gap: 0 .35rem; align-items: center; color: var(--platinum-dim); text-align: right; max-width: 9rem; overflow-wrap: anywhere; }
 .riven-listing-seller small { grid-column: 1 / -1; color: var(--platinum-deep); font-size: 0.82rem; }
 .seller-dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--platinum-deep); }
-.seller-dot.ingame { background: #b79cf2; }
+.seller-dot.ingame { background: var(--good); }
 .seller-dot.online { background: #6fd28a; }
 .riven-unrolled { color: var(--gold); }
 .tally button small { color: var(--platinum-deep); margin-left: .25rem; }
@@ -1703,7 +1703,7 @@ li.have .foundry-component b { color: #6fd28a; }
 .wiki-guide.compact .guide-points { font-size: 0.86rem; }
 .guide-points mark { background: none; padding: 0; font-weight: 600; }
 .key-quest { color: var(--gold); }
-.key-vendor { color: #b79cf2; }
+.key-vendor { color: #67d8d4; }
 .key-resource { color: #6fd2c4; }
 .key-place { color: #8fb4f0; }
 .key-enemy { color: #f08a8a; }
@@ -1754,9 +1754,9 @@ li.have .foundry-component b { color: #6fd28a; }
 
 /* Riven cycle overlay */
 .riven-overlay { display: flex; gap: 12px; justify-content: center; align-items: flex-start; flex-wrap: wrap; padding: 8px; font-family: var(--face-text); }
-.riven-overlay-card { min-width: 300px; padding: 8px 12px; background: rgb(11 12 14 / 88%); border: 1px solid #b79cf2; color: var(--platinum); }
+.riven-overlay-card { min-width: 300px; padding: 8px 12px; background: rgb(11 12 14 / 88%); border: 1px solid #2ac4c0; color: var(--platinum); }
 .riven-overlay-card h2 { margin: 0 0 6px; font-size: 15px; font-family: var(--face-mark); display: flex; gap: 8px; align-items: baseline; }
-.riven-overlay-card h2 small { color: #b79cf2; font-size: 13px; }
+.riven-overlay-card h2 small { color: #67d8d4; font-size: 13px; }
 .riven-overlay-card h2 em { margin-left: auto; font-style: normal; font-size: 12px; color: var(--platinum-dim); }
 .riven-overlay-card ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
 .riven-overlay-card li { display: grid; grid-template-columns: 70px minmax(0, 1fr) 44px 34px; gap: 8px; align-items: center; font-size: 14px; color: #8fd39a; }

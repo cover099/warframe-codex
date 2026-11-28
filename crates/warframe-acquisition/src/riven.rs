@@ -559,7 +559,7 @@ mod tests {
         })
     }
 
-    /// The Exergis from AlecaFrame's own screenshot, taken when its disposition was 1.1:
+    /// A known Exergis riven at disposition 1.1:
     /// +8.8% Toxin (A), +11% Multishot (B), x1.04 Damage to Corpus, rank 0.
     #[test]
     fn reproduces_a_known_riven() {

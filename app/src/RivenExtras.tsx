@@ -2,14 +2,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { getRivenPrices, getRivenWeapons, type AppView, type RivenPrices, type RivenWeapon } from './backend'
 import { ListingTable } from './RivensPage'
 
-/** Veiled stash: the rivens you hold still veiled, by type. */
+/** Veiled rivens: the rivens you hold still veiled, by type. */
 export function VeiledRivensPage({ view }: { view: AppView }) {
   const veiled = view.collection.items.filter(item => item.id.includes('/Randomized/Raw'))
   const total = veiled.reduce((sum, item) => sum + item.quantity, 0)
   const value = veiled.reduce((sum, item) => sum + (item.platinum ?? 0) * item.quantity, 0)
   return <section className="page" aria-labelledby="veiled-title">
     <div className="mark-head">
-      <h1 id="veiled-title" className="mark">Veiled stash</h1>
+      <h1 id="veiled-title" className="mark">Veiled rivens</h1>
       <p className="prose">Veiled rivens you hold, by type, with what each sold for on warframe.market where it has a price.</p>
     </div>
     <div className="af-tiles">
@@ -63,7 +63,7 @@ export function RivenFinderPage() {
 
   return <section className="page" aria-labelledby="finder-title">
     <div className="mark-head">
-      <h1 id="finder-title" className="mark">Riven finder</h1>
+      <h1 id="finder-title" className="mark">Riven price lookup</h1>
       <p className="prose">Pick any weapon to see the cheapest rivens for it on warframe.market.</p>
     </div>
     {error && <p className="error-banner" role="alert">{error}</p>}

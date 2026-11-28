@@ -1,140 +1,105 @@
 <div align="center">
 
-# TennoScope
+# TennoScope Local
 
-**A free and open-source, Rust-based Warframe companion for Linux, Windows and the Steam Deck.
-No Overwolf, no account, no telemetry.**
+**A free, open-source, Rust-based Warframe companion for Linux, Windows and the Steam Deck.
+No Overwolf, no cloud account, no telemetry.**
 
-[![CI](https://github.com/Deftera186/tennoscope/actions/workflows/ci.yml/badge.svg)](https://github.com/Deftera186/tennoscope/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/Deftera186/tennoscope)](https://github.com/Deftera186/tennoscope/releases/latest)
 [![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue.svg)](LICENSE)
-[![Platform: Linux | Windows | Steam Deck](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20Steam%20Deck-informational.svg)](#install)
+[![Platform: Linux | Windows | Steam Deck](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20Steam%20Deck-informational.svg)](#build-and-install)
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust-dea584)](https://www.rust-lang.org/)
 
 </div>
 
-<div align="center">
+TennoScope Local is an expanded fork of [TennoScope](https://github.com/Deftera186/tennoscope) by
+Deftera186. It keeps the original project's **GPL-3.0-only** license, local-first storage, and
+strict read-only design while adding Foundry crafting trees, a Farming list, Mastery tracking,
+Riven grading & overlays, Relics, Arbitrations, world timers, Mod upgrades, Materials & Archon
+shards, daily balance stats, and a background tray / `Alt+O` overlay mode.
 
-## Reward overlay
+---
 
-</div>
+## Features
 
-See platinum and ducats under each reward the moment it appears. TennoScope sees the
-reward arrive in `EE.log`, reads the cards with Tesseract and draws the values under the
-row. With Full access it also marks what you own, what you are missing and what you still
-need for mastery. It prices the whole squad's relic pool using sellers who are in game
-right now, without taking focus from the game.
+- **Foundry & Crafting Trees** — Browse every masterable Warframe, weapon, companion, Archwing,
+  K-Drive, Necramech, Kitgun, Zaw and Operator Amp Prism. Expands nested recipes recursively
+  (Fieldron, Mutagen Mass, Forma, multi-yield refined alloys/gems, sub-parts and consumed items),
+  shows direct Market, Clan Dojo lab, Syndicate and NPC vendor prices, live `warframe.market`
+  sellers with copyable whispers, and condensed how-to-get guides from the Warframe Wiki.
+- **Farming List** — Star items in the Foundry to track missing parts (best held relic, vendor/lab
+  offer, mission drop or market price) and aggregated resource shortfalls in one place.
+- **Mastery Progress** — Tracks Mastery Rank, total Mastery XP across all `XPInfo` equipment
+  (including modular gear, Necramechs, Venari, Amp Prisms, K-Drives and the Railjack Plexus),
+  mastery-granting Star Chart nodes (Normal + Steel Path), Railjack & Drifter Intrinsics, and
+  Quick Wins.
+- **Rivens & Live Overlays** — Unveiled & veiled riven views, stat roll percentages & grades,
+  weapon price lookup, roll planner with trait locking and splicing, plus live OCR overlays for
+  both the riven cycle screen and single rivens opened from chat links.
+- **Void Fissure Reward & Ducat Kiosk Overlays** — Translucent click-through overlays pricing
+  fissure rewards in platinum and ducats (with mastery/ownership marks) and Ducat Kiosk grids.
+- **Relics, Inventory & warframe.market** — Relic expected platinum/ducat values, full collection
+  browser with live order book in the sell form, listing reconciliation, and online presence toggle.
+- **Arbitrations, World Timers, Mod Upgrades, Materials & Stats** — Live arbitration schedule and
+  desktop alerts, world cycles/fissures/resets sidebar beside the Foundry, Mod upgrade planner with
+  wiki guides, Materials & Archon shards overview, and daily Platinum/Ducat/Endo/Credit history.
+- **Background Mode & `Alt+O` Overlay** — Minimizes to the system tray, optional start on login,
+  and a global `Alt+O` shortcut to show/hide the app over Warframe.
 
-![The reward overlay on a Warframe Void Fissure reward screen, with platinum and ducat values and a mastery or ownership mark under each card](docs/screenshots/reward-overlay.png)
+---
 
-<div align="center">
-
-## Ducat Kiosk overlay
-
-</div>
-
-Before you trade a Prime part for ducats, check what it is worth in platinum. TennoScope
-puts a platinum figure on every tile of the grid, carries each pick into the sell list, and
-totals the sell list as it fills. With Full access, tiles for parts of items you have not
-mastered, built or started building read Unmastered beside the price.
-
-![The Ducat Kiosk overlay, with a platinum figure or an Unmastered strip on every Prime part tile, the picked items and their values in a sell list on the right, and a running total at the bottom](docs/screenshots/ducat-kiosk.png)
-
-<div align="center">
-
-## Collection
-
-</div>
-
-Open one screen for gear, Prime parts, relics, resources, blueprints, mods and arcanes.
-Search by name, or filter to owned, mastered or missing gear, to rows you hold more than
-one copy of, to unequipped or unranked copies, or to a minimum price. Full mode synchronizes
-when the game starts; Companion and Overlay keep the last collection visible as a timestamped
-saved snapshot.
-
-![The collection browser, with tracked, mastered and missing counts, a collection worth in platinum and ducats at stake across the top, and platinum and ducat values on every item card](docs/screenshots/collection.png)
-
-See platinum and ducat values side by side, per item and across your collection. Market
-prices come from a daily warframe.market trade summary, served by relics.run, with mods and
-arcanes priced at their actual rank.
-
-Prime parts use Baro Ki'Teer's posted ducat values. Sort by either currency or hide the
-ducat figures when you only care about platinum.
-
-<div align="center">
-
-## warframe.market integration
-
-</div>
-
-Connect warframe.market only if you want to. Once linked, TennoScope flags listings for
-items you no longer own or that oversell what you hold. You can also list, delist and change
-your online status without leaving the app.
-
-![The warframe.market orders page, with the listed platinum total, a count needing attention, the online status buttons, and each sell order with a remove button](docs/screenshots/market-orders.png)
-
-<div align="center">
-
-## You decide what it may touch
-
-</div>
-
-Worried about third-party tools and your Warframe account? Fair. TennoScope asks
-up front: run as a Companion that never looks at the game, add Overlay screen
-reading for the reward advisor, or go Full for automatic inventory sync. Nothing
-starts until you confirm, and no mode ever writes to the game, automates input,
-or sends telemetry. Change your mind later and the lower mode retires everything it
-no longer permits before the switch completes.
-
-![The one-time setup screen, with Companion, Overlay and Full as the three access levels, Full selected, and the list of what Full adds](docs/screenshots/warframe-access.png)
+## Access modes & safety
 
 > [!IMPORTANT]
-> **Choose the access you want before TennoScope observes Warframe.** First run
-> preselects Full and starts no running-game access until you confirm one. Full reads an
-> account ID and a nonce from the Warframe process and sends them to
-> `mobile.warframe.com`'s inventory endpoint and nowhere else. Overlay does not read process
-> memory. TennoScope never writes to the game or automates an action. It is an unofficial
-> project and is not endorsed by Digital Extremes.
+> **TennoScope Local never writes to Warframe, automates input, or sends telemetry.**
+> It is a free, unofficial community project and is **not affiliated with or endorsed by Digital
+> Extremes or AlecaFrame**.
 
-<div align="center">
+First run lets you choose one of three access modes before anything observes the game, and you can
+change modes at any time in **Settings**:
 
-## Install
+- **Companion** — Never inspects Warframe, `EE.log`, or the screen. Uses saved snapshots and
+  reference data only.
+- **Overlay** — Reads `EE.log` and visible screen pixels (via Tesseract OCR) for the Reward, Ducat
+  Kiosk and Riven overlays. Does not read process memory.
+- **Full** — Inherited from upstream TennoScope: performs read-only memory inspection of the
+  Warframe process to read an account ID and nonce, sending them only to `mobile.warframe.com`'s
+  inventory endpoint to synchronize your inventory locally. Read-only process inspection still
+  carries general third-party tool risk under game policies; use Companion or Overlay if you prefer
+  zero process access.
 
-</div>
+---
 
-| System | How |
-| --- | --- |
-| Windows 10 or 11 | [Installer](https://github.com/Deftera186/tennoscope/releases/latest) |
-| Debian, Ubuntu | `sudo apt install tenno-scope` from this project's [APT repository](docs/install.md#debian-ubuntu-fedora) |
-| Fedora | `sudo dnf copr enable deftera/tennoscope && sudo dnf install tennoscope` |
-| Arch-based, incl. Steam Deck | `curl -O https://raw.githubusercontent.com/Deftera186/tennoscope/main/packaging/arch-bin/PKGBUILD && makepkg -si` |
-| Gentoo | `games-util/tennoscope-bin` from the [`deftera`](https://github.com/Deftera186/deftera-overlay) overlay |
-| Any other Linux | [AppImage](https://github.com/Deftera186/tennoscope/releases/latest) |
+## Build and install
 
-- **Windows:** use Borderless display mode in Warframe. Exclusive fullscreen prevents
-  the overlay from appearing. SmartScreen will warn about the unsigned installer; choose
-  "More info", then "Run anyway".
-- **Linux:** Warframe runs through Wine or Proton. The overlays need `tesseract` with
-  English language data, and Wine virtual-desktop mode also needs `xwininfo`. The
-  collection works without either.
-- **Screens:** both readers match the English item names in the catalog, so a
-  non-English Warframe client is not read.
+- **Linux (local user install):**
+  ```bash
+  ./scripts/install-local.sh
+  ```
+  Installs `tennoscope-local` to `~/.local/bin` and registers the desktop launcher for tray,
+  autostart and global shortcut support. Overlays require `tesseract` with English traineddata
+  (and `xwininfo` under Wine virtual desktop).
+- **Windows:** Use Borderless Windowed mode in Warframe (exclusive fullscreen blocks overlays).
+  Build with `cd app && pnpm install --frozen-lockfile && pnpm tauri build`.
+- **Language:** OCR overlays match English item names in the catalog.
 
-Need help with a particular distribution, building from source or process permissions?
-See the [full install guide](docs/install.md).
+See [docs/install.md](docs/install.md) for full dependency and build details.
 
-<div align="center">
+---
 
-## License
+## Credits & license
 
-</div>
+- **License:** [GPL-3.0-only](LICENSE). Forked from
+  [Deftera186/tennoscope](https://github.com/Deftera186/tennoscope); see
+  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- **Warframe Wiki** ([wiki.warframe.com](https://wiki.warframe.com/)) — Condensed how-to-get guides
+  are derived from Warframe Wiki articles under
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+- **WFCD** ([warframe-items](https://github.com/WFCD/warframe-items)) &
+  **[warframestat.us](https://warframestat.us/)** — Item catalog, drop tables, and world timers.
+- **[warframe-public-export-plus](https://github.com/calamity-inc/warframe-public-export-plus)** —
+  Mirrored Digital Extremes public exports (recipes, regions, syndicates, vendors).
+- **[browse.wf](https://browse.wf/)** & **Arbitration Goons** — Arbitration schedule and tier list.
+- **[warframe.market](https://warframe.market/)** — Live orders, riven listings, and trading API.
+- **[relics.run](https://relics.run/)** — Daily warframe.market trade price history.
 
-[GPL-3.0-only](LICENSE). TennoScope is an unofficial project and is not endorsed by
-Digital Extremes. Warframe and its artwork belong to Digital Extremes; see
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
-<p align="center">
-
-[Install guide](docs/install.md) · [Docs](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
-
-</p>
+Warframe and its artwork belong to Digital Extremes.

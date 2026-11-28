@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { getArbitrations, notifyDesktop, type Arbitration } from './backend'
 import { useAlertSettings, wanted } from './arbyAlerts'
 
-/** Alerts & favourites: which arbitrations to be told about, and how early. */
+/** Arbitration alerts: which arbitrations to be told about, and how early. */
 export default function ArbyAlertsPage() {
   const [settings, save] = useAlertSettings()
   const [upcoming, setUpcoming] = useState<Arbitration[]>([])
@@ -17,7 +17,7 @@ export default function ArbyAlertsPage() {
 
   return <section className="page" aria-labelledby="alerts-title">
     <div className="mark-head">
-      <h1 id="alerts-title" className="mark">Alerts &amp; favourites</h1>
+      <h1 id="alerts-title" className="mark">Arbitration alerts</h1>
       <p className="prose">Get a desktop notification before a good arbitration starts. Star nodes on the Schedule page to add favourites. Alerts work while the app is open, even minimised.</p>
     </div>
     <div className="af-tiles">

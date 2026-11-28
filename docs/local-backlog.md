@@ -58,28 +58,25 @@ where known, where to start.
 
 ## Release prep (before uploading publicly)
 
-Only needed if the app is shared. Copying AlecaFrame's look is low risk; these remove any doubt
+Only needed if the app is shared. Copying another tool's layout is low risk; these remove any doubt
 and cover the licences.
 
-- **Rename labels copied word for word from AlecaFrame**: "Unveiled stash", "Veiled stash",
-  "Mastery helper", "Resource inventory", "Alerts & favourites" and similar (`App.tsx` nav groups,
-  page titles).
-- **Shift the accent colour** away from AlecaFrame's violet (`--accent*` in `index.css`), and keep
-  our own name and icon, so it can't be mistaken for AlecaFrame.
-- **Remove AlecaFrame mentions** from code comments (`App.tsx`, `index.css`, `theme.css`,
-  `riven.rs`); nothing on screen should imply a link to them.
-- **GPL-3.0 (inherited from TennoScope)**: keep the licence, publish the source with it, credit the
-  original project (github.com/Deftera186/tennoscope) and note what changed.
-- **Credits on the About page**: wiki.warframe.com (the condensed how-to-get guides are CC BY-SA:
-  needs attribution and a link), browse.wf + Arbitration Goons (arbitration tiers), warframestat.us
-  and WFCD (timers, item data), warframe.market, relics.run (sold prices).
+- ~~Rename copied UI labels~~: renamed in `App.tsx`, `ResourcesPage.tsx`, `RivenExtras.tsx`,
+  `ArbyAlerts.tsx` and `ModPlannerPage.tsx` (2026-11-28).
+- ~~Shift the accent colour~~: switched from violet to void-teal (`--accent*` in `index.css`,
+  `theme.css`, `App.css`) (2026-11-28).
+- ~~Remove third-party app mentions from code comments~~: cleaned up in `App.tsx`, `index.css`,
+  `theme.css` and `riven.rs` (2026-11-28).
+- ~~GPL-3.0 & Credits on the About page~~: added upstream attribution (`Deftera186/tennoscope`),
+  GPL-3.0-only notice, and clickable credits for Warframe Wiki (CC BY-SA 4.0), WFCD,
+  warframestat.us, warframe-public-export-plus, browse.wf + Arbitration Goons, warframe.market,
+  and relics.run in `App.tsx` + `capabilities/default.json` (2026-11-28).
 - **warframe.market load**: with many users the polling adds up; keep the request pacing and
   caches, and check their API terms.
 - **Updater signing key**: updater endpoints, issue URLs and opener capabilities now point at
   `cover099/tennoscope-local` (2026-11-28), but `plugins.updater.pubkey` in
   `app/src-tauri/tauri.conf.json` still holds upstream's public key—replace it with your own
   `tauri signer generate` keypair before publishing signed releases.
-- **README**: what the app reads (Full mode reads game memory, inherited from TennoScope), that it
-  never writes to the game or automates anything, not affiliated with Digital Extremes or
-  AlecaFrame, free and unofficial.
+- ~~README~~: rewritten for TennoScope Local with fork attribution, access/read-only disclosures,
+  non-affiliation, build instructions and data credits (2026-11-28).
 

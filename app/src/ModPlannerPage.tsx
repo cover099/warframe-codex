@@ -102,7 +102,7 @@ export default function ModPlannerPage({ view }: { view: AppView }) {
   }
 
   return <section className="page" aria-labelledby="modplanner-title">
-    <div className="mark-head"><h1 id="modplanner-title" className="mark">Mod planner</h1></div>
+    <div className="mark-head"><h1 id="modplanner-title" className="mark">Mod upgrades</h1></div>
     {error && <p className="error-banner" role="alert">{error}</p>}
     <div className="af-tiles">
       <div className="af-tile"><small>Mods at max rank</small><b>{maxed.toLocaleString()}<small>/ {rows.length.toLocaleString()}</small></b>

@@ -189,7 +189,7 @@ describe('MVP desktop interface', () => {
 
   it('preselects Full on first run but waits for affirmative confirmation', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: false, access_mode: null, desktop_capture_action_available: false })
-    render(<App />)
+    render(<App initialPage="collection" />)
 
     expect(await screen.findByRole('heading', { name: 'Choose Warframe access' })).toBeInTheDocument()
     expect(screen.getByRole('group', { name: 'What may TennoScope observe?' })).toBeInTheDocument()
@@ -211,7 +211,7 @@ describe('MVP desktop interface', () => {
 
   it('shows selected access as a cumulative level', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: false, access_mode: null, desktop_capture_action_available: false })
-    render(<App />)
+    render(<App initialPage="collection" />)
 
     const full = await screen.findByRole('radio', { name: /Full/ })
     expect(document.querySelectorAll('.access-node.included')).toHaveLength(3)
@@ -224,7 +224,7 @@ describe('MVP desktop interface', () => {
 
   it('selects a stop when its track diamond is clicked', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: false, access_mode: null, desktop_capture_action_available: false })
-    render(<App />)
+    render(<App initialPage="collection" />)
     await screen.findByRole('radio', { name: /Full/ })
 
     fireEvent.click(document.querySelectorAll('.access-node')[0]!)
@@ -235,7 +235,7 @@ describe('MVP desktop interface', () => {
 
   it('shows only the selected stop’s additions and swaps them on selection', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: false, access_mode: null, desktop_capture_action_available: false })
-    render(<App />)
+    render(<App initialPage="collection" />)
     expect(await screen.findByRole('region', { name: 'What Full adds' })).toHaveTextContent(/Read-only process memory.*Inventory acquisition/i)
     expect(screen.queryByText(/Visible-pixel OCR/i)).not.toBeInTheDocument()
 
@@ -246,7 +246,7 @@ describe('MVP desktop interface', () => {
 
   it('supports wrapping arrow keys and boundary keys across the three named access modes', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: false, access_mode: null, desktop_capture_action_available: false })
-    render(<App />)
+    render(<App initialPage="collection" />)
     const full = await screen.findByRole('radio', { name: /Full/ })
     full.focus()
     await userEvent.keyboard('{ArrowRight}')
@@ -264,7 +264,7 @@ describe('MVP desktop interface', () => {
     backend.setAccessMode
       .mockResolvedValueOnce({ setup_complete: true, access_mode: 'companion', desktop_capture_action_available: false })
       .mockResolvedValueOnce({ setup_complete: true, access_mode: 'overlay', desktop_capture_action_available: true })
-    render(<App />)
+    render(<App initialPage="collection" />)
     await userEvent.click(await screen.findByRole('button', { name: 'Settings' }))
     expect(screen.getByText('Effective mode: Full')).toBeInTheDocument()
     expect(screen.queryByText(/Pending:/)).not.toBeInTheDocument()
@@ -288,7 +288,7 @@ describe('MVP desktop interface', () => {
 
   it('reviews every cumulative grant in a Companion-to-Full upgrade', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'companion', desktop_capture_action_available: false })
-    render(<App />)
+    render(<App initialPage="collection" />)
     await userEvent.click(await screen.findByRole('button', { name: 'Settings' }))
 
     await userEvent.click(screen.getByRole('radio', { name: /Full/ }))
@@ -302,7 +302,7 @@ describe('MVP desktop interface', () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
     const transition = deferred<{ setup_complete: boolean; access_mode: 'companion'; desktop_capture_action_available: boolean }>()
     backend.setAccessMode.mockReturnValueOnce(transition.promise)
-    render(<App />)
+    render(<App initialPage="collection" />)
     await userEvent.click(await screen.findByRole('button', { name: 'Settings' }))
 
     await userEvent.click(screen.getByRole('radio', { name: /Companion/ }))
@@ -321,7 +321,7 @@ describe('MVP desktop interface', () => {
     backend.getView
       .mockResolvedValueOnce(view)
       .mockResolvedValueOnce({ ...view, collection: { items: [view.collection.items[2]], total_entries: 1 } })
-    render(<App />)
+    render(<App initialPage="collection" />)
     await screen.findByRole('heading', { name: 'Your collection' })
     expect(screen.getByRole('article', { name: 'Rhino' })).toBeInTheDocument()
 
@@ -341,7 +341,7 @@ describe('MVP desktop interface', () => {
   it('keeps the effective mode and permits retry after a transition failure', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'companion', desktop_capture_action_available: false })
     backend.setAccessMode.mockRejectedValueOnce(new Error('runtime refused'))
-    render(<App />)
+    render(<App initialPage="collection" />)
     await userEvent.click(await screen.findByRole('button', { name: 'Settings' }))
     await userEvent.click(screen.getByRole('radio', { name: /Overlay/ }))
     await userEvent.click(screen.getByRole('button', { name: 'Confirm Overlay' }))
@@ -354,7 +354,7 @@ describe('MVP desktop interface', () => {
   it('keeps the pending selection when a confirmed downgrade fails, like an upgrade', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
     backend.setAccessMode.mockRejectedValueOnce(new Error('runtime refused'))
-    render(<App />)
+    render(<App initialPage="collection" />)
     await userEvent.click(await screen.findByRole('button', { name: 'Settings' }))
     await userEvent.click(screen.getByRole('radio', { name: /Companion/ }))
     await userEvent.click(screen.getByRole('button', { name: 'Confirm Companion' }))
@@ -368,7 +368,7 @@ describe('MVP desktop interface', () => {
   it('does not tell Companion users to start Warframe when a saved snapshot is empty', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'companion', desktop_capture_action_available: false })
     backend.getView.mockResolvedValue({ ...view, collection: { items: [], total_entries: 0 } })
-    render(<App />)
+    render(<App initialPage="collection" />)
 
     expect(await screen.findByRole('heading', { name: 'Saved snapshot' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'No saved inventory snapshot yet' })).toBeInTheDocument()
@@ -380,7 +380,7 @@ describe('MVP desktop interface', () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'companion', desktop_capture_action_available: false })
     const transition = deferred<{ setup_complete: boolean; access_mode: 'overlay'; desktop_capture_action_available: boolean }>()
     backend.setAccessMode.mockReturnValueOnce(transition.promise)
-    render(<App />)
+    render(<App initialPage="collection" />)
     await userEvent.click(await screen.findByRole('button', { name: 'Settings' }))
     await userEvent.click(screen.getByRole('radio', { name: /Overlay/ }))
     const confirm = screen.getByRole('button', { name: 'Confirm Overlay' })
@@ -399,7 +399,7 @@ describe('MVP desktop interface', () => {
 
   it('keeps Companion useful while disabling prohibited machine actions', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'companion', desktop_capture_action_available: true })
-    render(<App />)
+    render(<App initialPage="collection" />)
     expect(await screen.findByRole('heading', { name: 'Saved snapshot' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Refresh inventory' })).toBeDisabled()
     expect(screen.getByText(/Full access is required to acquire inventory/i)).toBeInTheDocument()
@@ -417,7 +417,7 @@ describe('MVP desktop interface', () => {
 
   it('keeps live pricing available in Companion while inventory refresh stays gated', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'companion', desktop_capture_action_available: false })
-    render(<App />)
+    render(<App initialPage="collection" />)
     // Prices come from the dump and explicit checks, not the game: no ownership to verify.
     const priceButton = await screen.findByRole('button', { name: /Price these/ })
     expect(priceButton).toBeEnabled()
@@ -429,7 +429,7 @@ describe('MVP desktop interface', () => {
   it('reports a preview refused mid-transition instead of desyncing the toggle', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
     overlay.showRewardOverlay.mockRejectedValueOnce(new Error('access mode is already changing'))
-    render(<App />)
+    render(<App initialPage="collection" />)
     await screen.findByRole('heading', { name: 'Your collection' })
     await userEvent.click(screen.getByRole('button', { name: 'Settings' }))
     await userEvent.click(screen.getByRole('button', { name: 'Preview reward overlay' }))
@@ -439,7 +439,7 @@ describe('MVP desktop interface', () => {
 
   it('states unverifiable ownership once in the shell, not on every collection row', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'companion', desktop_capture_action_available: false })
-    render(<App />)
+    render(<App initialPage="collection" />)
     const card = await screen.findByRole('article', { name: 'Rhino' })
     expect(card).not.toHaveTextContent('Unverifiable')
     expect(card).not.toHaveTextContent(/Owned|Missing/)
@@ -454,7 +454,7 @@ describe('MVP desktop interface', () => {
 
   it('shows only diagnostics authorized by Companion access', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'companion', desktop_capture_action_available: false })
-    render(<App />)
+    render(<App initialPage="collection" />)
     await screen.findByRole('heading', { name: 'Saved snapshot' })
     await userEvent.click(screen.getByRole('button', { name: 'Diagnostics' }))
     const panel = screen.getByRole('region', { name: 'Diagnostics' })
@@ -470,7 +470,7 @@ describe('MVP desktop interface', () => {
   })
   it('shows useful collection summary and responsive navigation semantics', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
-    render(<App />)
+    render(<App initialPage="collection" />)
     expect(await screen.findByRole('heading', { name: 'Your collection' })).toBeInTheDocument()
     expect(screen.getByRole('navigation', { name: 'Primary' })).toBeInTheDocument()
     expect(screen.getByText('8', { selector: '[data-summary="items"] *' })).toBeInTheDocument()
@@ -496,7 +496,7 @@ describe('MVP desktop interface', () => {
         ],
       },
     })
-    render(<App />)
+    render(<App initialPage="collection" />)
     await screen.findByRole('heading', { name: 'Your collection' })
 
     expect(screen.getByRole('article', { name: 'Serration' })).toHaveTextContent('Owned ×3')
@@ -508,7 +508,7 @@ describe('MVP desktop interface', () => {
 
   it('filters by search, category, and ownership without losing canonical names', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
-    render(<App />)
+    render(<App initialPage="collection" />)
     await screen.findByRole('heading', { name: 'Your collection' })
     const search = screen.getByRole('searchbox', { name: 'Search collection' })
     await userEvent.type(search, 'lex prime')
@@ -525,7 +525,7 @@ describe('MVP desktop interface', () => {
 
   it('supports every stable category and sortable collection results', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
-    render(<App />)
+    render(<App initialPage="collection" />)
     await screen.findByRole('heading', { name: 'Your collection' })
     for (const label of ['Frame', 'Weapon', 'Companion', 'Prime Parts', 'Relic', 'Resource', 'Blueprint', 'Vehicle', 'Mod', 'Arcane']) {
       expect(screen.getByRole('button', { name: label })).toBeInTheDocument()
@@ -539,7 +539,7 @@ describe('MVP desktop interface', () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
     let resolveView: ((value: AppView) => void) | undefined
     backend.getView.mockImplementationOnce(() => new Promise(resolve => { resolveView = resolve }))
-    render(<App />)
+    render(<App initialPage="collection" />)
     expect(await screen.findByText('Loading your local collection…')).toBeInTheDocument()
     await act(async () => resolveView?.({ ...view, collection: { items: [], total_entries: 0 }, reward: { cards: [], best_value_index: null, best_ducat_index: null } }))
     expect(screen.getByText(/No inventory items yet/i)).toBeInTheDocument()
@@ -553,7 +553,7 @@ describe('MVP desktop interface', () => {
   it('omits collection controls when there is no inventory to operate on', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
     backend.getView.mockResolvedValue({ ...view, collection: { items: [], total_entries: 0 } })
-    render(<App />)
+    render(<App initialPage="collection" />)
 
     expect(await screen.findByRole('heading', { name: 'No inventory items yet' })).toBeInTheDocument()
     expect(screen.queryByRole('searchbox', { name: 'Search collection' })).not.toBeInTheDocument()
@@ -566,7 +566,7 @@ describe('MVP desktop interface', () => {
   it('combinable copy filters narrow the collection and return to page one', async () => {
     backend.getView.mockResolvedValue(equipView)
     const user = userEvent.setup()
-    render(<App/>)
+    render(<App initialPage="collection"/>)
     await user.click(await screen.findByRole('button', { name: 'Go to page 2' }))
     expect(screen.getByText('49–64 of 64')).toBeInTheDocument()
 
@@ -584,7 +584,7 @@ describe('MVP desktop interface', () => {
   // A snapshot stored before the app counted installed copies says nothing about them. A toggle
   // reading that count would pass every row or none, so it is absent until the count exists.
   it('hides the unequipped filter until the snapshot knows what is equipped', async () => {
-    render(<App/>)
+    render(<App initialPage="collection"/>)
     const copies = await screen.findByRole('group', { name: 'Copy filters' })
     expect(within(copies).getByRole('button', { name: '2+ copies' })).toBeInTheDocument()
     expect(within(copies).queryByRole('button', { name: 'Unequipped' })).not.toBeInTheDocument()
@@ -593,7 +593,7 @@ describe('MVP desktop interface', () => {
 
   it('marks equipped copies on the card', async () => {
     backend.getView.mockResolvedValue({ ...view, collection: { ...view.collection, items: [...view.collection.items, redirection, vitality] } })
-    render(<App/>)
+    render(<App initialPage="collection"/>)
     expect(within(await screen.findByRole('article', { name: 'Redirection' })).getByText('Equipped ×1')).toBeInTheDocument()
     expect(screen.getByRole('article', { name: 'Vitality' }), 'none in use is no mark').not.toHaveTextContent('Equipped')
     expect(screen.getByRole('article', { name: 'Braton' }), 'gear is never counted').not.toHaveTextContent('Equipped')
@@ -607,7 +607,7 @@ describe('MVP desktop interface', () => {
       .mockResolvedValueOnce({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
       .mockResolvedValueOnce({ setup_complete: true, access_mode: 'companion', desktop_capture_action_available: false })
     backend.getView.mockResolvedValue(equipView)
-    render(<App/>)
+    render(<App initialPage="collection"/>)
     await act(async () => {})
     expect(screen.getByRole('article', { name: 'Mod 00' })).toHaveTextContent('Equipped ×1')
     fireEvent.click(screen.getByRole('button', { name: '2+ copies' }))
@@ -627,7 +627,7 @@ describe('MVP desktop interface', () => {
   // Each step contains the ones above it, so two pressed at once could only mean the higher.
   it('minimum price is one choice at a time and drops unpriced items', async () => {
     const user = userEvent.setup()
-    render(<App/>)
+    render(<App initialPage="collection"/>)
     await user.click(await screen.findByRole('button', { name: 'platinum 5+' }))
     const steps = within(screen.getByRole('group', { name: 'Minimum price' })).getAllByRole('button')
     expect(steps.filter(step => step.getAttribute('aria-pressed') === 'true').map(step => step.textContent)).toEqual(['5+'])
@@ -641,7 +641,7 @@ describe('MVP desktop interface', () => {
 
   it('shows all diagnostics and acquisition stages without credential labels', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
-    render(<App />)
+    render(<App initialPage="collection" />)
     await screen.findByRole('heading', { name: 'Your collection' })
     await userEvent.click(screen.getByRole('button', { name: 'Diagnostics' }))
     const panel = screen.getByRole('region', { name: 'Diagnostics' })
@@ -660,7 +660,7 @@ describe('MVP desktop interface', () => {
 
   it('renders zero to four reward decisions with value, ownership, and mastery indicators', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
-    render(<App />)
+    render(<App initialPage="collection" />)
     await screen.findByRole('heading', { name: 'Your collection' })
     await userEvent.click(screen.getByRole('button', { name: 'Reward advisor' }))
     const advisor = screen.getByRole('region', { name: 'Reward advisor' })
@@ -689,7 +689,7 @@ describe('MVP desktop interface', () => {
 
   it('separates the controls from the notices, and keeps both reachable', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
-    render(<App />)
+    render(<App initialPage="collection" />)
     await screen.findByRole('heading', { name: 'Your collection' })
 
     await userEvent.click(screen.getByRole('button', { name: 'Settings' }))
@@ -705,7 +705,7 @@ describe('MVP desktop interface', () => {
 
   it('explains automatic capture without portal controls', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
-    render(<App />)
+    render(<App initialPage="collection" />)
     await screen.findByRole('heading', { name: 'Your collection' })
     await userEvent.click(screen.getByRole('button', { name: 'Settings' }))
 
@@ -716,7 +716,7 @@ describe('MVP desktop interface', () => {
 
   it('explains portal consequences before offering the explicit desktop capture action', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: true })
-    render(<App />)
+    render(<App initialPage="collection" />)
     await screen.findByRole('heading', { name: 'Your collection' })
     await userEvent.click(screen.getByRole('button', { name: 'Settings' }))
 
@@ -734,7 +734,7 @@ describe('MVP desktop interface', () => {
 
   it('keeps an empty desktop capture live region mounted before status changes', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: true })
-    render(<App />)
+    render(<App initialPage="collection" />)
     await screen.findByRole('heading', { name: 'Your collection' })
     await userEvent.click(screen.getByRole('button', { name: 'Settings' }))
 
@@ -745,7 +745,7 @@ describe('MVP desktop interface', () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: true })
     const authorization = deferred<{ setup_complete: boolean; access_mode: 'full'; desktop_capture_action_available: boolean }>()
     backend.authorizeScreenCapture.mockReturnValueOnce(authorization.promise)
-    render(<App />)
+    render(<App initialPage="collection" />)
     await screen.findByRole('heading', { name: 'Your collection' })
     await userEvent.click(screen.getByRole('button', { name: 'Settings' }))
     await userEvent.click(screen.getByRole('button', { name: 'Allow desktop capture' }))
@@ -766,7 +766,7 @@ describe('MVP desktop interface', () => {
       .mockResolvedValueOnce({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
       .mockResolvedValueOnce({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: true })
       .mockResolvedValueOnce({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
-    render(<App />)
+    render(<App initialPage="collection" />)
     await act(async () => {})
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
     expect(screen.queryByRole('button', { name: 'Allow desktop capture' })).not.toBeInTheDocument()
@@ -782,7 +782,7 @@ describe('MVP desktop interface', () => {
     backend.getSetupStatus
       .mockResolvedValueOnce({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
       .mockResolvedValueOnce({ setup_complete: true, access_mode: 'companion', desktop_capture_action_available: false })
-    render(<App />)
+    render(<App initialPage="collection" />)
     await act(async () => {})
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
     expect(screen.getByRole('radio', { name: /Full/ })).toBeChecked()
@@ -794,7 +794,7 @@ describe('MVP desktop interface', () => {
   })
 
   it('keeps primary navigation distinct from runtime operations', async () => {
-    render(<App />)
+    render(<App initialPage="collection" />)
     await screen.findByRole('heading', { name: 'Your collection' })
 
     const navigation = screen.getByRole('navigation', { name: 'Primary' })
@@ -810,7 +810,7 @@ describe('MVP desktop interface', () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: true })
     const authorization = deferred<{ setup_complete: boolean; access_mode: 'full'; desktop_capture_action_available: boolean }>()
     backend.authorizeScreenCapture.mockReturnValueOnce(authorization.promise)
-    render(<App />)
+    render(<App initialPage="collection" />)
     await act(async () => {})
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
     fireEvent.click(screen.getByRole('button', { name: 'Allow desktop capture' }))
@@ -825,7 +825,7 @@ describe('MVP desktop interface', () => {
   it('does not apply the startup retry loop to periodic setup polls', async () => {
     vi.useFakeTimers()
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: true })
-    render(<App />)
+    render(<App initialPage="collection" />)
     await act(async () => {})
 
     await act(async () => { await vi.advanceTimersByTimeAsync(2500) })
@@ -839,7 +839,7 @@ describe('MVP desktop interface', () => {
     backend.getSetupStatus
       .mockResolvedValueOnce({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: true })
       .mockReturnValueOnce(poll.promise)
-    render(<App />)
+    render(<App initialPage="collection" />)
     await act(async () => {})
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
 
@@ -856,7 +856,7 @@ describe('MVP desktop interface', () => {
 
   it('preserves capture authorization status while navigating away and back', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: true })
-    render(<App />)
+    render(<App initialPage="collection" />)
     await screen.findByRole('heading', { name: 'Your collection' })
     await userEvent.click(screen.getByRole('button', { name: 'Settings' }))
 
@@ -874,7 +874,7 @@ describe('MVP desktop interface', () => {
     backend.getSetupStatus
       .mockResolvedValueOnce({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: true })
       .mockResolvedValueOnce({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: true })
-    render(<App />)
+    render(<App initialPage="collection" />)
     await act(async () => {})
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
     fireEvent.click(screen.getByRole('button', { name: 'Allow desktop capture' }))
@@ -890,7 +890,7 @@ describe('MVP desktop interface', () => {
   it('keeps collection and navigation usable when desktop capture authorization is rejected', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: true })
     backend.authorizeScreenCapture.mockRejectedValueOnce(new Error('permission denied'))
-    render(<App />)
+    render(<App initialPage="collection" />)
     await screen.findByRole('heading', { name: 'Your collection' })
     await userEvent.click(screen.getByRole('button', { name: 'Settings' }))
     await userEvent.click(screen.getByRole('button', { name: 'Allow desktop capture' }))
@@ -905,7 +905,7 @@ describe('MVP desktop interface', () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: true })
     const authorization = deferred<{ setup_complete: boolean; access_mode: 'full'; desktop_capture_action_available: boolean }>()
     backend.authorizeScreenCapture.mockReturnValueOnce(authorization.promise)
-    render(<App />)
+    render(<App initialPage="collection" />)
     await screen.findByRole('heading', { name: 'Your collection' })
     await userEvent.click(screen.getByRole('button', { name: 'Settings' }))
     const action = screen.getByRole('button', { name: 'Allow desktop capture' })
@@ -922,7 +922,7 @@ describe('MVP desktop interface', () => {
 
   it('refreshes inventory and announces live state', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
-    render(<App />)
+    render(<App initialPage="collection" />)
     await screen.findByRole('heading', { name: 'Your collection' })
     await userEvent.click(screen.getByRole('button', { name: 'Refresh inventory' }))
     expect(backend.refreshInventory).toHaveBeenCalledOnce()
@@ -937,7 +937,7 @@ describe('MVP desktop interface', () => {
     let releasePoll: ((value: AppView) => void) | undefined
     backend.getView.mockResolvedValueOnce(view).mockImplementationOnce(() => new Promise(resolve => { releasePoll = resolve }))
     backend.refreshInventory.mockResolvedValue({ ...view, collection: { items: [], total_entries: 9 } })
-    render(<App />)
+    render(<App initialPage="collection" />)
     await act(async () => {})
     await act(async () => { await vi.advanceTimersByTimeAsync(2500) })
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Refresh inventory' })) })
@@ -952,7 +952,7 @@ describe('MVP desktop interface', () => {
     backend.getView.mockResolvedValue(view)
     let rejectManual: ((reason: Error) => void) | undefined
     backend.refreshInventory.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectManual = reject }))
-    render(<App />)
+    render(<App initialPage="collection" />)
     await act(async () => {})
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Refresh inventory' })) })
     await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
@@ -970,7 +970,7 @@ describe('MVP desktop interface', () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
     backend.getView.mockResolvedValue(view)
     backend.refreshPrices.mockImplementationOnce(() => new Promise(() => {}))
-    render(<App />)
+    render(<App initialPage="collection" />)
     await act(async () => {})
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Price these/ })) })
     await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
@@ -981,7 +981,7 @@ describe('MVP desktop interface', () => {
   it('reports a live pricing pass from the backend, whoever asked for it', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
     backend.getView.mockResolvedValue({ ...view, collection: { ...view.collection, pricing: { done: 12, total: 65 } } })
-    render(<App/>)
+    render(<App initialPage="collection"/>)
 
     expect(await screen.findByText(/Checking live prices · 12 of 65/)).toBeInTheDocument()
   })
@@ -991,7 +991,7 @@ describe('MVP desktop interface', () => {
   it('refuses a page refresh while a background pass is already spending requests', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
     backend.getView.mockResolvedValue({ ...view, collection: { ...view.collection, pricing: { done: 3, total: 65 } } })
-    render(<App/>)
+    render(<App initialPage="collection"/>)
 
     expect(await screen.findByRole('button', { name: /Pricing/ })).toBeDisabled()
   })
@@ -1017,7 +1017,7 @@ describe('MVP desktop interface', () => {
     backend.getView
       .mockImplementationOnce(() => new Promise(resolve => { releaseStartup = resolve }))
       .mockResolvedValueOnce({ ...view, collection: { items: [], total_entries: 5 } })
-    render(<App />)
+    render(<App initialPage="collection" />)
     await act(async () => {})
     await act(async () => { await vi.advanceTimersByTimeAsync(2500) })
     expect(screen.getByText('5', { selector: '[data-summary="items"] *' })).toBeInTheDocument()
@@ -1043,7 +1043,7 @@ describe('MVP desktop interface', () => {
         ],
       },
     })
-    render(<App />)
+    render(<App initialPage="collection" />)
     expect(await screen.findByText('50% of mastery-eligible items')).toBeInTheDocument()
   })
 
@@ -1061,7 +1061,7 @@ describe('MVP desktop interface', () => {
         ],
       },
     })
-    render(<App />)
+    render(<App initialPage="collection" />)
     await screen.findByRole('heading', { name: 'Your collection' })
     await userEvent.click(within(screen.getByRole('group', { name: 'Sort collection' })).getByRole('button', { name: 'Unmastered first' }))
     const names = screen.getAllByRole('article')
@@ -1072,7 +1072,7 @@ describe('MVP desktop interface', () => {
 
   it('marks a card the account does not hold so it can be drawn dimmed', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
-    render(<App />)
+    render(<App initialPage="collection" />)
     await screen.findByRole('heading', { name: 'Your collection' })
     expect(screen.getByRole('article', { name: 'Forma Blueprint' })).toHaveAttribute('data-held', 'false')
     expect(screen.getByRole('article', { name: 'Rhino' })).toHaveAttribute('data-held', 'true')
@@ -1094,9 +1094,9 @@ describe('MVP desktop interface', () => {
       ],
     })
     backend.getMasteryProgress.mockResolvedValue({ synced_unix: 1, mastery_rank: 30, equipment_xp: 2_260_000, items: {}, intrinsics: null, star_chart: null, star_chart_error: null })
-    render(<App />)
+    render(<App initialPage="collection" />)
     await screen.findByRole('heading', { name: 'Your collection' })
-    await userEvent.click(screen.getByRole('button', { name: 'Mastery helper' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Mastery' }))
     expect(screen.getByRole('heading', { name: 'Mastery' })).toBeInTheDocument()
     expect(await screen.findByText('MR 30')).toBeInTheDocument()
     expect(screen.getByText('40% of 5 masterable items')).toBeInTheDocument()
@@ -1115,9 +1115,9 @@ describe('MVP desktop interface', () => {
   it('the mastery page says what it needs when the backend has no checklist', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'overlay', desktop_capture_action_available: false })
     backend.getView.mockResolvedValue({ ...view, mastery: { available: false, items: [], totals: [] } })
-    render(<App />)
+    render(<App initialPage="collection" />)
     await screen.findByRole('heading', { name: 'Saved snapshot' })
-    await userEvent.click(screen.getByRole('button', { name: 'Mastery helper' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Mastery' }))
     expect(await screen.findByText('Mastery needs an inventory read under Full access')).toBeInTheDocument()
     expect(screen.queryByRole('list', { name: 'Mastery items' })).not.toBeInTheDocument()
   })
@@ -1140,7 +1140,7 @@ describe('MVP desktop interface', () => {
         })),
       },
     })
-    render(<App />)
+    render(<App initialPage="collection" />)
 
     expect(await screen.findByText(/Synced/)).toHaveAttribute('title', expect.stringContaining('warframe-memory'))
     expect(screen.getByRole('img', { name: 'Item 00' })).toHaveAttribute('src', 'https://cdn.warframestat.us/img/Braton.png')
@@ -1153,7 +1153,7 @@ describe('MVP desktop interface', () => {
 
   it('shows the unit price, and the stack total only when more than one is owned', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
-    render(<App/>)
+    render(<App initialPage="collection"/>)
     const single = await screen.findByRole('article', { name: 'Lex Prime Receiver' })
     expect(within(single).getByText('19')).toBeInTheDocument()
     // The currency is the game's own icon rather than a trailing letter, so it has to still say
@@ -1187,7 +1187,7 @@ describe('MVP desktop interface', () => {
       },
     })
     const user = userEvent.setup()
-    render(<App/>)
+    render(<App initialPage="collection"/>)
 
     const stack = await screen.findByRole('article', { name: 'Paris Prime String' })
     expect(within(stack).getByText('15')).toBeInTheDocument()
@@ -1237,7 +1237,7 @@ describe('MVP desktop interface', () => {
       },
     })
     const user = userEvent.setup()
-    render(<App/>)
+    render(<App initialPage="collection"/>)
     await screen.findByRole('heading', { name: 'Your collection' })
     await user.click(screen.getByRole('button', { name: 'Ducats' }))
 
@@ -1257,7 +1257,7 @@ describe('MVP desktop interface', () => {
   it('retires the ducat sort with the values, handing the sort to platinum', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
     const user = userEvent.setup()
-    render(<App/>)
+    render(<App initialPage="collection"/>)
     await screen.findByRole('heading', { name: 'Your collection' })
     await user.click(screen.getByRole('button', { name: 'Ducats' }))
     expect(screen.getByRole('button', { name: 'Ducats' })).toHaveAttribute('aria-pressed', 'true')
@@ -1270,7 +1270,7 @@ describe('MVP desktop interface', () => {
 
   it('says nothing rather than zero for an item with no price', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
-    render(<App/>)
+    render(<App initialPage="collection"/>)
     const unpriced = await screen.findByRole('article', { name: 'Rhino' })
     expect(within(unpriced).queryByText(/p$/)).not.toBeInTheDocument()
   })
@@ -1278,13 +1278,13 @@ describe('MVP desktop interface', () => {
   // The badge said "LIVE" with nothing on screen to explain it. A date explains itself.
   it('states where the daily prices came from', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
-    render(<App/>)
+    render(<App initialPage="collection"/>)
     expect(await screen.findByText(/27 Jul/)).toBeInTheDocument()
   })
 
   it('marks a card checked live with its freshness, not a badge', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
-    render(<App/>)
+    render(<App initialPage="collection"/>)
     const live = await screen.findByRole('article', { name: 'Lith A1 Relic' })
     const daily = await screen.findByRole('article', { name: 'Lex Prime Receiver' })
 
@@ -1299,7 +1299,7 @@ describe('MVP desktop interface', () => {
   // Bad Baby are both left out, leaving seven the backend will actually send.
   it('names how many items the refresh will price, and counts only ones it can price', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
-    render(<App/>)
+    render(<App initialPage="collection"/>)
     expect(await screen.findByRole('button', { name: /Price these 7/ })).toBeInTheDocument()
   })
 
@@ -1309,7 +1309,7 @@ describe('MVP desktop interface', () => {
   it('offers to price an owned item that has no price yet, and never an unowned one', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
     const user = userEvent.setup()
-    render(<App/>)
+    render(<App initialPage="collection"/>)
     await user.click(await screen.findByRole('button', { name: /Price these/ }))
 
     const requested = backend.refreshPrices.mock.calls[0][0]
@@ -1333,7 +1333,7 @@ describe('MVP desktop interface', () => {
       },
     })
     const user = userEvent.setup()
-    render(<App/>)
+    render(<App initialPage="collection"/>)
     await user.click(await screen.findByRole('button', { name: 'Platinum' }))
 
     const names = screen.getAllByRole('article').map(article => article.getAttribute('aria-label'))
@@ -1348,7 +1348,7 @@ describe('MVP desktop interface', () => {
   it('narrows to items that have a price', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
     const user = userEvent.setup()
-    render(<App/>)
+    render(<App initialPage="collection"/>)
     await user.click(await screen.findByRole('button', { name: 'Tradeable' }))
 
     const names = screen.getAllByRole('article').map(article => article.getAttribute('aria-label'))
@@ -1361,7 +1361,7 @@ describe('MVP desktop interface', () => {
   // 159p at market rate is 79p anybody could actually sell.
   it('leads with the market rate and puts what is sellable under it', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
-    render(<App/>)
+    render(<App initialPage="collection"/>)
     const worth = await screen.findByTestId('band-worth')
     expect(within(worth).getByText('159'), 'the worth is a figure, in a row of plain counts').toBeInTheDocument()
     // Both figures carry the game's own icon. Without it the second one reads as another item count,
@@ -1375,7 +1375,7 @@ describe('MVP desktop interface', () => {
   it('leaves out stacks under the price floor, and says so where it is set', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
     const user = userEvent.setup()
-    render(<App/>)
+    render(<App initialPage="collection"/>)
     await user.click(await screen.findByRole('button', { name: 'Settings' }))
 
     const slider = screen.getByRole('slider', { name: /minimum platinum/i })
@@ -1407,7 +1407,7 @@ describe('MVP desktop interface', () => {
     }))
     backend.getView.mockResolvedValue({ ...view, collection: { ...view.collection, items: [...view.collection.items, ...filler] } })
     const user = userEvent.setup()
-    render(<App/>)
+    render(<App initialPage="collection"/>)
     await user.click(await screen.findByRole('button', { name: 'Tradeable' }))
     await user.click(await screen.findByRole('button', { name: 'Go to page 2' }))
     await user.click(screen.getByRole('button', { name: /Price these/ }))
@@ -1419,7 +1419,7 @@ describe('MVP desktop interface', () => {
   it('routes to the Orders section and counts flagged listings on the nav entry', async () => {
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
     backend.marketStatus.mockResolvedValue({ ...view, market_account: { ...view.market_account, link: 'linked', flagged: 2 } })
-    render(<App/>)
+    render(<App initialPage="collection"/>)
     await screen.findByRole('heading', { name: 'Your collection' })
     expect(await screen.findByText('2', { selector: '.punch-count' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Warframe Market' }))
@@ -1444,7 +1444,7 @@ describe('MVP desktop interface', () => {
         }],
       },
     })
-    render(<App/>)
+    render(<App initialPage="collection"/>)
     await screen.findByRole('heading', { name: 'Your collection' })
     expect(await screen.findByText(/listed 1 @ 30p/i)).toBeInTheDocument()
   })
@@ -1470,7 +1470,7 @@ describe('MVP desktop interface', () => {
     })
     backend.updateOrder.mockResolvedValue(view)
     const user = userEvent.setup()
-    render(<App/>)
+    render(<App initialPage="collection"/>)
     const card = await screen.findByRole('article', { name: 'Lith A1 Relic' })
 
     expect(await within(card).findByText(/listed 3 of 7 @ 20p/i)).toBeInTheDocument()
@@ -1502,7 +1502,7 @@ describe('MVP desktop interface', () => {
         }],
       },
     })
-    render(<App/>)
+    render(<App initialPage="collection"/>)
     const card = await screen.findByRole('article', { name: 'Lith A1 Relic' })
 
     expect(await within(card).findByText(/listed 7 @ 20p/i)).toBeInTheDocument()
@@ -1518,7 +1518,7 @@ describe('MVP desktop interface', () => {
       market_account: { ...view.market_account, link: 'linked', listable: ['lex-prime-receiver'] },
     })
     backend.createOrder.mockResolvedValue(view)
-    render(<App/>)
+    render(<App initialPage="collection"/>)
     await screen.findByRole('heading', { name: 'Your collection' })
 
     const card = await screen.findByRole('article', { name: 'Lex Prime Receiver' })
@@ -1540,7 +1540,7 @@ describe('MVP desktop interface', () => {
       market_account: { ...view.market_account, link: 'linked', listable: ['lex-prime-receiver'] },
     })
     backend.createOrder.mockRejectedValue(new Error('refused'))
-    render(<App/>)
+    render(<App initialPage="collection"/>)
     await screen.findByRole('heading', { name: 'Your collection' })
 
     const card = await screen.findByRole('article', { name: 'Lex Prime Receiver' })
@@ -1567,7 +1567,7 @@ describe('MVP desktop interface', () => {
      * refuse clicks that are meant to fall through to the bar behind it.
      */
     it('offers a way to move the window without compositor keybindings', async () => {
-      render(<App/>)
+      render(<App initialPage="collection"/>)
       const masthead = await screen.findByRole('banner')
       expect(masthead.querySelector('.masthead-top')).toHaveAttribute('data-tauri-drag-region', 'deep')
       expect(masthead.querySelector('.office')).not.toHaveAttribute('data-tauri-drag-region')
@@ -1575,7 +1575,7 @@ describe('MVP desktop interface', () => {
     })
 
     it('minimizes the window from the masthead', async () => {
-      render(<App/>)
+      render(<App initialPage="collection"/>)
       await userEvent.click(await screen.findByRole('button', { name: 'Minimize window' }))
       expect(windowApi.minimizeWindow).toHaveBeenCalledOnce()
     })
@@ -1602,7 +1602,7 @@ describe('MVP desktop interface', () => {
     })
 
     it('closes the window from the masthead', async () => {
-      render(<App/>)
+      render(<App initialPage="collection"/>)
       await userEvent.click(await screen.findByRole('button', { name: 'Close window' }))
       expect(windowApi.closeWindow).toHaveBeenCalledOnce()
     })
@@ -1615,7 +1615,7 @@ describe('MVP desktop interface', () => {
     const scrollSpy = vi.fn()
     window.HTMLElement.prototype.scrollIntoView = scrollSpy as unknown as typeof window.HTMLElement.prototype.scrollIntoView
     try {
-      render(<App />)
+      render(<App initialPage="collection" />)
       const mark = await screen.findByRole('button', { name: /Update available.*Open Settings updates/ })
       await userEvent.click(mark)
       await waitFor(() => expect(document.getElementById('updates-setting')).not.toBeNull())
@@ -1629,7 +1629,7 @@ describe('MVP desktop interface', () => {
   // The preference is read when the Settings page mounts, so the tests open the page the way a
   // player does and then wait for the switch to answer.
   async function openSettings() {
-    render(<App />)
+    render(<App initialPage="collection" />)
     await userEvent.click(await screen.findByRole('button', { name: 'Settings' }))
   }
 
@@ -1679,5 +1679,17 @@ describe('MVP desktop interface', () => {
     // On is what the backend itself falls back to, so the switch shows it rather than a guess of its own.
     expect(toggle).toHaveAttribute('aria-checked', 'true')
     expect(within(masterySetting()).getByRole('status')).toHaveTextContent('Could not read this setting.')
+  })
+
+  it('opens on Foundry by default and shows upstream and data credits on About', async () => {
+    backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
+    backend.getView.mockResolvedValue(view)
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Foundry' })).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'About' }))
+    expect(await screen.findByRole('heading', { name: 'About' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'TennoScope by Deftera186' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'CC BY-SA 4.0' })).toBeInTheDocument()
   })
 })

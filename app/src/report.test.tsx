@@ -9,6 +9,9 @@ const backend = vi.hoisted(() => ({
   setMarketPresence: vi.fn(), createOrder: vi.fn(),
   getVersionInfo: vi.fn(), updateCheck: vi.fn(), updateDownloadAndInstall: vi.fn(),
   collectReport: vi.fn(), collectReportText: vi.fn(),
+  getFoundry: vi.fn(() => new Promise(() => {})),
+  getWorldTimers: vi.fn(() => new Promise(() => {})),
+  getArbitrations: vi.fn(() => new Promise(() => {})),
 }))
 const overlay = vi.hoisted(() => ({ showRewardOverlay: vi.fn(), hideRewardOverlay: vi.fn() }))
 const report = vi.hoisted(() => ({

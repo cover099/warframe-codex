@@ -42,10 +42,11 @@
   --field: 64px;
   --bed: 112px;
 
-  /* AlecaFrame-style accents: violet for the current choice, green for good, rounded corners. */
-  --accent: #6c3fdc;
-  --accent-bright: #8a63f0;
-  --accent-soft: rgb(108 63 220 / 22%);
+  /* Theme accents: void-teal for the active choice, green for good, rounded corners. */
+  --accent: #0f8b8d;
+  --accent-end: #19a6a4;
+  --accent-bright: #2ac4c0;
+  --accent-soft: rgb(15 139 141 / 22%);
   --good: #5cc27f;
   --panel: #161a26;
   --card: #1d2334;
@@ -60,6 +61,86 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   color-scheme: dark;
+}
+
+:root[data-theme="orokin-gold"] {
+  --touchstone: #12110f;
+  --panel: #191714;
+  --plate: #1e1b17;
+  --card: #221f1a;
+  --card-hover: #2b2720;
+  --raised: #27231d;
+  --well: #151310;
+  --rule: #332d23;
+  --rule-bright: #4a4132;
+  --rule-control: #574c3b;
+  --platinum: #f0ece2;
+  --platinum-dim: #bab3a4;
+  --platinum-deep: #968e7f;
+  --accent: #a67c24;
+  --accent-end: #c49635;
+  --accent-bright: #e3bc5b;
+  --accent-soft: rgb(182 139 46 / 24%);
+}
+
+:root[data-theme="crimson-veil"] {
+  --touchstone: #131013;
+  --panel: #1a151a;
+  --plate: #1f191f;
+  --card: #231c23;
+  --card-hover: #2d242d;
+  --raised: #292029;
+  --well: #161216;
+  --rule: #372b35;
+  --rule-bright: #4e3d4b;
+  --rule-control: #5b4758;
+  --platinum: #ece7ea;
+  --platinum-dim: #b8adb4;
+  --platinum-deep: #948790;
+  --accent: #b8324a;
+  --accent-end: #d4435d;
+  --accent-bright: #e85670;
+  --accent-soft: rgb(184 50 74 / 24%);
+}
+
+:root[data-theme="corpus-blue"] {
+  --touchstone: #0d131d;
+  --panel: #131b29;
+  --plate: #172030;
+  --card: #1a2538;
+  --card-hover: #223048;
+  --raised: #1e2a40;
+  --well: #101724;
+  --rule: #263650;
+  --rule-bright: #374d70;
+  --rule-control: #40587e;
+  --platinum: #e6eef8;
+  --platinum-dim: #a7b8ce;
+  --platinum-deep: #8497b0;
+  --accent: #1e6fd9;
+  --accent-end: #2e86f5;
+  --accent-bright: #4da3ff;
+  --accent-soft: rgb(30 111 217 / 24%);
+}
+
+:root[data-theme="emerald-grove"] {
+  --touchstone: #0e1513;
+  --panel: #141e1b;
+  --plate: #182420;
+  --card: #1c2925;
+  --card-hover: #23342f;
+  --raised: #202f2a;
+  --well: #111a17;
+  --rule: #283b34;
+  --rule-bright: #39544a;
+  --rule-control: #436156;
+  --platinum: #e5f0ea;
+  --platinum-dim: #a5bab0;
+  --platinum-deep: #839a8f;
+  --accent: #1d8a5c;
+  --accent-end: #29a872;
+  --accent-bright: #3fd191;
+  --accent-soft: rgb(29 138 92 / 24%);
 }
 
 * { box-sizing: border-box; }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { openUrl } from '@tauri-apps/plugin-opener'
 import './App.css'
 import './theme.css'
 import {
@@ -43,7 +44,7 @@ import { OrdersView } from './OrdersView'
 import { isListable, listedLabel, listedOrderFor } from './orders'
 import { SellForm, type SellHandler, type UpdateHandler } from './SellForm'
 import { atMaxRank, clampPage, collectionTotals, COLLECTION_PAGE_SIZE, hasEquipData, hasUnequippedCopy, isUnrankedUpgrade, masteryOrder, meetsMinPrice, MIN_PRICE_STEPS, pageCount, pageItems, pageNumbers, rankLabel, stackValue } from './collection'
-import { MAX_PRICE_FLOOR, readPriceFloor, readShowDucats, writePriceFloor, writeShowDucats } from './settings'
+import { applyTheme, MAX_PRICE_FLOOR, readPriceFloor, readShowDucats, readTheme, THEMES, writePriceFloor, writeShowDucats, writeTheme, type ThemeId } from './settings'
 import { snapshotFreshness, stampReading } from './freshness'
 import { bootUpdateChecks } from './updateStore'
 import { version as APP_VERSION } from '../package.json'
@@ -110,19 +111,19 @@ type NavEntry = Page | { page: Page; label: string; subs: Array<[Page, string]> 
 
 const pageLabel: Record<Page, string> = {
   collection: 'Inventory',
-  mastery: 'Mastery helper',
+  mastery: 'Mastery',
   foundry: 'Foundry',
   farming: 'Farming list',
   arbys: 'Arbitrations',
-  'arby-alerts': 'Alerts & favourites',
+  'arby-alerts': 'Alerts',
   resources: 'Resources',
   shards: 'Archon shards',
-  veiled: 'Veiled stash',
-  finder: 'Riven finder',
+  veiled: 'Veiled rivens',
+  finder: 'Price lookup',
   stats: 'Stats',
-  modplanner: 'Mod planner',
+  modplanner: 'Mod upgrades',
   rivens: 'Rivens',
-  relics: 'Relic planner',
+  relics: 'Relics',
   rewards: 'Reward advisor',
   orders: 'Warframe Market',
   diagnostics: 'Diagnostics',
@@ -205,13 +206,13 @@ function WindowControls() {
   </div>
 }
 
-function App() {
+function App({ initialPage = 'foundry' }: { initialPage?: Page } = {}) {
   const [setupStatus, setSetupStatus] = useState<SetupStatus | null>(null)
   const [selectedMode, setSelectedMode] = useState<AccessMode>('full')
   const [modeBusy, setModeBusy] = useState(false)
   const [modeError, setModeError] = useState<string | null>(null)
   const [view, setView] = useState<AppView | null>(null)
-  const [page, setPage] = useState<Page>('collection')
+  const [page, setPage] = useState<Page>(initialPage)
   useArbyAlerts()
   const [foundryFocus, setFoundryFocus] = useState<FoundryFocus | null>(null)
   const [busy, setBusy] = useState(false)
@@ -499,18 +500,17 @@ function App() {
   const liveState = view?.health.game_reader.state ?? 'degraded'
   const freshness = snapshotFreshness(view?.collection.snapshot, clock)
   const navGroups: { title: string | null; items: NavEntry[] }[] = [
-    { title: 'Collection', items: ['foundry', 'farming', 'mastery'] },
-    { title: 'Inventory', items: ['collection', 'relics', { page: 'resources', label: 'Resources', subs: [['resources', 'Resource inventory'], ['shards', 'Archon shards']] }, 'rewards'] },
-    { title: 'Trading', items: [{ page: 'rivens', label: 'Rivens', subs: [['rivens', 'Unveiled stash'], ['veiled', 'Veiled stash'], ['finder', 'Finder']] }, 'orders'] },
-    { title: 'Overview', items: [{ page: 'arbys', label: 'Arbitrations', subs: [['arbys', 'Schedule'], ['arby-alerts', 'Alerts & favourites']] }, 'stats', 'modplanner', 'diagnostics'] },
+    { title: 'Progress', items: ['foundry', 'farming', 'mastery'] },
+    { title: 'Inventory', items: ['collection', 'relics', { page: 'resources', label: 'Resources', subs: [['resources', 'Materials'], ['shards', 'Archon shards']] }, 'rewards'] },
+    { title: 'Trading', items: [{ page: 'rivens', label: 'Rivens', subs: [['rivens', 'Unveiled'], ['veiled', 'Veiled'], ['finder', 'Price lookup']] }, 'orders'] },
+    { title: 'Tools', items: [{ page: 'arbys', label: 'Arbitrations', subs: [['arbys', 'Schedule'], ['arby-alerts', 'Alerts']] }, 'stats', 'modplanner', 'diagnostics'] },
     { title: null, items: ['settings', 'about'] },
   ]
   const stateText = effectiveMode === 'companion' ? 'Companion mode' : liveState === 'ready' ? 'Watching Warframe' : liveState === 'idle' ? 'Idle' : liveState === 'failed' ? 'Attention: reader failed' : 'Attention needed'
   const stateDetail = effectiveMode === 'companion' ? 'Using saved and reference data' : view?.health.game_reader.message ?? 'Connecting to local backend'
   return <div className="assay">
     <header className="masthead">
-      {/* The titlebar runs the full width; the sidebar below it holds the account state and the
-          destinations, grouped the way AlecaFrame groups them. */}
+      {/* Full-width titlebar with the account state and grouped navigation sidebar underneath. */}
       <div className="masthead-top" data-tauri-drag-region="deep">
         <div className="office">
           <Mark name="rivens" className="office-logo"/>
@@ -1159,6 +1159,7 @@ function SettingsPage({ view, priceFloor, effectiveMode, selectedMode, modeBusy,
       <div className="procedure-head">
         <h2 className="column-head">Preferences</h2>
       </div>
+      <ThemeSetting/>
       <div className="setting">
         <div>
           <h3>Collection price floor</h3>
@@ -1210,6 +1211,35 @@ function SettingsPage({ view, priceFloor, effectiveMode, selectedMode, modeBusy,
   </section>
 }
 
+
+function ThemeSetting() {
+  const [theme, setTheme] = useState<ThemeId>(readTheme)
+  function choose(next: ThemeId) {
+    setTheme(next)
+    writeTheme(next)
+    applyTheme(next)
+  }
+  return <div className="setting">
+    <div>
+      <h3>Theme</h3>
+      <p className="prose">Choose the colour palette used across the app. Applies immediately and is saved on this device.</p>
+    </div>
+    <div className="theme-swatches" role="group" aria-label="Theme">
+      {THEMES.map(option => <button
+        key={option.id}
+        type="button"
+        className="theme-swatch"
+        aria-pressed={theme === option.id}
+        onClick={() => choose(option.id)}
+      >
+        <span className="theme-dots" aria-hidden="true">
+          {option.swatch.map((colour, index) => <i key={index} style={{ background: colour }}/>)}
+        </span>
+        <span>{option.name}</span>
+      </button>)}
+    </div>
+  </div>
+}
 
 /** The preference lives in the backend and a click is a command it may refuse. A refusal leaves
  * the switch where it was and says so, so the thumb never claims a state the overlays are not in. */
@@ -1321,7 +1351,7 @@ function AboutPage({ effectiveMode }: { effectiveMode: AccessMode }) {
     <div className="mark-head">
       <h1 id="about-title" className="mark">About</h1>
       <div>
-        <p className="prose">TennoScope is a free, open-source, local-first companion. GPLv3 · MVP.</p>
+        <p className="prose">TennoScope Local is a free, open-source, local-first Warframe companion. Licensed under GPL-3.0-only. Unofficial and not affiliated with Digital Extremes or AlecaFrame.</p>
         <p className="prose">{versionLine}</p>
       </div>
     </div>
@@ -1357,6 +1387,53 @@ function AboutPage({ effectiveMode }: { effectiveMode: AccessMode }) {
         <div>
           <h3>Reward assistance</h3>
           <p className="prose">{observesGame ? 'Reward names can be read from visible screen pixels with OCR and matched against the squad’s relic pool. The overlay is non-focusable and click-through, so it never takes input from the game.' : 'The catalog and relic reference remain available for planning. Live screen recognition and the click-through overlay are available in Overlay and Full access.'}</p>
+        </div>
+      </article>
+      <article className="clause">
+        <span className="clause-index" aria-hidden="true">V</span>
+        <div>
+          <h3>Upstream project &amp; license</h3>
+          <p className="prose">
+            Forked from{' '}
+            <button type="button" className="about-link" onClick={() => { void openUrl('https://github.com/Deftera186/tennoscope') }}>TennoScope by Deftera186</button>
+            {' '}(GPL-3.0-only). TennoScope Local keeps the same GPL-3.0-only license and read-only guarantees, adding the Foundry &amp; nested crafting trees, Farming list, Mastery progress, Riven explorer &amp; overlays, Relics, Arbitrations, Timers, Mod upgrades, Resources &amp; Archon shards, Stats, and background tray/overlay support. Source at{' '}
+            <button type="button" className="about-link" onClick={() => { void openUrl('https://github.com/cover099/tennoscope-local') }}>github.com/cover099/tennoscope-local</button>.
+          </p>
+        </div>
+      </article>
+      <article className="clause">
+        <span className="clause-index" aria-hidden="true">VI</span>
+        <div>
+          <h3>Data sources &amp; credits</h3>
+          <ul className="about-credits">
+            <li>
+              <button type="button" className="about-link" onClick={() => { void openUrl('https://wiki.warframe.com/') }}>Warframe Wiki</button>
+              {' — '}condensed how-to-get guides are derived from wiki articles under{' '}
+              <button type="button" className="about-link" onClick={() => { void openUrl('https://creativecommons.org/licenses/by-sa/4.0/') }}>CC BY-SA 4.0</button>.
+            </li>
+            <li>
+              <button type="button" className="about-link" onClick={() => { void openUrl('https://github.com/WFCD/warframe-items') }}>WFCD warframe-items</button>
+              {' & '}
+              <button type="button" className="about-link" onClick={() => { void openUrl('https://warframestat.us/') }}>warframestat.us</button>
+              {' — '}item catalog, drop tables, and live world timers.
+            </li>
+            <li>
+              <button type="button" className="about-link" onClick={() => { void openUrl('https://github.com/calamity-inc/warframe-public-export-plus') }}>warframe-public-export-plus</button>
+              {' — '}mirrored Digital Extremes public exports (recipes, regions, syndicates, vendors).
+            </li>
+            <li>
+              <button type="button" className="about-link" onClick={() => { void openUrl('https://browse.wf/') }}>browse.wf</button>
+              {' & Arbitration Goons — '}arbitration schedule and tier list.
+            </li>
+            <li>
+              <button type="button" className="about-link" onClick={() => { void openUrl('https://warframe.market/') }}>warframe.market</button>
+              {' — '}live order book, riven listings, and trading API.
+            </li>
+            <li>
+              <button type="button" className="about-link" onClick={() => { void openUrl('https://relics.run/') }}>relics.run</button>
+              {' — '}daily warframe.market trade price history.
+            </li>
+          </ul>
         </div>
       </article>
     </div>

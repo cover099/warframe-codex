@@ -1,12 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  applyTheme,
   clampPriceFloor,
   MAX_PRICE_FLOOR,
   readPriceFloor,
   readShowDucats,
+  readTheme,
+  THEMES,
   writePriceFloor,
   writeShowDucats,
+  writeTheme,
 } from './settings'
 
 describe('price floor', () => {
@@ -71,5 +75,28 @@ describe('show ducats', () => {
     expect(() => writeShowDucats(false)).not.toThrow()
     denied.mockRestore()
     deniedWrite.mockRestore()
+  })
+})
+
+describe('theme', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    delete document.documentElement.dataset.theme
+  })
+
+  it('defaults to void-teal and falls back cleanly on unknown values', () => {
+    expect(THEMES).toHaveLength(5)
+    expect(readTheme()).toBe('void-teal')
+    localStorage.setItem('tennoscope.theme', 'invalid-theme')
+    expect(readTheme()).toBe('void-teal')
+  })
+
+  it('persists and applies the chosen theme to the document root', () => {
+    writeTheme('orokin-gold')
+    expect(readTheme()).toBe('orokin-gold')
+    applyTheme('orokin-gold')
+    expect(document.documentElement.dataset.theme).toBe('orokin-gold')
+    applyTheme('void-teal')
+    expect(document.documentElement.dataset.theme).toBeUndefined()
   })
 })
