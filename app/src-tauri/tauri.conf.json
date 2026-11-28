@@ -86,8 +86,8 @@
     "category": "Utility",
     "license": "GPL-3.0-only",
     "licenseFile": "../../LICENSE",
-    "homepage": "https://github.com/Deftera186/tennoscope",
-    "publisher": "Deftera186",
+    "homepage": "https://github.com/cover099/tennoscope-local",
+    "publisher": "cover099",
     "shortDescription": "Local-first Warframe collection and relic companion",
     "longDescription": "TennoScope reads a running Warframe process without modifying it and keeps a local copy of your collection. When a relic cracks it recognises the rewards on screen and prices them in platinum and ducats from warframe.market, counting only sellers who are online. No account, no telemetry, no Overwolf.",
     "resources": {
@@ -132,7 +132,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM3Nzc4RDY5MTAwNkNCMEMKUldRTXl3WVFhWTEzTi9nc0NlNTFwemc4Rm5xdGJRZE9CY2JkdWt2WHc5b3BzODR0N2Y5UDZlS1AK",
       "endpoints": [
-        "https://github.com/Deftera186/tennoscope/releases/latest/download/latest.json"
+        "https://github.com/cover099/tennoscope-local/releases/latest/download/latest.json"
       ],
       "windows": {
         "installMode": "passive"

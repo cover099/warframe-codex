@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { getArbitrations, type Arbitration, type ArbysView } from './backend'
-import { useAlertSettings } from './ArbyAlerts'
+import { useAlertSettings } from './arbyAlerts'
 
 type TierFilter = 'all' | 'sa' | 'sb'
 const GOOD: Record<TierFilter, string[] | null> = { all: null, sa: ['S', 'A'], sb: ['S', 'A', 'B'] }

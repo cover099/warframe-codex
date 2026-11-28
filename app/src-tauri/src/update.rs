@@ -18,9 +18,9 @@ pub const CHANNEL: &str = match option_env!("TENNOSCOPE_CHANNEL") {
 };
 
 const STABLE_FEED: &str =
-    "https://github.com/Deftera186/tennoscope/releases/latest/download/latest.json";
+    "https://github.com/cover099/tennoscope-local/releases/latest/download/latest.json";
 const BETA_FEED: &str =
-    "https://github.com/Deftera186/tennoscope/releases/latest/download/latest-beta.json";
+    "https://github.com/cover099/tennoscope-local/releases/latest/download/latest-beta.json";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -193,22 +193,10 @@ fn feed_urls(feed: &str) -> Result<Vec<url::Url>, String> {
 }
 
 /// `/etc/os-release` ID when it names a manager we ship exact commands for.
-/// Today that is only Gentoo (the deftera overlay); every other ID maps to
-/// nothing and the UI falls back to the release page.
-pub fn manager_for_os_release(os_release: &str) -> Option<(&'static str, &'static str)> {
-    let id = os_release
-        .lines()
-        .filter_map(|line| line.strip_prefix("ID="))
-        .next()?
-        .trim()
-        .trim_matches('"');
-    match id {
-        "gentoo" => Some((
-            "Gentoo (deftera overlay)",
-            "sudo emaint sync --repo deftera && sudo emerge --ask --update games-util/tennoscope-bin",
-        )),
-        _ => None,
-    }
+/// This fork is not published in a distro overlay, so every ID maps to nothing and the UI falls
+/// back to the release page.
+pub fn manager_for_os_release(_os_release: &str) -> Option<(&'static str, &'static str)> {
+    None
 }
 
 fn manager_hint(kind: InstallKind) -> (Option<String>, Option<String>) {
@@ -609,11 +597,9 @@ mod tests {
     }
 
     #[test]
-    fn only_gentoo_gets_a_manager_command() {
+    fn no_upstream_distro_manager_command_is_suggested() {
         let gentoo = "NAME=Gentoo\nID=gentoo\nPRETTY_NAME=\"Gentoo Linux\"\n";
-        let (manager, command) = manager_for_os_release(gentoo).expect("gentoo maps");
-        assert!(manager.contains("Gentoo"));
-        assert!(command.contains("emerge"));
+        assert!(manager_for_os_release(gentoo).is_none());
         assert!(manager_for_os_release("NAME=Ubuntu\nID=ubuntu\n").is_none());
         assert!(manager_for_os_release("NAME=Fedora\nID=\"fedora\"\n").is_none());
         assert!(manager_for_os_release("").is_none());
