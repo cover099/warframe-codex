@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { getFoundry, type AppView, type CollectionItem, type FoundryEntry } from './backend'
 import { ResourceDetail } from './FoundryResources'
-import { resourceRows, type ResourceRow } from './foundryResources'
+import { resourceRows, type ResourceRow } from './resourceRows'
 import { WikiGuide } from './FoundryPage'
 
 type Filter = 'all' | 'owned' | 'needed' | 'short'

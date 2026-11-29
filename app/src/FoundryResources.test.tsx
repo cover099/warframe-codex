@@ -2,7 +2,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FoundryEntry } from './backend'
 import { ResourceDetail } from './FoundryResources'
-import { resourceRows } from './foundryResources'
+import { resourceRows } from './resourceRows'
 
 vi.mock('./backend', () => ({ getFoundrySources: vi.fn(() => new Promise(() => {})) }))
 afterEach(cleanup)

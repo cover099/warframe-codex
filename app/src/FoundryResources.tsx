@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { getFoundrySources, type ComponentSourcesView } from './backend'
-import type { ResourceRow } from './foundryResources'
+import type { ResourceRow } from './resourceRows'
 
 export function ResourceDetail({ row, renderGuide, onOpenItem, onClose }: {
   row: ResourceRow
