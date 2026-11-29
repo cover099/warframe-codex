@@ -674,7 +674,8 @@ pub fn extra_mastery_spec(path: &str) -> Option<(Category, u32)> {
     if path.contains("/HoverboardParts/") && path.ends_with("Deck") {
         return Some((Category::Vehicle, 30));
     }
-    if path.contains("/MoaPetParts/MoaPetHead") || path.contains("/ZanukaPetParts/ZanukaPetPartHead")
+    if path.contains("/MoaPetParts/MoaPetHead")
+        || path.contains("/ZanukaPetParts/ZanukaPetPartHead")
     {
         return Some((Category::Companion, 30));
     }

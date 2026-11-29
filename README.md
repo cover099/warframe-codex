@@ -79,7 +79,19 @@ change modes at any time in **Settings**:
   autostart and global shortcut support. Overlays require `tesseract` with English traineddata
   (and `xwininfo` under Wine virtual desktop).
 - **Windows:** Use Borderless Windowed mode in Warframe (exclusive fullscreen blocks overlays).
-  Build with `cd app && pnpm install --frozen-lockfile && pnpm tauri build`.
+  The easiest build is the **Windows test build** workflow in GitHub Actions (Actions → *Windows
+  test build* → *Run workflow*); it uploads a per-user NSIS installer with Tesseract bundled.
+  To build locally on Windows (PowerShell, with Rust, Node, pnpm and 7-Zip installed):
+  ```powershell
+  ./scripts/vendor-windows-tesseract.ps1
+  cd app; pnpm install --frozen-lockfile
+  $cfg = Join-Path $env:TEMP 'test-build.conf.json'
+  Set-Content $cfg '{"bundle":{"createUpdaterArtifacts":false}}'
+  pnpm tauri build --config $cfg
+  ```
+  The installer lands in `target/release/bundle/nsis/`. It is unsigned, so SmartScreen shows
+  *Windows protected your PC* on first run: choose *More info → Run anyway*.
+  `Alt+O` toggles the app over the game; closing the window keeps it running in the tray.
 - **Language:** OCR overlays match English item names in the catalog.
 
 See [docs/install.md](docs/install.md) for full dependency and build details.

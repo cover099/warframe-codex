@@ -281,36 +281,6 @@ fn logical_for_gtk(geometry: OverlayGeometry, scale_factor: i32) -> OverlayGeome
     }
 }
 
-/// Put the overlay above the game on any window manager or compositor.
-///
-/// The window is made *override-redirect*, which takes it out of the window manager's hands
-/// altogether: it is never reparented, restacked, or tiled, and its position is the one we give
-/// it. That is what makes the behaviour identical everywhere. The alternatives each cover only
-/// part of the field: `wlr-layer-shell` is absent on GNOME, `_NET_WM_STATE_ABOVE` is ignored by
-/// sway, and neither can be relied on to beat a fullscreen game.
-///
-/// It only works because the whole app runs on X11 (see `run`), in the same display server and the
-/// same coordinate space as the Wine/Proton game window it has to line up with.
-///
-/// Focus is the one thing override-redirect does not settle by itself on a wlroots compositor
-/// (sway, and anything else built on wlroots). `set_accept_focus(false)` only clears the ICCCM
-/// `WM_HINTS` input field, which pure X11 window managers honour but which sway's XWayland
-/// override-redirect path (`unmanaged_handle_map` in `sway/desktop/xwayland.c`) never looks at:
-/// it decides purely from `_NET_WM_WINDOW_TYPE`, and a plain GTK window (type `NORMAL`, or no type
-/// at all) is treated as *wanting* focus, so sway hands the overlay's surface keyboard focus and
-/// activation the instant it maps. For a native-Wayland game client (`PROTON_ENABLE_WAYLAND=1`,
-/// e.g. the `warframe-wayland` launcher) that focus steal deactivates its `xdg_toplevel`, and
-/// winewayland.drv's fullscreen-focus-loss handling can leave the game's own render loop stalled
-/// Confirmed live: the game froze on-screen the instant the overlay mapped, and refocusing it
-/// with `swaymsg '[app_id="warframe.x64.exe"] focus'` was what unstuck it. XWayland Warframe never
-/// showed this because the game's own window shares the same X11/XWM focus semantics as the
-/// overlay there, and winex11.drv's borderless mode does not tie itself to activation the same way.
-///
-/// The fix is to give the override-redirect window a `_NET_WM_WINDOW_TYPE` that is on wlroots'
-/// exclusion list for `wlr_xwayland_or_surface_wants_focus` (utility, tooltip, notification, menu,
-/// splash, combo, dnd, or a popup/dropdown menu) instead of the default `NORMAL`. `Utility` is the
-/// closest fit for a strip that only ever displays, never accepts input.
-#[cfg(target_os = "linux")]
 /// Where to put an overlay in GTK's own coordinates, by finding the monitor the game is on among
 /// the ones GTK sees: the one whose size, times its scale, is the game's.
 ///
@@ -400,6 +370,36 @@ fn map_onto_monitor(
     }
 }
 
+/// Put the overlay above the game on any window manager or compositor.
+///
+/// The window is made *override-redirect*, which takes it out of the window manager's hands
+/// altogether: it is never reparented, restacked, or tiled, and its position is the one we give
+/// it. That is what makes the behaviour identical everywhere. The alternatives each cover only
+/// part of the field: `wlr-layer-shell` is absent on GNOME, `_NET_WM_STATE_ABOVE` is ignored by
+/// sway, and neither can be relied on to beat a fullscreen game.
+///
+/// It only works because the whole app runs on X11 (see `run`), in the same display server and the
+/// same coordinate space as the Wine/Proton game window it has to line up with.
+///
+/// Focus is the one thing override-redirect does not settle by itself on a wlroots compositor
+/// (sway, and anything else built on wlroots). `set_accept_focus(false)` only clears the ICCCM
+/// `WM_HINTS` input field, which pure X11 window managers honour but which sway's XWayland
+/// override-redirect path (`unmanaged_handle_map` in `sway/desktop/xwayland.c`) never looks at:
+/// it decides purely from `_NET_WM_WINDOW_TYPE`, and a plain GTK window (type `NORMAL`, or no type
+/// at all) is treated as *wanting* focus, so sway hands the overlay's surface keyboard focus and
+/// activation the instant it maps. For a native-Wayland game client (`PROTON_ENABLE_WAYLAND=1`,
+/// e.g. the `warframe-wayland` launcher) that focus steal deactivates its `xdg_toplevel`, and
+/// winewayland.drv's fullscreen-focus-loss handling can leave the game's own render loop stalled
+/// Confirmed live: the game froze on-screen the instant the overlay mapped, and refocusing it
+/// with `swaymsg '[app_id="warframe.x64.exe"] focus'` was what unstuck it. XWayland Warframe never
+/// showed this because the game's own window shares the same X11/XWM focus semantics as the
+/// overlay there, and winex11.drv's borderless mode does not tie itself to activation the same way.
+///
+/// The fix is to give the override-redirect window a `_NET_WM_WINDOW_TYPE` that is on wlroots'
+/// exclusion list for `wlr_xwayland_or_surface_wants_focus` (utility, tooltip, notification, menu,
+/// splash, combo, dnd, or a popup/dropdown menu) instead of the default `NORMAL`. `Utility` is the
+/// closest fit for a strip that only ever displays, never accepts input.
+#[cfg(target_os = "linux")]
 fn show_over_game(
     window: &WebviewWindow,
     geometry: OverlayGeometry,
@@ -509,30 +509,70 @@ pub fn show_riven_overlay(app: &tauri::AppHandle) {
     let game_rect = warframe_window_rect_with_origin().map(|(rect, _)| rect);
     log::info!("riven overlay: show, game at {game_rect:?}");
     let _ = app.run_on_main_thread(move || {
+        let geometry = riven_geometry(&window, game_rect).ok().flatten();
         #[cfg(target_os = "linux")]
-        if let Some(rect) = game_rect {
-            let width = ((rect.height as f32 * 1.1) as u32).min(rect.width);
-            let height = (rect.height as f32 * 0.22) as u32;
-            let geometry = OverlayGeometry {
-                x: rect.x + (rect.width.saturating_sub(width) / 2) as i32,
-                y: rect.y + (rect.height as f32 * 0.06) as i32,
-                width,
-                height,
-            };
-            if show_over_game(&window, geometry, Some(rect)) {
-                log::info!(
-                    "riven overlay: shown over the game at {},{}",
-                    geometry.x,
-                    geometry.y
-                );
-                return;
-            }
+        if let (Some(rect), Some(geometry)) = (game_rect, geometry)
+            && show_over_game(&window, geometry, Some(rect))
+        {
+            log::info!(
+                "riven overlay: shown over the game at {},{}",
+                geometry.x,
+                geometry.y
+            );
+            return;
         }
-        log::info!("riven overlay: shown as a plain window");
+        // Windows (and the Linux fallback): the game's rect is in physical pixels, which Tauri
+        // places directly. Same window styles as the reward strip: no activation, click-through,
+        // topmost, re-asserted after the show so a borderless game cannot cover it.
+        if let Some(geometry) = geometry {
+            let _ = window.set_size(PhysicalSize::new(geometry.width, geometry.height));
+            let _ = window.set_position(PhysicalPosition::new(geometry.x, geometry.y));
+        }
+        let _ = window.set_focusable(false);
+        let _ = window.set_ignore_cursor_events(true);
+        if std::env::var_os("TENNOSCOPE_OPAQUE_OVERLAY").is_some() {
+            let _ = window.set_background_color(Some(tauri::window::Color(14, 16, 22, 255)));
+        }
         let _ = window.show();
         let _ = window.set_always_on_top(true);
-        let _ = window.set_ignore_cursor_events(true);
+        log::info!("riven overlay: shown as a plain window at {geometry:?}");
     });
+}
+
+/// A strip across the top of the game, centred, clear of the two riven cards below it.
+fn riven_overlay_geometry(rect: WindowRect) -> OverlayGeometry {
+    let width = ((rect.height as f32 * 1.1) as u32).min(rect.width);
+    let height = (rect.height as f32 * 0.22) as u32;
+    OverlayGeometry {
+        x: rect.x + (rect.width.saturating_sub(width) / 2) as i32,
+        y: rect.y + (rect.height as f32 * 0.06) as i32,
+        width,
+        height,
+    }
+}
+
+fn riven_geometry(
+    window: &WebviewWindow,
+    game_rect: Option<WindowRect>,
+) -> tauri::Result<Option<OverlayGeometry>> {
+    let rect = match game_rect {
+        Some(rect) => Some(rect),
+        None => window
+            .primary_monitor()?
+            .or(window.current_monitor()?)
+            .or_else(|| window.available_monitors().ok()?.into_iter().next())
+            .map(|monitor| {
+                let size = monitor.size();
+                let position = monitor.position();
+                WindowRect {
+                    x: position.x,
+                    y: position.y,
+                    width: size.width,
+                    height: size.height,
+                }
+            }),
+    };
+    Ok(rect.map(riven_overlay_geometry))
 }
 
 pub fn hide_riven_overlay(app: &tauri::AppHandle) {
@@ -568,6 +608,9 @@ pub fn show_kiosk_overlay(app: &tauri::AppHandle) {
             }
             let _ = configure_kiosk_overlay(&window);
             let _ = window.show();
+            // Same Windows topmost recovery as `show_reward_overlay`: showing the window can drop
+            // it out of the topmost band behind a borderless game unless re-asserted afterwards.
+            let _ = window.set_always_on_top(true);
         });
     }
 }
@@ -801,6 +844,20 @@ mod tests {
             .recv_timeout(std::time::Duration::from_secs(1))
             .expect("UI action finished");
         waiter.join().expect("dispatch waiter");
+    }
+
+    #[test]
+    fn riven_overlay_centers_across_top_of_game_rect() {
+        let geometry = super::riven_overlay_geometry(WindowRect {
+            x: 1920,
+            y: 0,
+            width: 2560,
+            height: 1440,
+        });
+        assert_eq!(geometry.width, 1584);
+        assert_eq!(geometry.height, 316);
+        assert_eq!(geometry.x, 1920 + (2560 - 1584) / 2);
+        assert_eq!(geometry.y, 86);
     }
 }
 

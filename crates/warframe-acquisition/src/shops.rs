@@ -513,7 +513,9 @@ mod tests {
     #[test]
     fn maps_vendor_manifests_to_npc_names_with_hub_disambiguation_and_fallback() {
         assert_eq!(
-            vendor_name("/Lotus/Types/Game/VendorManifests/TheHex/InfestedLichWeaponVendorManifest"),
+            vendor_name(
+                "/Lotus/Types/Game/VendorManifests/TheHex/InfestedLichWeaponVendorManifest"
+            ),
             "Eleanor"
         );
         assert_eq!(
@@ -521,7 +523,9 @@ mod tests {
             "Archimedean Yonta"
         );
         assert_eq!(
-            vendor_name("/Lotus/Types/Game/VendorManifests/Hubs/PerrinSequenceWeaponVendorManifest"),
+            vendor_name(
+                "/Lotus/Types/Game/VendorManifests/Hubs/PerrinSequenceWeaponVendorManifest"
+            ),
             "Ergo Glast"
         );
         assert_eq!(
@@ -549,12 +553,9 @@ mod tests {
                 {"storeItem": "/Lotus/StoreItems/Types/Recipes/WarframeRecipes/ProteaBlueprint", "standingCost": 50000}
             ]}
         });
-        let mut shops = Shops::from_exports(
-            &serde_json::to_vec(&syndicates).unwrap(),
-            b"{}",
-            &|_| None,
-        )
-        .unwrap();
+        let mut shops =
+            Shops::from_exports(&serde_json::to_vec(&syndicates).unwrap(), b"{}", &|_| None)
+                .unwrap();
         shops.add_credit_blueprint(
             "/Lotus/Types/Recipes/Weapons/AFurisBlueprint".into(),
             15000,
@@ -603,14 +604,38 @@ mod tests {
         );
 
         let vendor_of = |path: &str| shops.offers(path)[0].vendor.as_str();
-        assert_eq!(vendor_of("/Lotus/Types/Recipes/Weapons/AFurisBlueprint"), "Market");
-        assert_eq!(vendor_of("/Lotus/Weapons/ClanTech/Bio/InfArmCannonBlueprint"), "Bio Lab");
-        assert_eq!(vendor_of("/Lotus/Weapons/ClanTech/Chemical/FlameThrowerBlueprint"), "Chem Lab");
-        assert_eq!(vendor_of("/Lotus/Weapons/ClanTech/Energy/ChainLightningRifleBlueprint"), "Energy Lab");
-        assert_eq!(vendor_of("/Lotus/Types/Recipes/WarframeRecipes/BansheeBlueprint"), "Tenno Lab");
-        assert_eq!(vendor_of("/Lotus/Types/Recipes/WarframeRecipes/DagathBlueprint"), "Dagath's Hollow");
-        assert_eq!(vendor_of("/Lotus/Types/Recipes/Weapons/GrnGhoulSawBlueprint"), "Ventkids' Bash Lab");
-        assert_eq!(vendor_of("/Lotus/Types/Recipes/Weapons/FutureDojoBlueprint"), "Dojo lab");
+        assert_eq!(
+            vendor_of("/Lotus/Types/Recipes/Weapons/AFurisBlueprint"),
+            "Market"
+        );
+        assert_eq!(
+            vendor_of("/Lotus/Weapons/ClanTech/Bio/InfArmCannonBlueprint"),
+            "Bio Lab"
+        );
+        assert_eq!(
+            vendor_of("/Lotus/Weapons/ClanTech/Chemical/FlameThrowerBlueprint"),
+            "Chem Lab"
+        );
+        assert_eq!(
+            vendor_of("/Lotus/Weapons/ClanTech/Energy/ChainLightningRifleBlueprint"),
+            "Energy Lab"
+        );
+        assert_eq!(
+            vendor_of("/Lotus/Types/Recipes/WarframeRecipes/BansheeBlueprint"),
+            "Tenno Lab"
+        );
+        assert_eq!(
+            vendor_of("/Lotus/Types/Recipes/WarframeRecipes/DagathBlueprint"),
+            "Dagath's Hollow"
+        );
+        assert_eq!(
+            vendor_of("/Lotus/Types/Recipes/Weapons/GrnGhoulSawBlueprint"),
+            "Ventkids' Bash Lab"
+        );
+        assert_eq!(
+            vendor_of("/Lotus/Types/Recipes/Weapons/FutureDojoBlueprint"),
+            "Dojo lab"
+        );
         let protea = shops.offers("/Lotus/Types/Recipes/WarframeRecipes/ProteaBlueprint");
         assert_eq!(protea.len(), 1);
         assert_eq!(protea[0].vendor, "Cephalon Simaris");

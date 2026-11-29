@@ -1,0 +1,67 @@
+name: Windows test build
+
+# A downloadable Windows build for testers, from any branch, without the release key.
+#
+# Run it from the Actions tab ("Run workflow"), or push to `rivens`. The artifact holds the NSIS
+# installer (`*-setup.exe`, ships its own Tesseract and installs per-user with no admin prompt).
+#
+# Built with debug assertions on so the `[DEBUG-...]` traces land in the tester's log, and with
+# updater artifacts off: nothing here is signed with the release key, so this build can neither
+# publish nor accept an update.
+on:
+  workflow_dispatch:
+  push:
+    branches: [rivens]
+
+concurrency:
+  group: windows-test-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows-test-build:
+    name: Windows test installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Vendor tesseract for the bundle
+        run: ./scripts/vendor-windows-tesseract.ps1
+        shell: pwsh
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows-test
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: app/package.json
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: app/.node-version
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+        working-directory: app
+
+      # A config file rather than inline JSON: quoting JSON through pwsh into pnpm's .cmd shim
+      # is fragile, and a path survives every shell unchanged.
+      - name: Build the NSIS installer
+        working-directory: app
+        shell: pwsh
+        run: |
+          $cfg = Join-Path $env:RUNNER_TEMP 'test-build.conf.json'
+          Set-Content -Path $cfg -Value '{"bundle":{"createUpdaterArtifacts":false}}'
+          pnpm tauri build --config $cfg
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tennoscope-local-windows-test
+          retention-days: 14
+          path: target/release/bundle/nsis/*-setup.exe

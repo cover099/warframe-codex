@@ -505,12 +505,7 @@ impl FoundryCatalog {
                         if component.role == ComponentRole::Resource {
                             *totals.entry(component.path.clone()).or_default() += component.count;
                         } else if let Some(recipe) = &recipe {
-                            collect_part_resources(
-                                recipe,
-                                &is_sub_part,
-                                &mut totals,
-                                &mut credits,
-                            );
+                            collect_part_resources(recipe, &is_sub_part, &mut totals, &mut credits);
                         }
                         ComponentStatus {
                             path: component.path.clone(),
@@ -711,8 +706,8 @@ fn expand_recipe<'a>(
         .iter()
         .map(|(ing_path, count)| {
             let ing_needed = count * batches;
-            let nested =
-                expand_recipe(ing_path, ing_needed, holdings, parts, name_of, visited).map(Box::new);
+            let nested = expand_recipe(ing_path, ing_needed, holdings, parts, name_of, visited)
+                .map(Box::new);
             Ingredient {
                 path: ing_path.clone(),
                 name: name_of(ing_path),
@@ -1123,22 +1118,39 @@ mod tests {
         let lanka = &items[0];
 
         // Fieldron component expands to 3 crafts × 10 Fieldron Sample = 30.
-        let fieldron = lanka.components.iter().find(|c| c.name == "Fieldron").unwrap();
+        let fieldron = lanka
+            .components
+            .iter()
+            .find(|c| c.name == "Fieldron")
+            .unwrap();
         let fieldron_recipe = fieldron.recipe.as_ref().unwrap();
         assert_eq!((fieldron_recipe.built, fieldron_recipe.batches), (2, 3));
         assert_eq!(fieldron_recipe.ingredients[0].needed, 30);
 
         // Barrel → Adramal Alloy (30 needed, 5 held → 2 batches of 20 → 40 Adramalium).
-        let barrel = lanka.components.iter().find(|c| c.name == "Barrel").unwrap();
+        let barrel = lanka
+            .components
+            .iter()
+            .find(|c| c.name == "Barrel")
+            .unwrap();
         let alloy_ing = &barrel.recipe.as_ref().unwrap().ingredients[0];
         let alloy_recipe = alloy_ing.recipe.as_ref().unwrap();
         assert_eq!((alloy_recipe.yield_count, alloy_recipe.batches), (20, 2));
         assert_eq!(alloy_recipe.ingredients[0].needed, 40);
 
         // Orokin Cell conversion blueprint was skipped.
-        let cell = lanka.components.iter().find(|c| c.name == "Orokin Cell").unwrap();
+        let cell = lanka
+            .components
+            .iter()
+            .find(|c| c.name == "Orokin Cell")
+            .unwrap();
         assert!(cell.recipe.is_none());
-        assert!(lanka.total_resources.iter().all(|r| !r.path.ends_with("AlloyPlate")));
+        assert!(
+            lanka
+                .total_resources
+                .iter()
+                .all(|r| !r.path.ends_with("AlloyPlate"))
+        );
 
         // Totals include both crafted resources and the raw ingredients for their shortfalls.
         let total = |suffix: &str| {
@@ -1208,14 +1220,29 @@ mod tests {
         assert_eq!(items.len(), 5);
         let by_name = |name: &str| items.iter().find(|i| i.name == name).unwrap();
         let venari = by_name("Venari Prime");
-        assert_eq!((venari.xp_per_rank, venari.rank, venari.mastered), (200, Some(30), true));
+        assert_eq!(
+            (venari.xp_per_rank, venari.rank, venari.mastered),
+            (200, Some(30), true)
+        );
         let prism = by_name("Cantic Prism");
-        assert_eq!((prism.xp_per_rank, prism.rank, prism.mastered), (100, Some(30), true));
+        assert_eq!(
+            (prism.xp_per_rank, prism.rank, prism.mastered),
+            (100, Some(30), true)
+        );
         let sporelacer = by_name("Sporelacer");
-        assert_eq!((sporelacer.xp_per_rank, sporelacer.rank, sporelacer.mastered), (100, Some(30), true));
+        assert_eq!(
+            (sporelacer.xp_per_rank, sporelacer.rank, sporelacer.mastered),
+            (100, Some(30), true)
+        );
         let kdrive = by_name("Flatbelly");
-        assert_eq!((kdrive.xp_per_rank, kdrive.rank, kdrive.mastered), (200, Some(18), false));
+        assert_eq!(
+            (kdrive.xp_per_rank, kdrive.rank, kdrive.mastered),
+            (200, Some(18), false)
+        );
         let torxica = by_name("Dual Coda Torxica");
-        assert_eq!((torxica.max_rank, torxica.rank, torxica.mastered), (40, Some(40), true));
+        assert_eq!(
+            (torxica.max_rank, torxica.rank, torxica.mastered),
+            (40, Some(40), true)
+        );
     }
 }
