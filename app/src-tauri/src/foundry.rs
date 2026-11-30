@@ -228,11 +228,15 @@ fn holdings(shared: &SharedRuntime) -> Result<(Holdings, RelicsHeld, bool), Stri
 pub async fn get_foundry(state: State<'_, SharedRuntime>) -> Result<FoundryView, String> {
     let shared = Arc::clone(state.inner());
     tauri::async_runtime::spawn_blocking(move || {
-        let app_data = shared
-            .lock()
-            .map_err(|_| "application state is unavailable".to_owned())?
-            .app_data
-            .clone();
+        let (app_data, hide_founders) = {
+            let runtime = shared
+                .lock()
+                .map_err(|_| "application state is unavailable".to_owned())?;
+            (
+                runtime.app_data.clone(),
+                runtime.preferences.hide_unowned_founders,
+            )
+        };
         let Some(catalog) = catalog(&app_data) else {
             return Ok(FoundryView {
                 catalog_ready: false,
@@ -256,6 +260,12 @@ pub async fn get_foundry(state: State<'_, SharedRuntime>) -> Result<FoundryView,
         let items = catalog
             .status(&with_xp, recipes.as_deref())
             .into_iter()
+            .filter(|item| {
+                !(hide_founders
+                    && warframe_acquisition::is_founders_exclusive(&item.path)
+                    && !item.owned
+                    && !item.mastered)
+            })
             .map(|item| {
                 let (plat_to_finish, relic_odds) = if item.craftable && !item.mastered {
                     let sources = catalog.sources(&item.path).unwrap_or_default();
@@ -731,11 +741,15 @@ fn vendor_plan(
 pub async fn get_vendor_plan(state: State<'_, SharedRuntime>) -> Result<VendorsView, String> {
     let shared = Arc::clone(state.inner());
     tauri::async_runtime::spawn_blocking(move || {
-        let app_data = shared
-            .lock()
-            .map_err(|_| "application state is unavailable".to_owned())?
-            .app_data
-            .clone();
+        let (app_data, hide_founders) = {
+            let runtime = shared
+                .lock()
+                .map_err(|_| "application state is unavailable".to_owned())?;
+            (
+                runtime.app_data.clone(),
+                runtime.preferences.hide_unowned_founders,
+            )
+        };
         let Some(catalog) = catalog(&app_data) else {
             return Ok(VendorsView {
                 ready: false,
@@ -754,7 +768,16 @@ pub async fn get_vendor_plan(state: State<'_, SharedRuntime>) -> Result<VendorsV
             holdings: held,
             xp: BTreeMap::new(),
         };
-        let items = catalog.status(&with_xp, part_recipes(&app_data).as_deref());
+        let items: Vec<_> = catalog
+            .status(&with_xp, part_recipes(&app_data).as_deref())
+            .into_iter()
+            .filter(|item| {
+                !(hide_founders
+                    && warframe_acquisition::is_founders_exclusive(&item.path)
+                    && !item.owned
+                    && !item.mastered)
+            })
+            .collect();
         let holdings = &with_xp.holdings;
 
         let currencies = vendor_plan(&items, &shops, holdings, progress.as_ref());

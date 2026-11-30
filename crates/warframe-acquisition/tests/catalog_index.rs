@@ -706,3 +706,72 @@ fn everything_held_or_unmasterable_leaves_nothing_to_pad() {
          can classify: {padding:?}"
     );
 }
+
+#[test]
+fn includes_venari_amps_infested_kitguns_plexus_and_classifies_robotic_weapons_as_weapons() {
+    let catalog = CatalogIndex::from_wfcd_json(br#"[
+      {"uniqueName":"/Lotus/Powersuits/Khora/Kavat/KhoraKavatPowerSuit","name":"Venari","type":"Warframe","category":"Pets","masterable":false},
+      {"uniqueName":"/Lotus/Powersuits/Khora/Kavat/KhoraPrimeKavatPowerSuit","name":"Venari Prime","type":"Warframe","category":"Pets","masterable":false},
+      {"uniqueName":"/Lotus/Types/Friendly/Pets/MoaPets/MoaPetComponents/TazronWeapon","name":"Tazicor","type":"Companion Weapon","category":"Primary","masterable":true},
+      {"uniqueName":"/Lotus/Types/Friendly/Pets/ZanukaPets/ZanukaPetMeleeWeaponIS","name":"Lacerten","type":"Companion Weapon","category":"Primary","masterable":true},
+      {"uniqueName":"/Lotus/Weapons/Infested/Pistols/InfKitGun/Barrels/InfBarrelEgg/InfModularBarrelEggPart","name":"Sporelacer","type":"Pistol","category":"Misc","masterable":false},
+      {"uniqueName":"/Lotus/Weapons/Corpus/OperatorAmplifiers/Set1/Barrel/CorpAmpSet1BarrelPartA","name":"Cantic Prism","type":"Amp","category":"Misc","masterable":false},
+      {"uniqueName":"/Lotus/Weapons/Sentients/OperatorAmplifiers/SentTrainingAmplifier/SentAmpTrainingBarrel","name":"Mote Prism","type":"Amp","category":"Misc","masterable":false},
+      {"uniqueName":"/Lotus/Weapons/Tenno/Grimoire/TnGrimoire","name":"Grimoire","type":"Pistol","category":"Secondary","masterable":true},
+      {"uniqueName":"/Lotus/Weapons/Tenno/Grimoire/TnDoppelgangerGrimoire","name":"Grimoire","type":"Pistol","category":"Secondary","masterable":true},
+      {"uniqueName":"/Lotus/Weapons/CrewShip/Turrets/BaseTurret","name":"Apoc","type":"Turret","category":"Railjack","masterable":false}
+    ]"#).unwrap();
+
+    let venari = catalog
+        .resolve("/Lotus/Powersuits/Khora/Kavat/KhoraKavatPowerSuit")
+        .unwrap();
+    assert_eq!(venari.category(), Some(Category::Companion));
+    assert!(venari.masterable());
+
+    let venari_prime = catalog
+        .resolve("/Lotus/Powersuits/Khora/Kavat/KhoraPrimeKavatPowerSuit")
+        .unwrap();
+    assert_eq!(venari_prime.category(), Some(Category::Companion));
+    assert!(venari_prime.masterable());
+
+    for robotic_weapon in [
+        "/Lotus/Types/Friendly/Pets/MoaPets/MoaPetComponents/TazronWeapon",
+        "/Lotus/Types/Friendly/Pets/ZanukaPets/ZanukaPetMeleeWeaponIS",
+    ] {
+        let meta = catalog.resolve(robotic_weapon).unwrap();
+        assert_eq!(meta.category(), Some(Category::Weapon));
+        assert!(meta.masterable());
+    }
+
+    let plexus = catalog
+        .resolve("/Lotus/Types/Game/CrewShip/RailJack/DefaultHarness")
+        .unwrap();
+    assert_eq!(plexus.name(), "Plexus");
+    assert_eq!(plexus.category(), Some(Category::Vehicle));
+    assert!(plexus.masterable());
+
+    assert!(
+        !catalog
+            .resolve("/Lotus/Weapons/Tenno/Grimoire/TnDoppelgangerGrimoire")
+            .unwrap()
+            .masterable(),
+        "quest doppelganger Grimoire must not appear as a second masterable weapon"
+    );
+
+    let padding = catalog.unowned_masterables(std::iter::empty()).unwrap();
+    let names: Vec<&str> = padding.iter().map(|e| e.item.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "Venari",
+            "Venari Prime",
+            "Tazicor",
+            "Lacerten",
+            "Plexus",
+            "Cantic Prism",
+            "Sporelacer",
+            "Mote Prism",
+            "Grimoire",
+        ]
+    );
+}

@@ -340,6 +340,11 @@ impl FoundryCatalog {
                 .entry(path.to_owned())
                 .or_insert_with(|| label.to_owned());
         }
+        let has_railjack = rows.iter().any(|row| {
+            row.get("category")
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|category| category.eq_ignore_ascii_case("railjack"))
+        });
         let raws: Vec<(RawItem, &'static str)> = rows
             .into_iter()
             .filter(|row| {
@@ -348,9 +353,10 @@ impl FoundryCatalog {
                     .is_some_and(|category| CATEGORIES.iter().any(|(name, _)| *name == category))
             })
             .filter_map(|row| serde_json::from_value::<RawItem>(row).ok())
+            .filter(|item| !crate::catalog::is_phantom_masterable(&item.unique_name))
             .filter(|item| {
                 item.masterable
-                    || crate::catalog::is_extra_foundry_masterable(&item.unique_name, &item.name)
+                    || crate::catalog::is_extra_masterable(&item.unique_name, &item.name)
             })
             .filter_map(|item| {
                 let tab = CATEGORIES
@@ -426,6 +432,33 @@ impl FoundryCatalog {
                 bp_cost: item.bp_cost.filter(|cost| *cost > 0),
                 name: item.name,
                 components,
+            });
+        }
+        if has_railjack
+            && !catalog
+                .equipment
+                .contains(crate::catalog::RAILJACK_PLEXUS_PATH)
+        {
+            catalog
+                .equipment
+                .insert(crate::catalog::RAILJACK_PLEXUS_PATH.to_owned());
+            catalog.names.insert(
+                crate::catalog::RAILJACK_PLEXUS_PATH.to_owned(),
+                "Plexus".to_owned(),
+            );
+            catalog.items.push(Buildable {
+                path: crate::catalog::RAILJACK_PLEXUS_PATH.to_owned(),
+                tab: "other",
+                prime: false,
+                vaulted: false,
+                image_name: None,
+                mastery_req: 0,
+                credits: 0,
+                xp_per_rank: 200,
+                max_rank: 30,
+                bp_cost: None,
+                name: "Plexus".to_owned(),
+                components: Vec::new(),
             });
         }
         catalog.items.sort_by(|a, b| a.name.cmp(&b.name));
@@ -552,6 +585,19 @@ impl FoundryCatalog {
                         .min(u64::from(item.max_rank)) as u32
                 });
                 let mastered = holdings.mastered(&item.path) || rank == Some(item.max_rank);
+                let owned = holdings.quantity(&item.path) > 0
+                    || match item.path.as_str() {
+                        // Venari and Venari Prime come with Khora / Khora Prime rather than as
+                        // standalone Pet inventory entries; the Railjack Plexus appears in XPInfo.
+                        "/Lotus/Powersuits/Khora/Kavat/KhoraKavatPowerSuit" => {
+                            holdings.quantity("/Lotus/Powersuits/Khora/Khora") > 0
+                        }
+                        "/Lotus/Powersuits/Khora/Kavat/KhoraPrimeKavatPowerSuit" => {
+                            holdings.quantity("/Lotus/Powersuits/Khora/KhoraPrime") > 0
+                        }
+                        crate::catalog::RAILJACK_PLEXUS_PATH => rank.is_some(),
+                        _ => false,
+                    };
                 FoundryItem {
                     path: item.path.clone(),
                     name: item.name.clone(),
@@ -562,7 +608,7 @@ impl FoundryCatalog {
                     mastery_req: item.mastery_req,
                     credits: item.credits,
                     total_credits: credits,
-                    owned: holdings.quantity(&item.path) > 0,
+                    owned,
                     mastered,
                     rank,
                     max_rank: item.max_rank,

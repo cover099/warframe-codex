@@ -4,14 +4,16 @@ use std::path::Path;
 use atomicwrites::{AtomicFile, OverwriteBehavior};
 use serde::{Deserialize, Serialize};
 
-/// Overlay preferences the backend owns, so the overlays never read browser storage for them.
+/// Preferences the backend owns, so the overlays and mastery views never read browser storage.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct Preferences {
-    #[serde(default = "marks_on")]
+    #[serde(default = "default_true")]
     pub mastery_marks: bool,
+    #[serde(default = "default_true")]
+    pub hide_unowned_founders: bool,
 }
 
-fn marks_on() -> bool {
+fn default_true() -> bool {
     true
 }
 
@@ -19,6 +21,7 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             mastery_marks: true,
+            hide_unowned_founders: true,
         }
     }
 }
@@ -70,9 +73,12 @@ mod tests {
             &path,
             Preferences {
                 mastery_marks: false,
+                hide_unowned_founders: false,
             },
         )
         .unwrap();
-        assert!(!load_preferences(&path).mastery_marks);
+        let loaded = load_preferences(&path);
+        assert!(!loaded.mastery_marks);
+        assert!(!loaded.hide_unowned_founders);
     }
 }

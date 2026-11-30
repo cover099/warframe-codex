@@ -271,6 +271,20 @@ struct RawEntry {
     /// Where a ranked copy records the rank it was fused to, as JSON inside a JSON string.
     #[serde(default)]
     upgrade_fingerprint: Option<String>,
+    /// Built modular items (Kitguns, Zaws, Amps, K-Drives, MOAs, Hounds) carry a generic wrapper
+    /// `ItemType` and list the actual component paths here.
+    #[serde(default, deserialize_with = "string_list")]
+    modular_parts: Vec<String>,
+}
+
+fn string_list<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D::Error> {
+    Ok(match serde_json::Value::deserialize(deserializer)? {
+        serde_json::Value::Array(items) => items
+            .into_iter()
+            .filter_map(|value| value.as_str().map(str::to_owned))
+            .collect(),
+        _ => Vec::new(),
+    })
 }
 
 #[derive(Deserialize)]
@@ -674,6 +688,33 @@ impl InventoryJsonDecoder<'_> {
             self.catalog,
             report,
         );
+        // Built MOAs, Hounds, and K-Drives store a generic suit `ItemType` and record the
+        // masterable head or deck under `ModularParts`. Only the masterable parts are added so
+        // non-masterable wrapper suits do not clutter the collection.
+        add_modular_parts_section(
+            &mut entries,
+            raw.moa_pets,
+            Category::Companion,
+            self.catalog,
+            report,
+        );
+        add_modular_parts_section(
+            &mut entries,
+            raw.hoverboards,
+            Category::Vehicle,
+            self.catalog,
+            report,
+        );
+        for row in raw.crew_ship_harnesses {
+            let Some(item) = parse_entry(row, report) else {
+                continue;
+            };
+            if item.item_type == crate::catalog::RAILJACK_PLEXUS_PATH {
+                let resolved = accumulated_entry(&item.item_type, Category::Vehicle, self.catalog);
+                let entry = entries.entry(item.item_type).or_insert(resolved);
+                entry.quantity = entry.quantity.saturating_add(1);
+            }
+        }
 
         let mut affinity = BTreeMap::<String, u64>::new();
         for row in raw.xp_info {
@@ -1032,9 +1073,50 @@ fn add_unique_section(
         let Some(item) = parse_entry(row, report) else {
             continue;
         };
+        record_masterable_modular_parts(output, &item.modular_parts, category, catalog);
         let path = item.item_type;
         let resolved = accumulated_entry(&path, category, catalog);
         let entry = output.entry(path).or_insert(resolved);
+        entry.quantity = entry.quantity.saturating_add(1);
+    }
+}
+
+fn add_modular_parts_section(
+    output: &mut BTreeMap<String, AccumulatedEntry>,
+    rows: Vec<serde_json::Value>,
+    category: Category,
+    catalog: Option<&CatalogIndex>,
+    report: &mut DecodeReport,
+) {
+    for row in rows {
+        let Some(item) = parse_entry(row, report) else {
+            continue;
+        };
+        record_masterable_modular_parts(output, &item.modular_parts, category, catalog);
+    }
+}
+
+/// Record ownership of the masterable barrel/strike/prism/deck/head inside a built modular item so
+/// unlevelled Kitguns, Zaws, Amps, K-Drives, MOAs, and Hounds show as owned in Mastery & Foundry.
+fn record_masterable_modular_parts(
+    output: &mut BTreeMap<String, AccumulatedEntry>,
+    modular_parts: &[String],
+    fallback_category: Category,
+    catalog: Option<&CatalogIndex>,
+) {
+    for part in modular_parts {
+        if !validate_item_type(part) {
+            continue;
+        }
+        let is_masterable = catalog
+            .and_then(|catalog| catalog.resolve(part))
+            .is_some_and(crate::CatalogMetadata::masterable)
+            || crate::catalog::extra_mastery_spec(part).is_some();
+        if !is_masterable {
+            continue;
+        }
+        let resolved = accumulated_entry(part, fallback_category, catalog);
+        let entry = output.entry(part.clone()).or_insert(resolved);
         entry.quantity = entry.quantity.saturating_add(1);
     }
 }
@@ -1153,24 +1235,34 @@ fn accumulated_entry(
     catalog: Option<&CatalogIndex>,
 ) -> AccumulatedEntry {
     let path_category = category_from_path(path);
+    let metadata = catalog.and_then(|catalog| catalog.resolve(path));
+    let extra = if metadata.is_none() {
+        crate::catalog::extra_mastery_spec(path)
+    } else {
+        None
+    };
     let category =
         if fallback_category == Category::Blueprint && path_category == Category::PrimePart {
             Category::PrimePart
         } else {
-            catalog
-                .and_then(|catalog| catalog.resolve(path))
+            metadata
                 .and_then(|metadata| metadata.category())
+                .or_else(|| extra.map(|(category, _)| category))
                 .unwrap_or(fallback_category)
         };
-    let metadata = catalog.and_then(|catalog| catalog.resolve(path));
+    let name = metadata
+        .map(|metadata| metadata.name().to_owned())
+        .or_else(|| (path == crate::catalog::RAILJACK_PLEXUS_PATH).then(|| "Plexus".to_owned()));
     AccumulatedEntry {
         path: path.to_owned(),
-        name: metadata.map(|metadata| metadata.name().to_owned()),
+        name,
         category,
         quantity: 0,
         mastered: false,
-        masterable: metadata.is_some_and(|metadata| metadata.masterable()),
-        max_rank: metadata.map(|metadata| metadata.max_rank()),
+        masterable: metadata.is_some_and(|metadata| metadata.masterable()) || extra.is_some(),
+        max_rank: metadata
+            .map(|metadata| metadata.max_rank())
+            .or_else(|| extra.map(|(_, max_rank)| max_rank)),
         rank: None,
         fusion_limit: metadata.and_then(|metadata| metadata.fusion_limit()),
         image_name: metadata

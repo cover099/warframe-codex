@@ -164,3 +164,91 @@ fn the_checklist_is_unavailable_without_inventory_access() {
     assert!(view.mastery().totals().is_empty());
     assert_eq!(ids(view.collection().items()), [BRATON]);
 }
+
+#[test]
+fn venari_and_robotic_weapons_reconcile_category_and_mastery_from_saved_xp() {
+    let venari = "/Lotus/Powersuits/Khora/Kavat/KhoraKavatPowerSuit";
+    let tazicor = "/Lotus/Types/Friendly/Pets/MoaPets/MoaPetComponents/TazronWeapon";
+    let catalog = Arc::new(
+        CatalogIndex::from_wfcd_json(br#"[
+          {"uniqueName":"/Lotus/Powersuits/Khora/Kavat/KhoraKavatPowerSuit","name":"Venari","type":"Warframe","category":"Pets","masterable":false},
+          {"uniqueName":"/Lotus/Types/Friendly/Pets/MoaPets/MoaPetComponents/TazronWeapon","name":"Tazicor","type":"Companion Weapon","category":"Primary","masterable":true}
+        ]"#)
+        .expect("catalog parses"),
+    );
+
+    // Simulate an older saved database where Venari was stored as unmastered Frame and Tazicor
+    // as unmastered Companion (because its 561k XP was below the 900k Companion threshold).
+    let mut core = synced_core(vec![
+        item(venari, "Venari", Category::Frame, 0),
+        item(tazicor, "Tazicor", Category::Companion, 1),
+    ]);
+    core.set_mastery_catalog(Arc::clone(&catalog));
+    core.set_reads_inventory(true);
+    core.enrich_collection_from_catalog(&catalog).unwrap();
+    let xp = std::collections::BTreeMap::from([
+        (venari.to_owned(), 997_056),
+        (tazicor.to_owned(), 561_251),
+    ]);
+    let view = core.reconcile_mastery_from_xp(&catalog, &xp).unwrap();
+
+    assert!(view.mastery().items().is_empty());
+    assert_eq!(
+        view.mastery().totals().to_vec(),
+        vec![
+            total(Category::Frame, 0, 0),
+            total(Category::Weapon, 1, 1),
+            total(Category::Companion, 1, 1),
+            total(Category::Vehicle, 0, 0),
+        ]
+    );
+}
+
+#[test]
+fn unowned_founders_items_hide_by_default_and_return_when_shown_or_owned() {
+    let excal_prime = "/Lotus/Powersuits/Excalibur/ExcaliburPrime";
+    let lato_prime = "/Lotus/Weapons/Tenno/Pistol/LatoPrime";
+    let skana_prime = "/Lotus/Weapons/Tenno/Melee/LongSword/SkanaPrime";
+    let catalog = Arc::new(
+        CatalogIndex::from_wfcd_json(br#"[
+          {"uniqueName":"/Lotus/Powersuits/Excalibur/Excalibur","name":"Excalibur","type":"Warframe","category":"Warframes","masterable":true},
+          {"uniqueName":"/Lotus/Powersuits/Excalibur/ExcaliburPrime","name":"Excalibur Prime","type":"Warframe","category":"Warframes","masterable":true},
+          {"uniqueName":"/Lotus/Weapons/Tenno/Pistol/LatoPrime","name":"Lato Prime","type":"Pistol","category":"Secondary","masterable":true},
+          {"uniqueName":"/Lotus/Weapons/Tenno/Melee/LongSword/SkanaPrime","name":"Skana Prime","type":"Melee","category":"Melee","masterable":true}
+        ]"#)
+        .expect("catalog parses"),
+    );
+
+    let mut core = synced_core(vec![
+        item(EXCALIBUR, "Excalibur", Category::Frame, 1).with_mastered(true),
+        // Owned Founders item still counts even while hiding unowned ones.
+        item(lato_prime, "Lato Prime", Category::Weapon, 1).with_mastered(true),
+    ]);
+    core.set_mastery_catalog(catalog);
+    core.set_reads_inventory(true);
+
+    let hidden = core.current_view().unwrap().mastery().clone();
+    assert!(hidden.items().is_empty());
+    assert_eq!(
+        hidden.totals().to_vec(),
+        vec![
+            total(Category::Frame, 1, 1),
+            total(Category::Weapon, 1, 1),
+            total(Category::Companion, 0, 0),
+            total(Category::Vehicle, 0, 0),
+        ]
+    );
+
+    core.set_hide_unowned_founders(false);
+    let shown = core.current_view().unwrap().mastery().clone();
+    assert_eq!(ids(shown.items()), [excal_prime, skana_prime]);
+    assert_eq!(
+        shown.totals().to_vec(),
+        vec![
+            total(Category::Frame, 1, 2),
+            total(Category::Weapon, 1, 2),
+            total(Category::Companion, 0, 0),
+            total(Category::Vehicle, 0, 0),
+        ]
+    );
+}

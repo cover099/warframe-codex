@@ -39,7 +39,7 @@ pub use authorization::AuthorizationScanner;
 pub use catalog::{
     CatalogError, CatalogIndex, CatalogMetadata, ComponentKind, DucatTable, Recipe,
     RecipeComponent, RewardCatalogEntry, extra_mastery_spec, holding_matches_reward,
-    reward_name_matches,
+    is_founders_exclusive, reward_name_matches,
 };
 pub use catalog_cache::{
     CatalogCache, CatalogCacheError, CatalogFetch, CatalogLoad, CatalogLoadSource, CatalogSource,

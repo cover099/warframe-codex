@@ -2,6 +2,7 @@
 
 mod fake_session;
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -11,7 +12,7 @@ use thiserror::Error;
 use warframe_acquisition::{
     AcquisitionError, AcquisitionFailure, AcquisitionResult, AcquisitionStage, CatalogIndex,
     CatalogLoadSource, DucatTable, Holdings, MarketPriceCache, MasteryEvidence, MasteryFacts,
-    MasteryLedger, PriceTable, StageState,
+    MasteryLedger, PriceTable, StageState, is_founders_exclusive, mastery_rank,
 };
 use warframe_domain::{
     CatalogItem, Category, Collection, DomainError, InventoryEntry, InventorySnapshot,
@@ -47,6 +48,9 @@ pub struct AppCore {
     /// which is a claim about the account as it stands, is only made under a mode that can
     /// stand behind it.
     reads_inventory: bool,
+    /// Omit Founders exclusives (Excalibur Prime, Lato Prime, Skana Prime) from mastery totals
+    /// and checklist when the account neither owns nor has mastered them.
+    hide_unowned_founders: bool,
 }
 
 /// A snapshot of what mastery marks may say, taken once per overlay publish.
@@ -142,6 +146,7 @@ impl AppCore {
             mastery_catalog: None,
             mastery_facts: None,
             reads_inventory: false,
+            hide_unowned_founders: true,
         })
     }
 
@@ -170,6 +175,10 @@ impl AppCore {
     /// downgrade withdraws the catalogue padding as it retires the facts.
     pub fn set_reads_inventory(&mut self, reads_inventory: bool) {
         self.reads_inventory = reads_inventory;
+    }
+
+    pub fn set_hide_unowned_founders(&mut self, hide: bool) {
+        self.hide_unowned_founders = hide;
     }
 
     /// A snapshot of what mastery marks may say, taken once per overlay publish. The
@@ -455,6 +464,13 @@ impl AppCore {
                 continue;
             };
             held.push(path);
+            if self.hide_unowned_founders
+                && is_founders_exclusive(path)
+                && entry.quantity == 0
+                && !entry.mastered
+            {
+                continue;
+            }
             counts[index].1 += 1;
             if entry.mastered {
                 counts[index].0 += 1;
@@ -463,6 +479,9 @@ impl AppCore {
             }
         }
         for entry in catalog.unowned_masterables(held.iter().copied())? {
+            if self.hide_unowned_founders && is_founders_exclusive(entry.item.id.catalog_path()) {
+                continue;
+            }
             let index = slot(entry.item.category)
                 .expect("unowned_masterables yields equipment categories only");
             counts[index].1 += 1;
@@ -527,6 +546,36 @@ impl AppCore {
             .collect::<Result<Vec<_>, DomainError>>()?;
         self.store
             .update_collection_metadata(&InventorySnapshot::coherent(entries)?)?;
+        self.current_view()
+    }
+
+    /// Upgrade saved inventory rows whose `XPInfo` already meets the catalogue's mastery threshold.
+    /// Keeps existing databases in step immediately when catalogue classification changes (for
+    /// example Venari, Amp Prisms, Infested Kitguns, Plexus, and MOA/Hound weapons) without
+    /// waiting for the next live sync.
+    pub fn reconcile_mastery_from_xp(
+        &mut self,
+        catalog: &CatalogIndex,
+        xp_by_path: &BTreeMap<String, u64>,
+    ) -> Result<AppView, AppError> {
+        let collection = self.store.load_collection()?;
+        let to_mark: Vec<String> = collection
+            .entries()
+            .filter(|entry| !entry.mastered)
+            .filter_map(|entry| {
+                let path = entry.item.id.catalog_path();
+                let metadata = catalog.resolve(path)?;
+                if !metadata.masterable() {
+                    return None;
+                }
+                let category = metadata.category()?;
+                let xp = *xp_by_path.get(path)?;
+                let max_rank = metadata.max_rank();
+                (mastery_rank(category, xp, max_rank) == Some(max_rank))
+                    .then(|| entry.item.id.as_str().to_owned())
+            })
+            .collect();
+        self.store.mark_mastered(&to_mark)?;
         self.current_view()
     }
 

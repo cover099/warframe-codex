@@ -202,23 +202,49 @@ impl CatalogIndex {
             serde_json::from_slice(bytes).map_err(|_| CatalogError::InvalidJson)?;
         let mut index = Self::default();
 
+        let mut has_railjack = false;
         for item in &raw {
+            if item.category.eq_ignore_ascii_case("railjack") {
+                has_railjack = true;
+            }
             // WFCD's aggregate also contains star-chart node records whose IDs are not
             // inventory paths. They are useful to other consumers, but not to this index.
             if !valid_unique_name(&item.unique_name) {
                 continue;
             }
             let category = classify_item(item);
+            let masterable = !is_phantom_masterable(&item.unique_name)
+                && (item.masterable || is_extra_masterable(&item.unique_name, &item.name))
+                && category.is_some_and(is_equipment);
             index.insert(
                 &item.unique_name,
                 CatalogMetadata {
                     name: validated_name(&item.name)?,
                     category,
-                    masterable: item.masterable && category.is_some_and(is_equipment),
+                    masterable,
                     max_rank: catalog_max_rank(&item.name),
                     fusion_limit: believable_fusion_limit(item.fusion_limit),
                     image_name: validated_image_name(item.image_name.as_deref())?,
                     ducats: item.ducats.unwrap_or(0),
+                },
+                false,
+            )?;
+        }
+
+        // WFCD omits the Railjack Plexus entirely even though it grants 6,000 Mastery XP and
+        // appears in `XPInfo`. Synthesise it only for full catalogs that carry Railjack data so
+        // minimal synthetic test fixtures keep their exact item set.
+        if has_railjack && !index.items.contains_key(RAILJACK_PLEXUS_PATH) {
+            index.insert(
+                RAILJACK_PLEXUS_PATH,
+                CatalogMetadata {
+                    name: "Plexus".to_owned(),
+                    category: Some(Category::Vehicle),
+                    masterable: true,
+                    max_rank: 30,
+                    fusion_limit: None,
+                    image_name: None,
+                    ducats: 0,
                 },
                 false,
             )?;
@@ -574,10 +600,10 @@ fn classify_item(item: &WfcdItem) -> Option<Category> {
         Some(Category::Arcane)
     } else if item_type == "k-drive component" {
         Some(Category::Vehicle)
-    } else if category.contains("warframe")
-        || matches!(item_type.as_str(), "warframe" | "archwing" | "necramech")
-    {
-        Some(Category::Frame)
+    } else if item_type == "companion weapon" {
+        // MOA and Hound weapons sit under `/Types/Friendly/Pets/` in WFCD, so classify them as
+        // weapons before the pet path check (100 mastery/rank, 450k affinity threshold).
+        Some(Category::Weapon)
     } else if category.contains("companion")
         || category == "pets"
         || matches!(
@@ -588,7 +614,13 @@ fn classify_item(item: &WfcdItem) -> Option<Category> {
         || path.contains("/Types/Friendly/Catbrow")
         || path.contains("/Types/Friendly/Pets/")
     {
+        // Before `item_type == "warframe"`: WFCD tags Venari and Venari Prime as category "Pets"
+        // with type "Warframe", and both are Companions (200 mastery/rank).
         Some(Category::Companion)
+    } else if category.contains("warframe")
+        || matches!(item_type.as_str(), "warframe" | "archwing" | "necramech")
+    {
+        Some(Category::Frame)
     } else if matches!(
         category.as_str(),
         "primary" | "secondary" | "melee" | "archwing" | "arch-gun" | "arch-melee"
@@ -605,7 +637,8 @@ fn classify_item(item: &WfcdItem) -> Option<Category> {
             | "arch-melee"
             | "kitgun component"
             | "zaw component"
-    ) {
+    ) || is_amp_prism_path(path)
+    {
         Some(Category::Weapon)
     } else if category.contains("relic") || item_type == "relic" {
         Some(Category::Relic)
@@ -653,12 +686,49 @@ pub(crate) fn catalog_max_rank(name: &str) -> u32 {
     }
 }
 
+/// The Railjack Plexus path in `XPInfo`; absent from WFCD's item catalog.
+pub const RAILJACK_PLEXUS_PATH: &str = "/Lotus/Types/Game/CrewShip/RailJack/DefaultHarness";
+
+/// Founders-program exclusives that cannot be obtained by non-Founder accounts and are hidden
+/// from Warframe's in-game Profile mastery total unless owned or mastered.
+pub fn is_founders_exclusive(path: &str) -> bool {
+    matches!(
+        path,
+        "/Lotus/Powersuits/Excalibur/ExcaliburPrime"
+            | "/Lotus/Weapons/Tenno/Pistol/LatoPrime"
+            | "/Lotus/Weapons/Tenno/Melee/LongSword/SkanaPrime"
+    )
+}
+
+/// WFCD marks the quest doppelganger Grimoire `masterable: true`, leaving an unobtainable second
+/// "Grimoire" alongside the real `/Lotus/Weapons/Tenno/Grimoire/TnGrimoire`.
+pub(crate) fn is_phantom_masterable(path: &str) -> bool {
+    path == "/Lotus/Weapons/Tenno/Grimoire/TnDoppelgangerGrimoire"
+}
+
+fn is_amp_prism_path(path: &str) -> bool {
+    path.contains("/OperatorAmplifiers/")
+        && (path.contains("/Barrel/") || path.ends_with("SentAmpTrainingBarrel"))
+}
+
+/// WFCD entries left `masterable: false` that still earn Mastery XP and belong in both the
+/// mastery checklist and the Foundry: Venari / Venari Prime, Infested Kitgun chambers (Sporelacer,
+/// Vermisplicer), and Operator Amp Prisms.
+pub(crate) fn is_extra_masterable(path: &str, name: &str) -> bool {
+    matches!(
+        path,
+        "/Lotus/Powersuits/Khora/Kavat/KhoraKavatPowerSuit"
+            | "/Lotus/Powersuits/Khora/Kavat/KhoraPrimeKavatPowerSuit"
+    ) || path.contains("/InfKitGun/Barrels/")
+        || (is_amp_prism_path(path) && name.ends_with(" Prism"))
+}
+
 /// Items WFCD omits or leaves `masterable: false` on even though Warframe awards Mastery XP for
 /// levelling them (and records their affinity in `XPInfo`): Railjack Plexus, Khora's Venari /
 /// Venari Prime, Operator Amp Prisms, Infested Kitgun chambers (Sporelacer, Vermisplicer), plus
 /// path fallbacks for modular gear and Necramechs when not resolved by the main catalog index.
 pub fn extra_mastery_spec(path: &str) -> Option<(Category, u32)> {
-    if path == "/Lotus/Types/Game/CrewShip/RailJack/DefaultHarness" {
+    if path == RAILJACK_PLEXUS_PATH {
         return Some((Category::Vehicle, 30));
     }
     if matches!(
@@ -679,8 +749,7 @@ pub fn extra_mastery_spec(path: &str) -> Option<(Category, u32)> {
     {
         return Some((Category::Companion, 30));
     }
-    if (path.contains("/OperatorAmplifiers/")
-        && (path.contains("/Barrel/") || path.ends_with("SentAmpTrainingBarrel")))
+    if is_amp_prism_path(path)
         || path.contains("/InfKitGun/Barrels/")
         || (path.contains("/SUModularSecondary") && path.contains("/Barrel/"))
         || (path.contains("/ModularMelee")
@@ -690,18 +759,6 @@ pub fn extra_mastery_spec(path: &str) -> Option<(Category, u32)> {
         return Some((Category::Weapon, 30));
     }
     None
-}
-
-/// WFCD entries marked `masterable: false` that still earn Mastery XP and belong in the Foundry
-/// list: Operator Amp Prisms, Infested Kitgun chambers (Sporelacer, Vermisplicer), and Venari /
-/// Venari Prime.
-pub(crate) fn is_extra_foundry_masterable(path: &str, name: &str) -> bool {
-    matches!(
-        path,
-        "/Lotus/Powersuits/Khora/Kavat/KhoraKavatPowerSuit"
-            | "/Lotus/Powersuits/Khora/Kavat/KhoraPrimeKavatPowerSuit"
-    ) || path.contains("/InfKitGun/Barrels/")
-        || (path.contains("/OperatorAmplifiers/") && name.ends_with(" Prism"))
 }
 
 fn component_order(name: &str) -> usize {

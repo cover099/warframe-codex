@@ -849,3 +849,86 @@ fn an_odd_progress_shape_does_not_fail_the_inventory() {
         .expect("decodes");
     assert_eq!(facts.progress(), &Default::default());
 }
+
+#[test]
+fn decodes_modular_parts_and_plexus_ownership() {
+    let payload = serde_json::json!({
+        "LastInventorySync": { "$oid": "507f1f77bcf86cd799439011" },
+        "Pistols": [{
+            "ItemType": "/Lotus/Weapons/SolarisUnited/Secondary/LotusModularSecondaryShotgun",
+            "ModularParts": [
+                "/Lotus/Weapons/Infested/Pistols/InfKitGun/Barrels/InfBarrelEgg/InfModularBarrelEggPart",
+                "/Lotus/Weapons/SolarisUnited/Secondary/SUModularSecondarySet1/Handle/SUModularSecondaryHandleCPart"
+            ]
+        }],
+        "OperatorAmps": [{
+            "ItemType": "/Lotus/Weapons/Sentients/OperatorAmplifiers/OperatorAmpWeapon",
+            "ModularParts": [
+                "/Lotus/Weapons/Corpus/OperatorAmplifiers/Set1/Barrel/CorpAmpSet1BarrelPartA",
+                "/Lotus/Weapons/Corpus/OperatorAmplifiers/Set1/Grip/CorpAmpSet1GripPartC"
+            ]
+        }],
+        "MoaPets": [{
+            "ItemType": "/Lotus/Types/Friendly/Pets/ZanukaPets/ZanukaPetPowerSuit",
+            "ModularParts": [
+                "/Lotus/Types/Friendly/Pets/ZanukaPets/ZanukaPetParts/ZanukaPetPartHeadB",
+                "/Lotus/Types/Friendly/Pets/ZanukaPets/ZanukaPetParts/ZanukaPetPartBodyA"
+            ]
+        }],
+        "Hoverboards": [{
+            "ItemType": "/Lotus/Types/Vehicles/Hoverboard/HoverboardSuit",
+            "ModularParts": [
+                "/Lotus/Types/Vehicles/Hoverboard/HoverboardParts/PartComponents/HoverboardCorpusA/HoverboardCorpusADeck",
+                "/Lotus/Types/Vehicles/Hoverboard/HoverboardParts/PartComponents/HoverboardCorpusA/HoverboardCorpusAJet"
+            ]
+        }],
+        "CrewShipHarnesses": [{
+            "ItemType": "/Lotus/Types/Game/CrewShip/RailJack/DefaultHarness"
+        }]
+    });
+    let (snapshot, _) = InventoryJsonDecoder::default()
+        .decode_with_facts(&serde_json::to_vec(&payload).unwrap())
+        .expect("decodes");
+
+    let qty = |id: &str| {
+        snapshot
+            .entries()
+            .iter()
+            .find(|e| e.item.id.as_str() == id)
+            .map(|e| e.quantity)
+    };
+    assert_eq!(
+        qty(
+            "/Lotus/Weapons/Infested/Pistols/InfKitGun/Barrels/InfBarrelEgg/InfModularBarrelEggPart"
+        ),
+        Some(1)
+    );
+    assert_eq!(
+        qty("/Lotus/Weapons/Corpus/OperatorAmplifiers/Set1/Barrel/CorpAmpSet1BarrelPartA"),
+        Some(1)
+    );
+    assert_eq!(
+        qty("/Lotus/Types/Friendly/Pets/ZanukaPets/ZanukaPetParts/ZanukaPetPartHeadB"),
+        Some(1)
+    );
+    assert_eq!(
+        qty(
+            "/Lotus/Types/Vehicles/Hoverboard/HoverboardParts/PartComponents/HoverboardCorpusA/HoverboardCorpusADeck"
+        ),
+        Some(1)
+    );
+    assert_eq!(
+        qty("/Lotus/Types/Game/CrewShip/RailJack/DefaultHarness"),
+        Some(1)
+    );
+    // Non-masterable grips/bodies/jets and wrapper pet/hoverboard suits are not added.
+    assert_eq!(
+        qty("/Lotus/Types/Friendly/Pets/ZanukaPets/ZanukaPetPowerSuit"),
+        None
+    );
+    assert_eq!(qty("/Lotus/Types/Vehicles/Hoverboard/HoverboardSuit"), None);
+    assert_eq!(
+        qty("/Lotus/Types/Friendly/Pets/ZanukaPets/ZanukaPetParts/ZanukaPetPartBodyA"),
+        None
+    );
+}

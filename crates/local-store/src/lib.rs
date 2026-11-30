@@ -417,6 +417,21 @@ impl SqliteStore {
         Ok(())
     }
 
+    pub fn mark_mastered(&mut self, item_ids: &[String]) -> Result<(), StoreError> {
+        if item_ids.is_empty() {
+            return Ok(());
+        }
+        let transaction = self.connection.transaction()?;
+        let mut statement =
+            transaction.prepare("UPDATE inventory SET mastered = 1 WHERE item_id = ?1")?;
+        for item_id in item_ids {
+            statement.execute(params![item_id])?;
+        }
+        drop(statement);
+        transaction.commit()?;
+        Ok(())
+    }
+
     pub fn audit_count(&self) -> Result<u64, StoreError> {
         let count: i64 =
             self.connection

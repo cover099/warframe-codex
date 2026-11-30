@@ -23,6 +23,7 @@ import {
   updateOrder,
   setMarketPresence,
   setAccessMode,
+  setHideUnownedFounders,
   setMasteryMarks,
   setOrderQuantity,
   type AppView,
@@ -617,7 +618,7 @@ function App({ initialPage = 'foundry' }: { initialPage?: Page } = {}) {
         }} onConfirmMode={() => { void changeAccessMode(selectedMode) }} desktopCaptureActionAvailable={setupStatus?.desktop_capture_action_available ?? false} captureAuthorizationBusy={captureAuthorizationBusy} captureNote={captureNote} onCaptureNote={setCaptureNote} onAuthorizeCapture={authorizeCapture} onPriceFloor={floor => {
           setPriceFloor(floor)
           writePriceFloor(floor)
-        }}/>}
+        }} onRefreshView={() => { void getView().then(setView).catch(() => {}) }}/>}
         {page === 'about' && <AboutPage effectiveMode={effectiveMode}/>}
       </>}
     </main>
@@ -1129,7 +1130,7 @@ function BackgroundSetting() {
   </div>
 }
 
-function SettingsPage({ view, priceFloor, effectiveMode, selectedMode, modeBusy, modeError, onSelectMode, onConfirmMode, desktopCaptureActionAvailable, captureAuthorizationBusy, captureNote, onCaptureNote, onAuthorizeCapture, onPriceFloor }: { view: AppView; priceFloor: number; effectiveMode: AccessMode; selectedMode: AccessMode; modeBusy: boolean; modeError: string | null; onSelectMode: (mode: AccessMode) => void; onConfirmMode: () => void; desktopCaptureActionAvailable: boolean; captureAuthorizationBusy: boolean; captureNote: string | null; onCaptureNote: (note: string | null) => void; onAuthorizeCapture: () => Promise<void>; onPriceFloor: (floor: number) => void }) {
+function SettingsPage({ view, priceFloor, effectiveMode, selectedMode, modeBusy, modeError, onSelectMode, onConfirmMode, desktopCaptureActionAvailable, captureAuthorizationBusy, captureNote, onCaptureNote, onAuthorizeCapture, onPriceFloor, onRefreshView }: { view: AppView; priceFloor: number; effectiveMode: AccessMode; selectedMode: AccessMode; modeBusy: boolean; modeError: string | null; onSelectMode: (mode: AccessMode) => void; onConfirmMode: () => void; desktopCaptureActionAvailable: boolean; captureAuthorizationBusy: boolean; captureNote: string | null; onCaptureNote: (note: string | null) => void; onAuthorizeCapture: () => Promise<void>; onPriceFloor: (floor: number) => void; onRefreshView: () => void }) {
   const { sellable: total, sellableCount: counted } = collectionTotals(view.collection.items, priceFloor)
   return <section className="page" aria-labelledby="settings-title">
     <div className="mark-head">
@@ -1189,6 +1190,8 @@ function SettingsPage({ view, priceFloor, effectiveMode, selectedMode, modeBusy,
       <BackgroundSetting/>
 
       <MasteryMarksSetting/>
+
+      <HideFoundersSetting onChanged={onRefreshView}/>
 
       <DesktopCaptureSetting actionAvailable={effectiveMode !== 'companion' && desktopCaptureActionAvailable} prohibited={effectiveMode === 'companion'} busy={captureAuthorizationBusy} note={captureNote} onNote={onCaptureNote} onAuthorize={onAuthorizeCapture}/>
 
@@ -1291,6 +1294,59 @@ function MasteryMarksSetting() {
       onClick={() => { void toggle() }}
     >
       <span className="display-face">Mastery marks</span>
+      <span className="display-track" aria-hidden="true"><span className="display-thumb"/></span>
+    </button>
+    {note && <p className="band-note" role="status">{note}</p>}
+  </div>
+}
+
+function HideFoundersSetting({ onChanged }: { onChanged: () => void }) {
+  const [enabled, setEnabled] = useState(true)
+  const [loaded, setLoaded] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState<string | null>(null)
+
+  useEffect(() => {
+    let mounted = true
+    getPreferences()
+      .then(preferences => {
+        if (mounted) setEnabled(preferences.hide_unowned_founders ?? true)
+      })
+      .catch(() => { if (mounted) setNote('Could not read this setting.') })
+      .finally(() => { if (mounted) setLoaded(true) })
+    return () => { mounted = false }
+  }, [])
+
+  async function toggle() {
+    if (!loaded || busy) return
+    setBusy(true)
+    setNote(null)
+    try {
+      const preferences = await setHideUnownedFounders(!enabled)
+      setEnabled(preferences.hide_unowned_founders ?? !enabled)
+      onChanged()
+    } catch {
+      setNote('Could not save this setting.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <div className="setting">
+    <div>
+      <h3>Hide unowned Founders items</h3>
+      <p className="prose">Leave Excalibur Prime, Lato Prime and Skana Prime out of Mastery totals and the Foundry when your account neither owns nor has mastered them, matching the in-game Profile.</p>
+    </div>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={enabled}
+      className="display-switch"
+      disabled={!loaded || busy}
+      aria-busy={busy}
+      onClick={() => { void toggle() }}
+    >
+      <span className="display-face">Hide unowned Founders</span>
       <span className="display-track" aria-hidden="true"><span className="display-thumb"/></span>
     </button>
     {note && <p className="band-note" role="status">{note}</p>}

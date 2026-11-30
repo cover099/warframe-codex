@@ -811,10 +811,39 @@ fn save_mastery_marks(runtime: &mut Runtime, enabled: bool) -> Result<Preference
     // the switch never claims a choice that did not stick.
     let next = Preferences {
         mastery_marks: enabled,
+        ..runtime.preferences
     };
     preferences::save_preferences(&runtime.preferences_path, next)
         .map_err(|_| "mastery marks setting could not be saved".to_owned())?;
     runtime.preferences = next;
+    Ok(next)
+}
+
+#[tauri::command]
+async fn set_hide_unowned_founders(
+    state: State<'_, SharedRuntime>,
+    enabled: bool,
+) -> Result<Preferences, String> {
+    let shared = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut runtime = shared
+            .lock()
+            .map_err(|_| "application state is unavailable".to_owned())?;
+        save_hide_unowned_founders(&mut runtime, enabled)
+    })
+    .await
+    .map_err(|_| "preferences task failed".to_owned())?
+}
+
+fn save_hide_unowned_founders(runtime: &mut Runtime, enabled: bool) -> Result<Preferences, String> {
+    let next = Preferences {
+        hide_unowned_founders: enabled,
+        ..runtime.preferences
+    };
+    preferences::save_preferences(&runtime.preferences_path, next)
+        .map_err(|_| "Founders setting could not be saved".to_owned())?;
+    runtime.preferences = next;
+    runtime.core.set_hide_unowned_founders(enabled);
     Ok(next)
 }
 
@@ -1825,12 +1854,14 @@ fn initialize_runtime(app: &AppHandle) -> Result<SharedRuntime, Box<dyn std::err
     let mut core = AppCore::open(&paths.database)?;
     let live_prices = MarketPriceCache::new();
     core.set_live_prices(live_prices.clone());
+    let preferences = preferences::load_preferences(&paths.preferences);
+    core.set_hide_unowned_founders(preferences.hide_unowned_founders);
     Ok(Arc::new(Mutex::new(Runtime {
         core,
         app_data,
         setup_path: paths.setup,
         setup,
-        preferences: preferences::load_preferences(&paths.preferences),
+        preferences,
         preferences_path: paths.preferences,
         refresh: RefreshWindow::default(),
         transition: TransitionGate::default(),
@@ -2233,6 +2264,7 @@ pub fn run() {
             get_setup_status,
             get_preferences,
             set_mastery_marks,
+            set_hide_unowned_founders,
             set_access_mode,
             authorize_screen_capture,
             refresh_inventory,
@@ -2609,7 +2641,8 @@ mod tests {
         assert_eq!(
             save_mastery_marks(&mut runtime, false),
             Ok(Preferences {
-                mastery_marks: false
+                mastery_marks: false,
+                hide_unowned_founders: true,
             })
         );
         assert!(!runtime.preferences.mastery_marks);

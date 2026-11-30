@@ -8,7 +8,7 @@ const backend = vi.hoisted(() => ({
   refreshOrders: vi.fn(), removeOrder: vi.fn(), setOrderQuantity: vi.fn(),
   setMarketPresence: vi.fn(), createOrder: vi.fn(), updateOrder: vi.fn(),
   getVersionInfo: vi.fn(), updateCheck: vi.fn(), updateDownloadAndInstall: vi.fn(),
-  getPreferences: vi.fn(), setMasteryMarks: vi.fn(),
+  getPreferences: vi.fn(), setMasteryMarks: vi.fn(), setHideUnownedFounders: vi.fn(),
 }))
 const overlay = vi.hoisted(() => ({ showRewardOverlay: vi.fn(), hideRewardOverlay: vi.fn() }))
 const windowApi = vi.hoisted(() => ({
@@ -175,8 +175,9 @@ describe('MVP desktop interface', () => {
     backend.authorizeScreenCapture.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
     // The mastery preference lives on the backend, so every Settings mount reads it once even in
     // the tests that never touch the switch.
-    backend.getPreferences.mockResolvedValue({ mastery_marks: true })
-    backend.setMasteryMarks.mockResolvedValue({ mastery_marks: true })
+    backend.getPreferences.mockResolvedValue({ mastery_marks: true, hide_unowned_founders: true })
+    backend.setMasteryMarks.mockResolvedValue({ mastery_marks: true, hide_unowned_founders: true })
+    backend.setHideUnownedFounders.mockResolvedValue({ mastery_marks: true, hide_unowned_founders: true })
     overlay.hideRewardOverlay.mockResolvedValue(undefined)
     // Every mount reads the window's state once and subscribes for more; tests that never touch
     // the controls still need those promises to resolve.
@@ -1656,6 +1657,19 @@ describe('MVP desktop interface', () => {
     await userEvent.click(screen.getByRole('switch', { name: 'Mastery marks' }))
     expect(backend.setMasteryMarks).toHaveBeenLastCalledWith(true)
     await waitFor(() => expect(screen.getByRole('switch', { name: 'Mastery marks' })).toHaveAttribute('aria-checked', 'true'))
+  })
+
+  it('switches hiding unowned Founders items off and on from Settings', async () => {
+    backend.getPreferences.mockResolvedValue({ mastery_marks: true, hide_unowned_founders: true })
+    backend.setHideUnownedFounders.mockImplementation(async (enabled: boolean) => ({ mastery_marks: true, hide_unowned_founders: enabled }))
+    await openSettings()
+
+    const toggle = await screen.findByRole('switch', { name: 'Hide unowned Founders' })
+    expect(toggle).toHaveAttribute('aria-checked', 'true')
+
+    await userEvent.click(toggle)
+    expect(backend.setHideUnownedFounders).toHaveBeenCalledWith(false)
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Hide unowned Founders' })).toHaveAttribute('aria-checked', 'false'))
   })
 
   it('keeps the old value and says so when saving fails', async () => {

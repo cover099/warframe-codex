@@ -1221,6 +1221,10 @@ pub(crate) fn run(
         // from two parses of the catalogue.
         runtime.core.set_mastery_catalog(Arc::new(catalog.clone()));
         let _ = runtime.core.enrich_collection_from_catalog(catalog);
+        let saved_xp = crate::mastery_progress::saved_xp(&runtime.app_data);
+        if !saved_xp.is_empty() {
+            let _ = runtime.core.reconcile_mastery_from_xp(catalog, &saved_xp);
+        }
     }
     let reward_catalog = catalog
         .as_ref()

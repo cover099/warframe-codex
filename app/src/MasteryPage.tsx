@@ -12,7 +12,7 @@ const categoryName: Record<ItemCategory, string> = {
   frame: 'Frame', weapon: 'Weapon', companion: 'Companion', prime_part: 'Prime Parts', relic: 'Relic',
   resource: 'Resource', blueprint: 'Blueprint', vehicle: 'Vehicle', mod: 'Mod', arcane: 'Arcane',
 }
-const categoryTab: Partial<Record<ItemCategory, FoundryTab>> = { frame: 'warframe', companion: 'companion', vehicle: 'archwing' }
+const categoryTab: Partial<Record<ItemCategory, FoundryTab>> = { frame: 'warframe', companion: 'companion', vehicle: 'other' }
 
 /** Mastery needed to reach a rank: 2,500 x rank squared to 30, then 147,500 per Legendary rank. */
 function xpForRank(rank: number) {
