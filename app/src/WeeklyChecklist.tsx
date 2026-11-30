@@ -64,16 +64,28 @@ function save(week: number, done: Done) {
   }
 }
 
-function groups(resets: WorldReset[], baro: { location: string } | null): Group[] {
+const SEARCH_PULSES = 5
+const ARCHIMEDEA_COST = 2
+
+function netracellCap(done: Done) {
+  const spent = ((done['deep-archimedea'] ?? 0) > 0 ? ARCHIMEDEA_COST : 0)
+    + ((done['temporal-archimedea'] ?? 0) > 0 ? ARCHIMEDEA_COST : 0)
+  return Math.max(0, SEARCH_PULSES - spent)
+}
+
+function groups(resets: WorldReset[], baro: { location: string } | null, done: Done): Group[] {
   const detail = (name: string) => resets.find(reset => reset.name === name)?.detail ?? null
   return [
     {
       title: 'Missions',
       chores: [
         { id: 'archon', label: 'Archon Hunt', detail: detail('Archon hunt') },
-        { id: 'netracells', label: 'Netracells', max: 5 },
-        { id: 'deep-archimedea', label: 'Deep Archimedea' },
-        { id: 'temporal-archimedea', label: 'Temporal Archimedea' },
+        { id: 'deep-archimedea', label: 'Deep Archimedea', detail: '2 Search Pulses' },
+        { id: 'temporal-archimedea', label: 'Temporal Archimedea', detail: '2 Search Pulses' },
+        { id: 'netracells', label: 'Netracells', detail: 'Shares 5 Search Pulses with DA/TA', max: netracellCap(done) },
+        { id: 'descendia-sp', label: 'Descendia (Steel Path)' },
+        { id: 'descendia', label: 'Descendia (Normal)', detail: 'Optional' },
+        { id: 'nightwave', label: 'Nightwave weeklies', detail: 'Weekly & Elite acts' },
         { id: 'duviri-circuit', label: 'Duviri Circuit' },
         { id: 'calendar-1999', label: '1999 Calendar' },
         { id: 'kahl', label: "Kahl's Garrison" },
@@ -86,6 +98,7 @@ function groups(resets: WorldReset[], baro: { location: string } | null): Group[
         { id: 'teshin', label: 'Teshin: Steel Path Honors', detail: detail("Teshin's weekly") },
         { id: 'iron-wake', label: 'Iron Wake: Kuva & Rivens' },
         { id: 'bird3', label: 'Bird 3: Archon Shard' },
+        { id: 'acrithis', label: 'Acrithis: Duviri wares' },
         ...baro ? [{ id: 'baro', label: "Baro Ki'Teer", detail: baro.location }] : [],
       ],
     },
@@ -119,7 +132,7 @@ export default function WeeklyChecklist({ resets, baro, now, onProgress }: Props
   if (stored.week !== week) setStored({ week, done: load(week) })
   const done = stored.week === week ? stored.done : {}
 
-  const sections = groups(resets, baro)
+  const sections = groups(resets, baro, done)
   const chores = sections.flatMap(section => section.chores)
   const complete = (chore: Chore) => (done[chore.id] ?? 0) >= (chore.max ?? 1)
   const finished = chores.filter(complete).length
@@ -130,6 +143,13 @@ export default function WeeklyChecklist({ resets, baro, now, onProgress }: Props
     const next = { ...done }
     if (count > 0) next[id] = count
     else delete next[id]
+    // Deep & Temporal Archimedea share the 5 weekly Search Pulses with Netracells: clamp any
+    // stored Netracell runs when ticking either Archimedea shrinks the remaining cap.
+    const cap = netracellCap(next)
+    if ((next.netracells ?? 0) > cap) {
+      if (cap > 0) next.netracells = cap
+      else delete next.netracells
+    }
     setStored({ week, done: next })
     save(week, next)
   }

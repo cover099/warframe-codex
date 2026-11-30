@@ -76,10 +76,13 @@ describe('weekly checklist', () => {
   it('ticks chores, counts Netracells and keeps the week across a remount', async () => {
     const first = await mount(world())
     fireEvent.click(weeklyTab())
-    expect(weeklyTab()).toHaveTextContent('Weekly 0/11')
+    expect(weeklyTab()).toHaveTextContent('Weekly 0/15')
     expect(screen.getByText('Resets in 6d 12h')).toBeInTheDocument()
     expect(screen.getByText('Archon Amar')).toBeInTheDocument()
     expect(screen.queryByText("Baro Ki'Teer")).not.toBeInTheDocument()
+    expect(checkbox('Nightwave weeklies')).toBeInTheDocument()
+    expect(checkbox('Descendia \\(Steel Path\\)')).toBeInTheDocument()
+    expect(checkbox('Descendia \\(Normal\\)')).toBeInTheDocument()
 
     fireEvent.click(checkbox('Archon Hunt'))
     for (let run = 0; run < 4; run++) fireEvent.click(screen.getByRole('button', { name: 'Netracells: one more' }))
@@ -88,12 +91,12 @@ describe('weekly checklist', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Netracells: one more' }))
     expect(checkbox('Netracells')).toBeChecked()
     expect(screen.getByRole('button', { name: 'Netracells: one more' })).toBeDisabled()
-    expect(weeklyTab()).toHaveTextContent('Weekly 2/11')
+    expect(weeklyTab()).toHaveTextContent('Weekly 2/15')
     expect(JSON.parse(localStorage.getItem(WEEK_KEY) ?? '{}')).toEqual({ archon: 1, netracells: 5 })
 
     first.unmount()
     await mount(world())
-    expect(weeklyTab()).toHaveTextContent('Weekly 2/11')
+    expect(weeklyTab()).toHaveTextContent('Weekly 2/15')
     fireEvent.click(weeklyTab())
     expect(checkbox('Archon Hunt')).toBeChecked()
     expect(checkbox('Netracells')).toBeChecked()
@@ -103,12 +106,41 @@ describe('weekly checklist', () => {
     expect(JSON.parse(localStorage.getItem(WEEK_KEY) ?? '{}')).toEqual({ netracells: 5 })
   })
 
+  it('reduces and clamps the Netracells cap when Deep or Temporal Archimedea are ticked', async () => {
+    await mount(world())
+    fireEvent.click(weeklyTab())
+    expect(screen.getByLabelText('Netracells runs')).toHaveTextContent('0/5')
+
+    // Fill all 5 Netracells, then tick Deep Archimedea: cap drops to 3 and runs clamp to 3/3.
+    fireEvent.click(checkbox('Netracells'))
+    expect(screen.getByLabelText('Netracells runs')).toHaveTextContent('5/5')
+
+    fireEvent.click(checkbox('Deep Archimedea'))
+    expect(screen.getByLabelText('Netracells runs')).toHaveTextContent('3/3')
+    expect(checkbox('Netracells')).toBeChecked()
+
+    // Tick Temporal Archimedea too: cap drops to 1 and runs clamp to 1/1.
+    fireEvent.click(checkbox('Temporal Archimedea'))
+    expect(screen.getByLabelText('Netracells runs')).toHaveTextContent('1/1')
+    expect(checkbox('Netracells')).toBeChecked()
+    expect(JSON.parse(localStorage.getItem(WEEK_KEY) ?? '{}')).toEqual({
+      'deep-archimedea': 1,
+      'temporal-archimedea': 1,
+      netracells: 1,
+    })
+
+    // Unticking one Archimedea restores 2 pulses (1/3, no longer complete).
+    fireEvent.click(checkbox('Temporal Archimedea'))
+    expect(screen.getByLabelText('Netracells runs')).toHaveTextContent('1/3')
+    expect(checkbox('Netracells')).not.toBeChecked()
+  })
+
   it('unchecks everything when the weekly reset passes, even before the next fetch', async () => {
     await mount(world())
     fireEvent.click(weeklyTab())
     fireEvent.click(checkbox('Archon Hunt'))
     fireEvent.click(checkbox('Kahl'))
-    expect(weeklyTab()).toHaveTextContent('Weekly 2/11')
+    expect(weeklyTab()).toHaveTextContent('Weekly 2/15')
 
     await jumpTo(RESET - 60)
     expect(checkbox('Archon Hunt')).toBeChecked()
@@ -117,7 +149,7 @@ describe('weekly checklist', () => {
     await jumpTo(RESET + 5)
     expect(checkbox('Archon Hunt')).not.toBeChecked()
     expect(checkbox('Kahl')).not.toBeChecked()
-    expect(weeklyTab()).toHaveTextContent('Weekly 0/11')
+    expect(weeklyTab()).toHaveTextContent('Weekly 0/15')
     expect(screen.getByText('Resets in 6d 23h')).toBeInTheDocument()
 
     // A tick in the new week replaces the old week's record.
@@ -152,7 +184,7 @@ describe('weekly checklist', () => {
 
     await mount(world({ baro: baro() }))
     fireEvent.click(weeklyTab())
-    expect(weeklyTab()).toHaveTextContent('Weekly 0/12')
+    expect(weeklyTab()).toHaveTextContent('Weekly 0/16')
     expect(checkbox("Baro Ki'Teer")).toBeInTheDocument()
   })
 })
