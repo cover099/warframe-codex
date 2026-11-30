@@ -1446,7 +1446,7 @@ function AboutPage({ effectiveMode }: { effectiveMode: AccessMode }) {
     <div className="mark-head">
       <h1 id="about-title" className="mark">About</h1>
       <div>
-        <p className="prose">Warframe Codex is a free, open-source, local-first Warframe companion. Licensed under GPL-3.0-only. Unofficial and not affiliated with Digital Extremes or AlecaFrame.</p>
+        <p className="prose">Warframe Codex is a free, open-source, local-first Warframe companion. Licensed under GPL-3.0-only. Unofficial and not affiliated with Digital Extremes.</p>
         <p className="prose">{versionLine}</p>
       </div>
     </div>

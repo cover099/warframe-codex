@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Warframe Helper is a GPLv3 alternative to AlecaFrame with local-only persistence. It connects only to public catalog, pricing, reader-definition, and release sources; collection, mastery, and reward history never leave the device. Linux and Windows are both first-class: on Linux the application must work across distributions, desktop environments, window managers, X11, and Wayland, and on Windows against the native client, in either case without Overwolf. The first release focuses on automatic relic reward advice and automatic inventory/mastery tracking.
+Warframe Helper is a GPLv3 Warframe companion with local-only persistence. It connects only to public catalog, pricing, reader-definition, and release sources; collection, mastery, and reward history never leave the device. Linux and Windows are both first-class: on Linux the application must work across distributions, desktop environments, window managers, X11, and Wayland, and on Windows against the native client, in either case without Overwolf. The first release focuses on automatic relic reward advice and automatic inventory/mastery tracking.
 
 The product is one packaged desktop application built from a modular Rust workspace and a Tauri 2 shell. Rust owns all game integration, recognition, persistence, and domain logic. HTML and CSS render a modern collection browser and a transient in-game overlay without carrying Electron's runtime overhead.
 

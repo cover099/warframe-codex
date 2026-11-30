@@ -1,21 +1,41 @@
 <div align="center">
 
-# TennoScope Local
+# Warframe Codex
 
 **A free, open-source, Rust-based Warframe companion for Linux, Windows and the Steam Deck.
 No Overwolf, no cloud account, no telemetry.**
 
 [![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue.svg)](LICENSE)
-[![Platform: Linux | Windows | Steam Deck](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20Steam%20Deck-informational.svg)](#build-and-install)
+[![Platform: Linux | Windows | Steam Deck](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20Steam%20Deck-informational.svg)](#download)
+[![Latest Release](https://img.shields.io/github/v/release/cover099/warframe-codex)](https://github.com/cover099/warframe-codex/releases/latest)
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust-dea584)](https://www.rust-lang.org/)
 
 </div>
 
-TennoScope Local is an expanded fork of [TennoScope](https://github.com/Deftera186/tennoscope) by
+Warframe Codex is an expanded fork of [TennoScope](https://github.com/Deftera186/tennoscope) by
 Deftera186. It keeps the original project's **GPL-3.0-only** license, local-first storage, and
 strict read-only design while adding Foundry crafting trees, a Farming list, Mastery tracking,
-Riven grading & overlays, Relics, Arbitrations, world timers, Mod upgrades, Materials & Archon
-shards, daily balance stats, and a background tray / `Alt+O` overlay mode.
+Relic Planner, Prime Set Builder, Riven grading & overlays, Arbitrations, world timers, live Baro
+stock, an auto-synced Weekly Checklist, Mod upgrades, Materials & Archon shards, daily balance
+stats, and a background tray / overlay hotkey mode.
+
+---
+
+## Download
+
+Prebuilt signed releases for **Linux** and **Windows** are available on the
+[Releases page](https://github.com/cover099/warframe-codex/releases/latest):
+
+- **Windows:** Download `Warframe.Codex_*_x64-setup.exe` (per-user NSIS installer with Tesseract OCR
+  bundled and built-in auto-updates). Use **Borderless Windowed** mode in Warframe so overlays can
+  draw over the game. Because the installer is unsigned, SmartScreen will warn on first run: choose
+  *More info → Run anyway*.
+- **Linux (AppImage):** Download `Warframe.Codex_*_amd64.AppImage`, mark executable
+  (`chmod +x Warframe.Codex_*_amd64.AppImage`), and run. Supports in-app updates when stored in a
+  writable directory.
+- **Linux (Debian/Ubuntu `.deb` & Fedora/RHEL `.rpm`):** Download the `.deb` or `.rpm` from the
+  release assets and install with your package manager. Overlays require `tesseract` with English
+  traineddata (and `xwininfo` under a Wine virtual desktop).
 
 ---
 
@@ -30,29 +50,36 @@ shards, daily balance stats, and a background tray / `Alt+O` overlay mode.
   offer, mission drop or market price) and aggregated resource shortfalls in one place.
 - **Mastery Progress** — Tracks Mastery Rank, total Mastery XP across all `XPInfo` equipment
   (including modular gear, Necramechs, Venari, Amp Prisms, K-Drives and the Railjack Plexus),
-  mastery-granting Star Chart nodes (Normal + Steel Path), Railjack & Drifter Intrinsics, and
-  Quick Wins.
+  mastery-granting Star Chart nodes (Normal + Steel Path), Railjack & Drifter Intrinsics, Quick
+  Wins, and an optional toggle to hide unowned Founders exclusives.
+- **Relic Planner & Prime Set Builder** — Filter relics that drop unmastered Prime parts (including
+  Bronco → Akbronco craft chains) and sort by chance of a needed drop; view complete Prime sets,
+  "1 part away" flip costs, set vs parts bonus, and copy ready-to-paste `WTS` trade-chat messages.
 - **Rivens & Live Overlays** — Unveiled & veiled riven views, stat roll percentages & grades,
   weapon price lookup, roll planner with trait locking and splicing, plus live OCR overlays for
   both the riven cycle screen and single rivens opened from chat links.
 - **Void Fissure Reward & Ducat Kiosk Overlays** — Translucent click-through overlays pricing
   fissure rewards in platinum and ducats (with mastery/ownership marks) and Ducat Kiosk grids.
-- **Relics, Inventory & warframe.market** — Relic expected platinum/ducat values, full collection
-  browser with live order book in the sell form, listing reconciliation, and online presence toggle.
-- **Arbitrations, World Timers, Mod Upgrades, Materials & Stats** — Live arbitration schedule and
-  desktop alerts, world cycles/fissures/resets sidebar beside the Foundry, Mod upgrade planner with
-  wiki guides, Materials & Archon shards overview, and daily Platinum/Ducat/Endo/Credit history.
-- **Background Mode & `Alt+O` Overlay** — Minimizes to the system tray, optional start on login,
-  and a global `Alt+O` shortcut to show/hide the app over Warframe.
+- **Timers, Live Baro Stock & Weekly Checklist** — World cycles, fissures, resets, clickable live
+  Baro Ki'Teer stock with Owned/Mastered badges and plat-per-100-ducat value, plus an
+  auto-resetting Weekly Checklist that syncs directly from your Warframe inventory (Archon Hunt,
+  shared DA/TA/Netracell Search Pulses, Duviri Circuit, Descendia, vendors) with manual overrides.
+- **Inventory, warframe.market, Arbitrations, Mods, Materials & Stats** — Full collection browser
+  with live order book in the sell form, listing reconciliation, online presence toggle, live
+  arbitration schedule & alerts, Mod upgrade planner, Materials & Archon shards overview, and daily
+  Platinum/Ducat/Endo/Credit history.
+- **Background Mode & Overlay Hotkey** — Minimizes to the system tray, optional start on login, and
+  a configurable overlay hotkey (`Alt+O` default; rebindable in Settings on Windows or System
+  Settings on Linux) to show/hide the Codex window over Warframe.
 
 ---
 
 ## Access modes & safety
 
 > [!IMPORTANT]
-> **TennoScope Local never writes to Warframe, automates input, or sends telemetry.**
+> **Warframe Codex never writes to Warframe, automates input, or sends telemetry.**
 > It is a free, unofficial community project and is **not affiliated with or endorsed by Digital
-> Extremes or AlecaFrame**.
+> Extremes**.
 
 First run lets you choose one of three access modes before anything observes the game, and you can
 change modes at any time in **Settings**:
@@ -69,19 +96,15 @@ change modes at any time in **Settings**:
 
 ---
 
-## Build and install
+## Build from source
 
 - **Linux (local user install):**
   ```bash
   ./scripts/install-local.sh
   ```
-  Installs `tennoscope-local` to `~/.local/bin` and registers the desktop launcher for tray,
-  autostart and global shortcut support. Overlays require `tesseract` with English traineddata
-  (and `xwininfo` under Wine virtual desktop).
-- **Windows:** Use Borderless Windowed mode in Warframe (exclusive fullscreen blocks overlays).
-  The easiest build is the **Windows test build** workflow in GitHub Actions (Actions → *Windows
-  test build* → *Run workflow*); it uploads a per-user NSIS installer with Tesseract bundled.
-  To build locally on Windows (PowerShell, with Rust, Node, pnpm and 7-Zip installed):
+  Installs `warframe-codex` to `~/.local/bin` and registers the desktop launcher for tray,
+  autostart and global shortcut support.
+- **Windows (PowerShell, with Rust, Node, pnpm and 7-Zip installed):**
   ```powershell
   ./scripts/vendor-windows-tesseract.ps1
   cd app; pnpm install --frozen-lockfile
@@ -89,9 +112,7 @@ change modes at any time in **Settings**:
   Set-Content $cfg '{"bundle":{"createUpdaterArtifacts":false}}'
   pnpm tauri build --config $cfg
   ```
-  The installer lands in `target/release/bundle/nsis/`. It is unsigned, so SmartScreen shows
-  *Windows protected your PC* on first run: choose *More info → Run anyway*.
-  `Alt+O` toggles the app over the game; closing the window keeps it running in the tray.
+  The installer lands in `target/release/bundle/nsis/`.
 - **Language:** OCR overlays match English item names in the catalog.
 
 See [docs/install.md](docs/install.md) for full dependency and build details.
