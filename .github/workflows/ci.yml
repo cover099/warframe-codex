@@ -52,10 +52,10 @@ jobs:
       # Tauri's Linux system libraries plus tesseract. Screen capture and the crop pipeline are
       # Rust now, so tesseract is the only thing the OCR tests still shell out to.
       #
-      # Linking every workspace test binary with debuginfo exceeds ubuntu-latest's ~14 GB free root
-      # volume and triggers lld SIGBUS (ENOSPC on mmap). Clearing unused toolchains frees ~20 GB.
+      # Clear large preinstalled toolchains (~14 GB in ~10s; avoid CodeQL's 100k tiny files) so
+      # linking workspace test binaries never runs out of disk space.
       - name: Free disk space
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android
 
       # The block after libssl is xcap's, not ours. Its Linux capture path links EGL, gbm, wayland
       # and xcb, depends on pipewire unconditionally for the portal route, and generates bindings
@@ -126,6 +126,14 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
+
+      # Real-time Defender scanning of every .obj/.rlib/.exe written by cargo adds 30-50% overhead
+      # on windows-latest runners.
+      - name: Exclude workspace from Windows Defender
+        run: |
+          Add-MpPreference -ExclusionPath "$env:GITHUB_WORKSPACE" -ErrorAction SilentlyContinue
+          Add-MpPreference -ExclusionPath "$env:USERPROFILE\.cargo" -ErrorAction SilentlyContinue
+        shell: pwsh
 
       - name: Test transient download recovery
         run: ./scripts/test-download-with-retry.ps1

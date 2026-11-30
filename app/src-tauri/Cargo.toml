@@ -1,18 +1,18 @@
 [package]
 name = "tennoscope"
 version.workspace = true
-description = "TennoScope local-first Warframe companion"
+description = "Warframe Codex local-first Warframe companion"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 repository.workspace = true
 publish = false
 
-# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
-
+# Desktop-only (Linux + Windows): skip Tauri's mobile-only staticlib/cdylib outputs so builds and
+# tests do not link unused .a and .so/.dll copies of the entire crate graph.
 [lib]
 name = "app_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2.6.3", features = [] }

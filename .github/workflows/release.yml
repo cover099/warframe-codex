@@ -117,6 +117,13 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # Real-time Defender scanning of cargo's build outputs adds substantial compile overhead.
+      - name: Exclude workspace from Windows Defender
+        run: |
+          Add-MpPreference -ExclusionPath "$env:GITHUB_WORKSPACE" -ErrorAction SilentlyContinue
+          Add-MpPreference -ExclusionPath "$env:USERPROFILE\.cargo" -ErrorAction SilentlyContinue
+        shell: pwsh
+
       # The installer ships its own Tesseract, downloaded and proven to run by this script. The
       # runner needs no separate copy: the only thing that wanted one was the test suite, and the
       # tests now run in CI.
@@ -255,32 +262,41 @@ jobs:
       # The tarball is pinned by digest: a release must not take a binary dependency from a
       # URL that changed underneath it, and this one is served by an upstream GitLab rather
       # than a signed distribution repository.
+      - name: Cache PipeWire client prefix
+        id: pipewire-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/pw/prefix
+          key: pipewire-1.0.0-f91ef1d1161b37aae6e21b9671917d97097e2664c83d919ba3a0793d6fbc543d
+
       - name: Build the PipeWire client libraries
         env:
           PIPEWIRE_VERSION: '1.0.0'
           PIPEWIRE_SHA256: f91ef1d1161b37aae6e21b9671917d97097e2664c83d919ba3a0793d6fbc543d
         run: |
           set -eu
-          archive="/tmp/pipewire-${PIPEWIRE_VERSION}.tar.gz"
-          curl --fail --location --retry 3 --output "$archive" \
-            "https://gitlab.freedesktop.org/pipewire/pipewire/-/archive/${PIPEWIRE_VERSION}/pipewire-${PIPEWIRE_VERSION}.tar.gz"
-          echo "${PIPEWIRE_SHA256}  $archive" | sha256sum --check
-          tar --extract --gzip --file "$archive" --directory /tmp
-          cd "/tmp/pipewire-${PIPEWIRE_VERSION}"
-          meson setup build --prefix="$HOME/pw/prefix" \
-            -Dauto_features=disabled \
-            -Ddbus=disabled \
-            -Dflatpak=disabled \
-            -Dpipewire-alsa=disabled \
-            -Dpipewire-jack=disabled \
-            -Dpipewire-v4l2=disabled \
-            -Dexamples=disabled \
-            -Dtests=disabled \
-            -Dman=disabled \
-            -Ddocs=disabled \
-            '-Dsession-managers=[]'
-          meson compile -C build
-          meson install -C build
+          if [ "${{ steps.pipewire-cache.outputs.cache-hit }}" != "true" ]; then
+            archive="/tmp/pipewire-${PIPEWIRE_VERSION}.tar.gz"
+            curl --fail --location --retry 3 --output "$archive" \
+              "https://gitlab.freedesktop.org/pipewire/pipewire/-/archive/${PIPEWIRE_VERSION}/pipewire-${PIPEWIRE_VERSION}.tar.gz"
+            echo "${PIPEWIRE_SHA256}  $archive" | sha256sum --check
+            tar --extract --gzip --file "$archive" --directory /tmp
+            cd "/tmp/pipewire-${PIPEWIRE_VERSION}"
+            meson setup build --prefix="$HOME/pw/prefix" \
+              -Dauto_features=disabled \
+              -Ddbus=disabled \
+              -Dflatpak=disabled \
+              -Dpipewire-alsa=disabled \
+              -Dpipewire-jack=disabled \
+              -Dpipewire-v4l2=disabled \
+              -Dexamples=disabled \
+              -Dtests=disabled \
+              -Dman=disabled \
+              -Ddocs=disabled \
+              '-Dsession-managers=[]'
+            meson compile -C build
+            meson install -C build
+          fi
           # Ubuntu's meson patches libdir to the multiarch directory, so do not hardcode
           # `lib/x86_64-linux-gnu`: ask the installed tree where it actually landed.
           pc_dir=$(dirname "$(find "$HOME/pw/prefix" -name 'libspa-0.2.pc' -print -quit)")

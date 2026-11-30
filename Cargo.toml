@@ -16,7 +16,7 @@ version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-only"
 rust-version = "1.85"
-repository = "https://github.com/Deftera186/tennoscope"
+repository = "https://github.com/cover099/warframe-codex"
 
 [workspace.dependencies]
 log = { version = "0.4", features = ["std"] }
@@ -24,11 +24,16 @@ serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 zeroize = "1"
 
+# Compile third-party crates (image, rusqlite, ring, etc.) at -O2 so OCR/crypto tests stay fast
+# and cache cleanly, while keeping workspace crates at -O0 with compact line tables for 3-5x faster
+# local and CI test compiles and much smaller target/debug directories.
 [profile.dev]
+opt-level = 0
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
 opt-level = 2
-# Off because `opt-level` is on. Incremental reuses a codegen unit while its neighbours are
-# regenerated, and an optimised build gives the private symbols they share names that change with
-# the unit -- so the reused object links against an `anon.<hash>.llvm.<id>` nobody emits any more and
-# the binary fails to link. Little is lost: at `opt-level = 2` most of a rebuild is optimisation
-# work incremental cannot skip anyway, and a clean build of the whole workspace takes 22s.
-incremental = false
+debug = false
+
+[profile.release]
+strip = "symbols"
