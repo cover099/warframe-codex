@@ -22,6 +22,9 @@ see the difference.
 - **Live Nightwave acts viewer.** Displays current Elite Weekly, Weekly, and Daily Nightwave acts
   with standing values, descriptions, and manual per-act checkboxes (persisted until expiry and
   linked to the *Nightwave weeklies* checklist row).
+- **Remember window size & market presence.** Main window size and maximized state are now saved
+  across restarts, and the warframe.market *Follow in-game* presence setting persists and
+  automatically reconnects on startup (staying in sync even while minimized to the tray).
 - **Automated release notes in updater feeds.** Release builds now extract the matching section from
   `CHANGELOG.md` into `latest.json` and GitHub Release notes automatically.
 

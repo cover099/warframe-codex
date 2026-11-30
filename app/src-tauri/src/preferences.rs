@@ -21,6 +21,34 @@ pub const WINDOWS_HOTKEY_OPTIONS: &[&str] = &[
     "F10",
 ];
 
+/// Minimum and maximum logical dimensions we will restore for the main window, so a minimized
+/// (0×0) or corrupted saved size can never trap the app off-screen or unusable.
+pub const MIN_WINDOW_WIDTH: u32 = 360;
+pub const MIN_WINDOW_HEIGHT: u32 = 240;
+pub const MAX_WINDOW_DIMENSION: u32 = 16_384;
+
+/// Last logical size and maximized state of the main window.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct SavedWindowSize {
+    pub width: u32,
+    pub height: u32,
+    #[serde(default)]
+    pub maximized: bool,
+}
+
+impl SavedWindowSize {
+    pub fn sanitized(self) -> Option<Self> {
+        if self.width < MIN_WINDOW_WIDTH
+            || self.height < MIN_WINDOW_HEIGHT
+            || self.width > MAX_WINDOW_DIMENSION
+            || self.height > MAX_WINDOW_DIMENSION
+        {
+            return None;
+        }
+        Some(self)
+    }
+}
+
 /// Preferences the backend owns, so the overlays and mastery views never read browser storage.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct Preferences {
@@ -32,6 +60,12 @@ pub struct Preferences {
     /// default and ignores it: there the desktop's shortcut settings own the key.
     #[serde(default = "default_overlay_hotkey")]
     pub overlay_hotkey: String,
+    /// Last logical size and maximized state of the main window, restored on startup.
+    #[serde(default)]
+    pub window_size: Option<SavedWindowSize>,
+    /// Whether warframe.market presence should automatically follow the running Warframe process.
+    #[serde(default)]
+    pub market_presence_auto: bool,
 }
 
 fn default_true() -> bool {
@@ -48,6 +82,8 @@ impl Default for Preferences {
             mastery_marks: true,
             hide_unowned_founders: true,
             overlay_hotkey: default_overlay_hotkey(),
+            window_size: None,
+            market_presence_auto: false,
         }
     }
 }
@@ -83,6 +119,7 @@ pub fn load_preferences(path: &Path) -> Preferences {
     preferences.overlay_hotkey = normalize_overlay_hotkey(&preferences.overlay_hotkey)
         .unwrap_or(DEFAULT_OVERLAY_HOTKEY)
         .to_owned();
+    preferences.window_size = preferences.window_size.and_then(SavedWindowSize::sanitized);
     preferences
 }
 
@@ -126,6 +163,12 @@ mod tests {
                 mastery_marks: false,
                 hide_unowned_founders: false,
                 overlay_hotkey: "F9".to_owned(),
+                window_size: Some(SavedWindowSize {
+                    width: 1440,
+                    height: 900,
+                    maximized: true,
+                }),
+                market_presence_auto: true,
             },
         )
         .unwrap();
@@ -133,6 +176,30 @@ mod tests {
         assert!(!loaded.mastery_marks);
         assert!(!loaded.hide_unowned_founders);
         assert_eq!(loaded.overlay_hotkey, "F9");
+        assert_eq!(
+            loaded.window_size,
+            Some(SavedWindowSize {
+                width: 1440,
+                height: 900,
+                maximized: true,
+            })
+        );
+        assert!(loaded.market_presence_auto);
+    }
+
+    #[test]
+    fn invalid_saved_window_sizes_are_ignored() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("tennoscope-preferences.json");
+        for bad in [
+            r#"{"window_size":{"width":0,"height":0}}"#,
+            r#"{"window_size":{"width":200,"height":600}}"#,
+            r#"{"window_size":{"width":1200,"height":100}}"#,
+            r#"{"window_size":{"width":99999,"height":900}}"#,
+        ] {
+            std::fs::write(&path, bad).unwrap();
+            assert_eq!(load_preferences(&path).window_size, None, "{bad}");
+        }
     }
 
     /// Files written before the key was configurable have no `overlay_hotkey`; they keep every
@@ -152,6 +219,8 @@ mod tests {
                 mastery_marks: false,
                 hide_unowned_founders: false,
                 overlay_hotkey: "Alt+O".to_owned(),
+                window_size: None,
+                market_presence_auto: false,
             }
         );
         assert_eq!(

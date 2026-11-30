@@ -718,6 +718,14 @@ async fn set_market_presence(
                 .ok_or_else(|| "No warframe.market account is linked".to_owned())?;
             Ok(token.expose().to_owned())
         })?;
+        if runtime.preferences.market_presence_auto != auto {
+            runtime.preferences.market_presence_auto = auto;
+            if let Err(error) =
+                preferences::save_preferences(&runtime.preferences_path, &runtime.preferences)
+            {
+                log::warn!("preferences: failed to save market presence setting: {error}");
+            }
+        }
         let outcome = publish_presence(&mut runtime);
         match &outcome {
             Ok(_) => log::info!("market: presence ok"),
@@ -750,7 +758,7 @@ fn auto_presence(runtime: &Runtime) -> warframe_status::Presence {
 /// Automatic mode is re-derived here rather than only when it is switched on. It maps the game
 /// reader's state, and that state changes on its own. Computing it once at the press would mean
 /// "follow the game" stopped following the moment Warframe was launched.
-fn publish_presence(runtime: &mut Runtime) -> Result<AppView, String> {
+pub(crate) fn publish_presence(runtime: &mut Runtime) -> Result<AppView, String> {
     if runtime.presence.is_automatic() {
         let derived = auto_presence(runtime);
         runtime.presence.follow_reader(derived);
@@ -760,6 +768,113 @@ fn publish_presence(runtime: &mut Runtime) -> Result<AppView, String> {
         .core
         .set_presence(presence)
         .map_err(|_| "application view is unavailable".to_owned())
+}
+
+/// Re-enable warframe.market "Follow in-game" presence on startup when the player had it turned on
+/// last session and a market account is still linked. Runs off the UI thread so startup never waits
+/// on the system keyring or network.
+fn start_saved_market_presence(shared: SharedRuntime) {
+    std::thread::spawn(move || {
+        let Ok(mut runtime) = shared.lock() else {
+            return;
+        };
+        if !runtime.preferences.market_presence_auto || runtime.presence.wanted.is_some() {
+            return;
+        }
+        let wanted = Some(auto_presence(&runtime));
+        let Runtime {
+            presence, market, ..
+        } = &mut *runtime;
+        let result = presence.request(wanted, true, || {
+            let token = market
+                .token()
+                .map_err(|error| market_account::failure_message(error).to_owned())?
+                .ok_or_else(|| "No warframe.market account is linked".to_owned())?;
+            Ok(token.expose().to_owned())
+        });
+        match result {
+            Ok(()) => {
+                let _ = publish_presence(&mut runtime);
+                log::info!("market: restored automatic presence");
+            }
+            Err(error) => {
+                log::debug!("market: automatic presence not restored on startup: {error}");
+            }
+        }
+    });
+}
+
+static WINDOW_SIZE_SAVE_GEN: AtomicU64 = AtomicU64::new(0);
+
+/// Capture the main window's current logical size and maximized state into preferences.
+/// Resize bursts are debounced (250 ms) so dragging a border writes once; closing flushes right away.
+fn remember_main_window_size(window: &tauri::Window, immediate: bool) {
+    if window.is_minimized().unwrap_or(false) {
+        return;
+    }
+    let Some(shared) = window.try_state::<SharedRuntime>() else {
+        return;
+    };
+    let maximized = window.is_maximized().unwrap_or(false);
+    let next = if maximized {
+        let prev = shared
+            .lock()
+            .ok()
+            .and_then(|runtime| runtime.preferences.window_size)
+            .unwrap_or(preferences::SavedWindowSize {
+                width: 1180,
+                height: 760,
+                maximized: false,
+            });
+        Some(preferences::SavedWindowSize {
+            maximized: true,
+            ..prev
+        })
+    } else {
+        let Ok(size) = window.inner_size() else {
+            return;
+        };
+        let scale = window.scale_factor().unwrap_or(1.0).max(0.25);
+        let width = (f64::from(size.width) / scale).round() as u32;
+        let height = (f64::from(size.height) / scale).round() as u32;
+        preferences::SavedWindowSize {
+            width,
+            height,
+            maximized: false,
+        }
+        .sanitized()
+    };
+    let Some(next) = next else {
+        return;
+    };
+    let to_write = {
+        let Ok(mut runtime) = shared.lock() else {
+            return;
+        };
+        if runtime.preferences.window_size == Some(next) {
+            return;
+        }
+        runtime.preferences.window_size = Some(next);
+        (
+            runtime.preferences_path.clone(),
+            runtime.preferences.clone(),
+        )
+    };
+    let generation = WINDOW_SIZE_SAVE_GEN.fetch_add(1, Ordering::AcqRel) + 1;
+    if immediate {
+        if let Err(error) = preferences::save_preferences(&to_write.0, &to_write.1) {
+            log::warn!("preferences: failed to save window size: {error}");
+        }
+    } else {
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(250));
+            if WINDOW_SIZE_SAVE_GEN.load(Ordering::Acquire) == generation
+                && let Err(error) = preferences::save_preferences(&to_write.0, &to_write.1)
+            {
+                log::warn!("preferences: failed to save window size: {error}");
+            }
+        });
+    }
 }
 
 #[tauri::command]
@@ -1506,6 +1621,14 @@ async fn market_sign_out(state: State<'_, SharedRuntime>) -> Result<AppView, Str
                 .forget()
                 .map_err(|error| market_account::failure_message(error).to_owned())?;
             runtime.presence.sign_out();
+            if runtime.preferences.market_presence_auto {
+                runtime.preferences.market_presence_auto = false;
+                if let Err(error) =
+                    preferences::save_preferences(&runtime.preferences_path, &runtime.preferences)
+                {
+                    log::warn!("preferences: failed to clear market presence setting: {error}");
+                }
+            }
         }
         shared
             .lock()
@@ -2170,11 +2293,16 @@ pub fn run() {
         // Closing the window keeps the app running in the tray, so the overlay key and the reward
         // overlays keep working; Quit in the tray menu ends it.
         .on_window_event(|window, event| {
-            if window.label() == "main"
-                && let tauri::WindowEvent::CloseRequested { api, .. } = event
-            {
-                api.prevent_close();
-                let _ = window.hide();
+            if window.label() == "main" {
+                match event {
+                    tauri::WindowEvent::Resized(_) => remember_main_window_size(window, false),
+                    tauri::WindowEvent::CloseRequested { api, .. } => {
+                        remember_main_window_size(window, true);
+                        api.prevent_close();
+                        let _ = window.hide();
+                    }
+                    _ => {}
+                }
             }
         })
         .setup(|app| {
@@ -2221,28 +2349,48 @@ pub fn run() {
             if let Err(error) = background::setup_tray(app.handle()) {
                 log::warn!("tray: {error}");
             }
-            if background::started_in_background()
-                && let Some(window) = app.get_webview_window("main")
-            {
-                let _ = window.hide();
-            }
             // Before anything can read a reward screen: the NSIS bundle ships Tesseract under the
             // resource directory so a Windows player installs one thing, not two.
             if let Ok(resources) = app.path().resource_dir() {
                 reward_ocr::use_bundled_tesseract(&resources);
             }
             let runtime = initialize_runtime(app.handle())?;
-            // After the preferences load, so Windows binds the key the player chose last time.
-            let overlay_hotkey = runtime
+            let (overlay_hotkey, saved_window_size, restore_auto_presence) = runtime
                 .lock()
-                .map(|state| state.preferences.overlay_hotkey.clone())
+                .map(|state| {
+                    (
+                        state.preferences.overlay_hotkey.clone(),
+                        state.preferences.window_size,
+                        state.preferences.market_presence_auto,
+                    )
+                })
                 .unwrap_or_default();
+            if let Some(window) = app.get_webview_window("main") {
+                if let Some(saved) =
+                    saved_window_size.and_then(preferences::SavedWindowSize::sanitized)
+                {
+                    let _ = window.set_size(tauri::LogicalSize::new(
+                        f64::from(saved.width),
+                        f64::from(saved.height),
+                    ));
+                    if saved.maximized && !background::started_in_background() {
+                        let _ = window.maximize();
+                    }
+                }
+                if background::started_in_background() {
+                    let _ = window.hide();
+                }
+            }
+            // After the preferences load, so Windows binds the key the player chose last time.
             background::start_overlay_key(app.handle().clone(), overlay_hotkey);
             let startup = runtime
                 .lock()
                 .map(|state| current_setup_status(state.setup.clone(), state.game_running))
                 .unwrap_or_default();
             app.manage(runtime);
+            if restore_auto_presence {
+                start_saved_market_presence(Arc::clone(app.state::<SharedRuntime>().inner()));
+            }
             // The kiosk window's whole IPC surface: `get_kiosk_view` pulls whatever the poller
             // last published, so the cell exists from the start, empty until a kiosk opens.
             app.manage(kiosk_view::KioskState::default());
@@ -2667,6 +2815,7 @@ mod tests {
                 mastery_marks: false,
                 hide_unowned_founders: true,
                 overlay_hotkey: "Alt+O".to_owned(),
+                ..Preferences::default()
             })
         );
         assert!(!runtime.preferences.mastery_marks);

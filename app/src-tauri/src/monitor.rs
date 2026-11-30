@@ -1344,6 +1344,7 @@ pub(crate) fn run(
                     if process.is_some() {
                         let _ = runtime.core.record_game_process_ready();
                     }
+                    let _ = crate::publish_presence(&mut runtime);
                 }
                 announced_process = process;
             }
@@ -1501,6 +1502,7 @@ pub(crate) fn run(
     let _ = reward_capture::portal::PortalCapture::close();
     if let Ok(mut runtime) = shared.lock() {
         runtime.game_running = false;
+        let _ = crate::publish_presence(&mut runtime);
     }
 }
 
