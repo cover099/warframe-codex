@@ -140,7 +140,7 @@ const pageLabel: Record<Page, string> = {
  * Assay marks, drawn in the world's own grammar: hard geometry, square caps,
  * no rounded joins. The rewards glyph is the orb of the platinum standard mark.
  */
-function Mark({ name, className = 'punch-glyph' }: { name: Page | 'refresh' | 'search'; className?: string }) {
+function Mark({ name, className = 'punch-glyph' }: { name: Page | 'refresh' | 'search' | 'orbit'; className?: string }) {
   const paths = {
     collection: <><path d="M3 4h18M3 10h13M3 16h18M3 22h9"/></>,
     // A ledger with its ticks: three rules, each struck off where the account has mastered it.
@@ -174,6 +174,8 @@ function Mark({ name, className = 'punch-glyph' }: { name: Page | 'refresh' | 's
     finder: <></>,
     refresh: <><path d="M21 5v6h-6"/><path d="M20 11a8 8 0 1 0-1.5 6"/></>,
     search: <><circle cx="10.5" cy="10.5" r="7"/><path d="M15.5 15.5 22 22"/></>,
+    // Lucide Orbit icon (ISC License), matching the Warframe Codex application icon.
+    orbit: <><path d="M20.341 6.484A10 10 0 0 1 10.266 21.85"/><path d="M3.659 17.516A10 10 0 0 1 13.74 2.152"/><circle cx="12" cy="12" r="3"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="19" r="2"/></>,
   }
   return <svg className={className} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>
 }
@@ -522,7 +524,7 @@ function App({ initialPage = 'foundry' }: { initialPage?: Page } = {}) {
       {/* Full-width titlebar with the account state and grouped navigation sidebar underneath. */}
       <div className="masthead-top" data-tauri-drag-region="deep">
         <div className="office">
-          <Mark name="rivens" className="office-logo"/>
+          <Mark name="orbit" className="office-logo"/>
           <span className="office-name">Codex</span>
         </div>
         <WindowControls/>

@@ -19,6 +19,10 @@ a bundle that includes one.
 
 Warframe names, artwork, and game data are associated with Digital Extremes. This project is unofficial and does not claim ownership of them.
 
+## Application icon
+
+The Warframe Codex application icon (`app/src-tauri/icons/*`) is derived from the `orbit` icon in [Lucide](https://lucide.dev/) (Copyright (c) Lucide Contributors, [ISC License](https://github.com/lucide-icons/lucide/blob/main/LICENSE), which is compatible with GPL-3.0-only).
+
 ## Bundled currency icons
 
 `app/src/assets/platinum.png` and `app/src/assets/ducats.png` are Digital Extremes' own in-game icons for Platinum and Orokin Ducats, and `app/src/MetalMark.tsx` is the component that draws them. They are bundled rather than fetched because they label which currency a figure is quoted in, and that must not depend on the network.
