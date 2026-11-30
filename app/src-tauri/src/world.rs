@@ -213,25 +213,9 @@ fn weekly_auto(
         tick("duviri-circuit", 1);
     }
 
-    if !world.nightwave_weeklies.is_empty() && !weekly.nightwave_completed_weeklies.is_empty() {
-        let matched = world
-            .nightwave_weeklies
-            .iter()
-            .filter(|act| {
-                weekly
-                    .nightwave_completed_weeklies
-                    .iter()
-                    .any(|done| done.eq_ignore_ascii_case(act))
-            })
-            .count();
-        let total = world.nightwave_weeklies.len();
-        if matched > 0 {
-            notes.insert("nightwave".to_owned(), format!("{matched}/{total} acts"));
-        }
-        if matched >= total {
-            tick("nightwave", 1);
-        }
-    }
+    // Warframe's `SeasonChallengeHistory` records every Nightwave act *assigned* to the account
+    // as soon as the player logs in that week (for recovery tracking), not completion — so it
+    // cannot distinguish an untouched act from a finished one. Nightwave stays manual-only.
 
     for (vendor, expiry) in &weekly.vendor_purchase_expiries {
         if *expiry <= week_start || *expiry > weekly_ends + 86_400 {
@@ -666,7 +650,8 @@ mod tests {
                 ("teshin", 1),
             ]
         );
-        assert_eq!(auto.notes["nightwave"], "2/7 acts");
+        assert!(!auto.done.contains_key("nightwave"));
+        assert!(!auto.notes.contains_key("nightwave"));
         assert_eq!(auto.notes["duviri-circuit"], "Normal 4/10 · SP 10/10");
         assert_eq!(auto.notes["netracells"], "5/5 pulses");
     }
@@ -725,14 +710,12 @@ mod tests {
     fn a_sync_from_before_the_week_began_proves_nothing() {
         let weekly = WeeklyAccountState {
             archon_sortie_id: Some("6afa43fe561ba20390474f32".into()),
-            nightwave_completed_weeklies: vec!["seasonweeklyshotgunoffense".into()],
             ..WeeklyAccountState::default()
         };
         let stale = weekly_auto(&weekly, &timers(), (WEEK_START - 60) as u64, RESET);
         assert!(stale.done.is_empty() && stale.notes.is_empty());
         let fresh = weekly_auto(&weekly, &timers(), SYNCED, RESET);
         assert_eq!(done(&fresh), [("archon", 1)]);
-        assert_eq!(fresh.notes["nightwave"], "1/7 acts");
     }
 
     #[test]
@@ -745,6 +728,7 @@ mod tests {
                 track("EXC_NORMAL", RESET, 4, 10),
                 track("EXC_HARD", RESET, 0, 10),
             ],
+            // SeasonChallengeHistory contains assigned acts on login, not completions.
             nightwave_completed_weeklies: vec![
                 "seasonweeklyshotgunoffense".into(),
                 "seasonweeklyhardkillenemies".into(),
@@ -752,10 +736,10 @@ mod tests {
             ..WeeklyAccountState::default()
         };
         let auto = weekly_auto(&weekly, &world, SYNCED, RESET);
-        assert_eq!(done(&auto), [("nightwave", 1)]);
+        assert!(auto.done.is_empty(), "{:?}", auto.done);
         assert_eq!(auto.notes["archon"], "2/3 missions");
         assert_eq!(auto.notes["duviri-circuit"], "Normal 4/10");
-        assert_eq!(auto.notes["nightwave"], "2/2 acts");
+        assert!(!auto.notes.contains_key("nightwave"));
     }
 
     #[test]
