@@ -130,7 +130,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM3Nzc4RDY5MTAwNkNCMEMKUldRTXl3WVFhWTEzTi9nc0NlNTFwemc4Rm5xdGJRZE9CY2JkdWt2WHc5b3BzODR0N2Y5UDZlS1AK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDZGMDRFMzRDRUNBQjhBNEMKUldSTWlxdnNUT01FYnlKdHhpbEZWTlJaQk1mRG9yVFRaLzIvOFd3OGNSeXFmR0Z0cVJmZ0htTmQK",
       "endpoints": [
         "https://github.com/cover099/tennoscope-local/releases/latest/download/latest.json"
       ],

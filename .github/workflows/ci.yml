@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, rivens]
   pull_request:
   workflow_dispatch:
 
@@ -14,7 +14,7 @@ on:
 # nothing to do with the release. Grouping main by SHA means each commit's run is its own group and
 # survives; branches and pull requests still collapse to the newest push.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  group: ${{ github.workflow }}-${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/rivens') && github.sha || github.ref }}
   cancel-in-progress: true
 
 permissions:

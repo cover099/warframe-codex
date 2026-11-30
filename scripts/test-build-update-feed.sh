@@ -63,5 +63,13 @@ printf 'SIG-EXE-DUP' >"$artifacts/nsis/TennoScope-0.12.0-x86_64-duplicate-setup.
 check "duplicate nsis fails closed" sh -c "! sh '$feed' --version 0.12.0 --tag v0.12.0 --artifacts '$artifacts' --out '$out' >/dev/null 2>&1"
 rm "$artifacts/nsis/TennoScope-0.12.0-x86_64-duplicate-setup.exe" "$artifacts/nsis/TennoScope-0.12.0-x86_64-duplicate-setup.exe.sig"
 
+spaced="$test_root/spaced"
+spaced_out="$test_root/spaced-out"
+mkdir -p "$spaced/nsis" "$spaced_out"
+printf 'fake-exe' >"$spaced/nsis/TennoScope Local_0.14.0_x64-setup.exe"
+printf 'SIG-SPACED' >"$spaced/nsis/TennoScope Local_0.14.0_x64-setup.exe.sig"
+sh "$feed" --version 0.14.0 --tag v0.14.0 --artifacts "$spaced" --out "$spaced_out" >/dev/null
+check "spaced filename normalizes to dots in release URL" grep -q "releases/download/v0.14.0/TennoScope.Local_0.14.0_x64-setup.exe" "$spaced_out/latest.json"
+
 echo "feed tests: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

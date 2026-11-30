@@ -110,8 +110,11 @@ for name in names:
         tag, asset = base[1], base[2]
         found = None
         for root, _, files in os.walk(artifacts):
-            if asset in files:
-                found = os.path.join(root, asset)
+            for candidate in files:
+                if candidate == asset or candidate.replace(" ", ".") == asset:
+                    found = os.path.join(root, candidate)
+                    break
+            if found is not None:
                 break
         if found is None:
             fail(f"{name}/{platform}: asset {asset!r} absent from artifacts")
@@ -147,7 +150,10 @@ for name in names:
         # (No freshness comparison against file modification times here:
         # download-artifact re-extracts with current times, so it could never pass.)
         trusted = lines[2]
-        if f"file:{asset}" not in trusted.replace(" ", ""):
+        if (
+            f"file:{asset}" not in trusted.replace(" ", "")
+            and f"file:{asset}" not in trusted.replace(" ", ".")
+        ):
             fail(f"{name}/{platform}: trusted comment does not pin {asset}")
             continue
         print(f"{name}/{platform}: ok ({asset})")

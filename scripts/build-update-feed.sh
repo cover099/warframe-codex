@@ -98,12 +98,12 @@ if [ -n "$found_nsis" ]; then
   fi
 fi
 
-for file in $found_appimage; do
-  add_entry "linux-x86_64" "$file"
-done
-for file in $found_nsis; do
-  add_entry "windows-x86_64" "$file"
-done
+if [ -n "$found_appimage" ]; then
+  add_entry "linux-x86_64" "$found_appimage"
+fi
+if [ -n "$found_nsis" ]; then
+  add_entry "windows-x86_64" "$found_nsis"
+fi
 
 notes=""
 if [ -n "$notes_file" ]; then
@@ -112,7 +112,7 @@ if [ -n "$notes_file" ]; then
 fi
 
 pub_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-repo="https://github.com/Deftera186/tennoscope"
+repo="https://github.com/${GITHUB_REPOSITORY:-cover099/tennoscope-local}"
 
 export FEED_VERSION="$version" FEED_TAG="$tag" FEED_DATE="$pub_date" FEED_NOTES="$notes"
 export FEED_ENTRIES="$entries_tmp" FEED_OUT="$out" FEED_PRERELEASE="$is_prerelease" FEED_REPO="$repo"
@@ -139,7 +139,8 @@ tag = os.environ["FEED_TAG"]
 platforms = {
     platform: {
         "signature": signature,
-        "url": f"{repo}/releases/download/{tag}/{base}",
+        # GitHub Releases normalizes spaces in uploaded asset filenames to dots.
+        "url": f"{repo}/releases/download/{tag}/{base.replace(' ', '.')}",
     }
     for platform, base, signature in entries
 }
