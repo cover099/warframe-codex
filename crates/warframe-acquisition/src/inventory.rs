@@ -143,6 +143,339 @@ pub struct AccountProgress {
     pub platinum: Option<u64>,
     #[serde(default)]
     pub ducats: Option<u64>,
+    /// What this week's chores the inventory shows as done; defaulted for files saved before it.
+    #[serde(default)]
+    pub weekly: WeeklyAccountState,
+}
+
+/// One Duviri Circuit reward track (`EndlessXP`): normal or Steel Path, and how far along it is.
+#[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize, Deserialize)]
+pub struct CircuitTrack {
+    /// `EXC_NORMAL` or `EXC_HARD`.
+    pub category: String,
+    /// When this track's week ends, unix seconds.
+    pub expiry_unix: i64,
+    /// Rewards earned so far this week.
+    pub tier: u32,
+    /// Rewards on offer this week.
+    pub max_tier: u32,
+}
+
+/// The weekly-chore evidence `inventory.php` carries, read defensively: every field defaults, and
+/// a shape this does not expect leaves that field empty rather than failing the inventory.
+///
+/// Nothing here is matched against the current week; the app does that against the world state.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, Deserialize)]
+#[serde(default)]
+pub struct WeeklyAccountState {
+    /// The Archon hunt whose final reward was collected (`LastLiteSortieReward`), or whose three
+    /// missions `CompletedSorties` lists.
+    pub archon_sortie_id: Option<String>,
+    /// Archon hunt id → missions of it the account has completed (`CompletedSorties`).
+    pub archon_missions: BTreeMap<String, u32>,
+    /// When the shared Search Pulse count was last reset (`EntratiVaultCountResetDate`).
+    pub entrati_vault_reset_unix: Option<i64>,
+    /// Search Pulses spent in that period (`EntratiVaultCountLastPeriod`), 0..=5.
+    pub entrati_vault_count: u32,
+    /// Deep Archimedea cache score (`EntratiLabConquestCacheScoreMission`); above 0 once run.
+    pub deep_archimedea_score: u32,
+    /// Temporal Archimedea cache score (`EchoesHexConquestCacheScoreMission`).
+    pub temporal_archimedea_score: u32,
+    /// Duviri Circuit tracks (`EndlessXP`).
+    pub circuit: Vec<CircuitTrack>,
+    /// Lowercased Nightwave weekly challenges completed in the latest season week on record.
+    pub nightwave_completed_weeklies: Vec<String>,
+    /// That season week, as the history's 8-digit id prefix: `00190017` is season 19 week 17.
+    pub nightwave_season_week: Option<String>,
+    /// 1999 Calendar season (`CST_SUMMER` …) and progress through it.
+    pub calendar_season: Option<String>,
+    pub calendar_last_day: i32,
+    pub calendar_last_challenge_day: i32,
+    /// Vendor manifest path → when its latest limited purchase resets, unix seconds. Permanent
+    /// purchase limits (the year-2035 sentinel) are left out.
+    pub vendor_purchase_expiries: BTreeMap<String, i64>,
+    /// Periodic mission tag → when it was last completed, unix seconds.
+    pub periodic_completions: BTreeMap<String, i64>,
+    /// When the Descendia normal / Steel Path reward weeks recorded in `DescentRewards` end.
+    pub descent_normal_expiry: Option<i64>,
+    pub descent_steel_expiry: Option<i64>,
+}
+
+impl Default for WeeklyAccountState {
+    fn default() -> Self {
+        Self {
+            archon_sortie_id: None,
+            archon_missions: BTreeMap::new(),
+            entrati_vault_reset_unix: None,
+            entrati_vault_count: 0,
+            deep_archimedea_score: 0,
+            temporal_archimedea_score: 0,
+            circuit: Vec::new(),
+            nightwave_completed_weeklies: Vec::new(),
+            nightwave_season_week: None,
+            calendar_season: None,
+            calendar_last_day: -1,
+            calendar_last_challenge_day: -1,
+            vendor_purchase_expiries: BTreeMap::new(),
+            periodic_completions: BTreeMap::new(),
+            descent_normal_expiry: None,
+            descent_steel_expiry: None,
+        }
+    }
+}
+
+/// Anything at or past this is a permanent purchase limit, not a weekly one (2033-05-18).
+const PERMANENT_EXPIRY: i64 = 2_000_000_000;
+
+/// A Mongo extended-JSON date as unix seconds: `{"$date": {"$numberLong": "1795392000000"}}`,
+/// with the millisecond count as a string or a number, or `{"$date": ms}`, or `{"sec": s}`.
+fn mongo_unix(value: &serde_json::Value) -> Option<i64> {
+    use serde_json::Value;
+    let millis = |value: &Value| match value {
+        Value::Number(number) => number.as_i64(),
+        Value::String(text) => text.trim().parse::<i64>().ok(),
+        _ => None,
+    };
+    if let Some(date) = value.get("$date") {
+        return date
+            .get("$numberLong")
+            .map_or_else(|| millis(date), millis)
+            .map(|ms| ms.div_euclid(1000));
+    }
+    if let Some(seconds) = value.get("sec").and_then(Value::as_i64) {
+        return Some(seconds);
+    }
+    value
+        .get("$numberLong")
+        .and_then(millis)
+        .map(|ms| ms.div_euclid(1000))
+}
+
+/// `{"$oid": "…"}` or a plain id string.
+fn object_id(value: &serde_json::Value) -> Option<String> {
+    value
+        .get("$oid")
+        .unwrap_or(value)
+        .as_str()
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned)
+}
+
+fn small_count(value: &serde_json::Value) -> u32 {
+    value
+        .as_u64()
+        .or_else(|| value.as_f64().filter(|n| *n >= 0.0).map(|n| n as u64))
+        .map_or(0, |n| u32::try_from(n).unwrap_or(u32::MAX))
+}
+
+fn value_rows(value: &serde_json::Value) -> &[serde_json::Value] {
+    value.as_array().map_or(&[], Vec::as_slice)
+}
+
+impl WeeklyAccountState {
+    fn from_raw(raw: &RawInventory) -> Self {
+        let mut state = Self::default();
+        state.read_archon(&raw.last_lite_sortie_reward, &raw.completed_sorties);
+        state.entrati_vault_reset_unix = mongo_unix(&raw.entrati_vault_count_reset_date);
+        state.entrati_vault_count = small_count(&raw.entrati_vault_count_last_period);
+        state.deep_archimedea_score = small_count(&raw.entrati_lab_conquest_cache_score_mission);
+        state.temporal_archimedea_score = small_count(&raw.echoes_hex_conquest_cache_score_mission);
+        state.circuit = value_rows(&raw.endless_xp)
+            .iter()
+            .filter_map(circuit_track)
+            .collect();
+        state.read_nightwave(&raw.season_challenge_history);
+        state.read_calendar(&raw.calendar_progress);
+        state.vendor_purchase_expiries = vendor_expiries(&raw.recent_vendor_purchases);
+        state.periodic_completions = periodic_completions(&raw.periodic_mission_completions);
+        let (normal, steel) = descent_expiries(&raw.descent_rewards);
+        state.descent_normal_expiry = normal;
+        state.descent_steel_expiry = steel;
+        state
+    }
+
+    fn read_archon(&mut self, rewards: &serde_json::Value, completed: &serde_json::Value) {
+        for mission in value_rows(completed)
+            .iter()
+            .filter_map(serde_json::Value::as_str)
+        {
+            if let Some((_, id)) = mission.split_once("_Lite_")
+                && !id.is_empty()
+            {
+                *self.archon_missions.entry(id.to_owned()).or_default() += 1;
+            }
+        }
+        // Object ids lead with their creation time, so the greatest is the latest hunt.
+        let rewarded = value_rows(rewards)
+            .iter()
+            .filter_map(|row| row.get("SortieId").and_then(object_id))
+            .max();
+        let finished = self
+            .archon_missions
+            .iter()
+            .filter(|(_, missions)| **missions >= 3)
+            .map(|(id, _)| id.clone())
+            .max();
+        self.archon_sortie_id = rewarded.into_iter().chain(finished).max();
+    }
+
+    fn read_nightwave(&mut self, history: &serde_json::Value) {
+        let entries: Vec<(&str, &str)> = value_rows(history)
+            .iter()
+            .filter_map(|row| {
+                let id = row.get("id")?.as_str()?;
+                let prefix = id.get(..8)?;
+                prefix
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit())
+                    .then_some((prefix, row.get("challenge")?.as_str()?))
+            })
+            .collect();
+        let Some(latest) = entries.iter().map(|(prefix, _)| *prefix).max() else {
+            return;
+        };
+        let mut done: Vec<String> = entries
+            .iter()
+            .filter(|(prefix, _)| *prefix == latest)
+            .map(|(_, challenge)| challenge.to_lowercase())
+            .collect();
+        done.sort();
+        done.dedup();
+        self.nightwave_completed_weeklies = done;
+        self.nightwave_season_week = Some(latest.to_owned());
+    }
+
+    fn read_calendar(&mut self, calendar: &serde_json::Value) {
+        let Some(season) = calendar.get("SeasonProgress") else {
+            return;
+        };
+        let day = |key: &str| {
+            season
+                .get(key)
+                .and_then(serde_json::Value::as_i64)
+                .and_then(|day| i32::try_from(day).ok())
+                .unwrap_or(-1)
+        };
+        self.calendar_season = season
+            .get("SeasonType")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned);
+        self.calendar_last_day = day("LastCompletedDayIdx");
+        self.calendar_last_challenge_day = day("LastCompletedChallengeDayIdx");
+    }
+}
+
+fn circuit_track(row: &serde_json::Value) -> Option<CircuitTrack> {
+    let category = row.get("Category")?.as_str()?.to_owned();
+    let earned = row
+        .get("Earn")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(0);
+    let rewards = value_rows(
+        row.get("PendingRewards")
+            .unwrap_or(&serde_json::Value::Null),
+    );
+    let tier = rewards
+        .iter()
+        .filter(|reward| {
+            reward
+                .get("RequiredTotalXp")
+                .and_then(serde_json::Value::as_u64)
+                .is_some_and(|required| earned >= required)
+        })
+        .count();
+    Some(CircuitTrack {
+        category,
+        expiry_unix: row.get("Expiry").and_then(mongo_unix).unwrap_or(0),
+        tier: u32::try_from(tier).unwrap_or(u32::MAX),
+        max_tier: u32::try_from(rewards.len()).unwrap_or(u32::MAX),
+    })
+}
+
+fn vendor_expiries(purchases: &serde_json::Value) -> BTreeMap<String, i64> {
+    let mut expiries = BTreeMap::new();
+    for vendor in value_rows(purchases) {
+        let Some(path) = vendor.get("VendorType").and_then(serde_json::Value::as_str) else {
+            continue;
+        };
+        let latest = value_rows(
+            vendor
+                .get("PurchaseHistory")
+                .unwrap_or(&serde_json::Value::Null),
+        )
+        .iter()
+        .filter_map(|purchase| purchase.get("Expiry").and_then(mongo_unix))
+        .filter(|expiry| *expiry > 0 && *expiry < PERMANENT_EXPIRY)
+        .max();
+        if let Some(latest) = latest {
+            let slot = expiries.entry(path.to_owned()).or_insert(latest);
+            *slot = (*slot).max(latest);
+        }
+    }
+    expiries
+}
+
+fn periodic_completions(completions: &serde_json::Value) -> BTreeMap<String, i64> {
+    let mut latest = BTreeMap::new();
+    for row in value_rows(completions) {
+        let (Some(tag), Some(date)) = (
+            row.get("tag").and_then(serde_json::Value::as_str),
+            row.get("date").and_then(mongo_unix),
+        ) else {
+            continue;
+        };
+        let slot = latest.entry(tag.to_owned()).or_insert(date);
+        *slot = (*slot).max(date);
+    }
+    latest
+}
+
+/// Best effort over a section whose shape is not pinned down: a list of rows or an object keyed
+/// by difficulty. A row is Steel Path when its key or any of its text says hard or steel.
+fn descent_expiries(rewards: &serde_json::Value) -> (Option<i64>, Option<i64>) {
+    use serde_json::Value;
+    fn stamp(row: &Value) -> Option<i64> {
+        ["Expiry", "Date", "Completed"]
+            .iter()
+            .find_map(|key| row.get(*key).and_then(mongo_unix))
+            .filter(|stamp| *stamp > 0)
+    }
+    fn says_steel(text: &str) -> bool {
+        let text = text.to_ascii_lowercase();
+        text.contains("hard") || text.contains("steel")
+    }
+    fn row_text(row: &Value) -> String {
+        row.as_object()
+            .map(|fields| {
+                fields
+                    .iter()
+                    .flat_map(|(key, value)| [key.as_str(), value.as_str().unwrap_or_default()])
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .unwrap_or_default()
+    }
+    let rows: Vec<(String, &Value)> = match rewards {
+        Value::Array(rows) => rows.iter().map(|row| (row_text(row), row)).collect(),
+        Value::Object(fields) if stamp(rewards).is_none() => fields
+            .iter()
+            .filter(|(_, row)| row.is_object())
+            .map(|(key, row)| (format!("{key} {}", row_text(row)), row))
+            .collect(),
+        Value::Object(_) => vec![(row_text(rewards), rewards)],
+        _ => Vec::new(),
+    };
+    let (mut normal, mut steel) = (None::<i64>, None::<i64>);
+    for (text, row) in rows {
+        let Some(at) = stamp(row) else { continue };
+        let slot = if says_steel(&text) {
+            &mut steel
+        } else {
+            &mut normal
+        };
+        *slot = Some(slot.map_or(at, |seen| seen.max(at)));
+    }
+    (normal, steel)
 }
 
 impl AccountProgress {
@@ -206,6 +539,7 @@ impl AccountProgress {
             endo: balances[0].as_u64(),
             platinum: balances[1].as_u64(),
             ducats: balances[2].as_u64(),
+            weekly: WeeklyAccountState::default(),
         }
     }
 }
@@ -412,6 +746,31 @@ struct RawInventory {
     adult_operator_load_outs: Vec<serde_json::Value>,
     #[serde(default, deserialize_with = "rows")]
     kahl_load_outs: Vec<serde_json::Value>,
+    // Weekly-chore evidence, read as values: a shape this does not expect costs that chore only.
+    #[serde(default)]
+    last_lite_sortie_reward: serde_json::Value,
+    #[serde(default)]
+    completed_sorties: serde_json::Value,
+    #[serde(default)]
+    entrati_vault_count_reset_date: serde_json::Value,
+    #[serde(default)]
+    entrati_vault_count_last_period: serde_json::Value,
+    #[serde(default)]
+    entrati_lab_conquest_cache_score_mission: serde_json::Value,
+    #[serde(default)]
+    echoes_hex_conquest_cache_score_mission: serde_json::Value,
+    #[serde(rename = "EndlessXP", default)]
+    endless_xp: serde_json::Value,
+    #[serde(default)]
+    season_challenge_history: serde_json::Value,
+    #[serde(default)]
+    calendar_progress: serde_json::Value,
+    #[serde(default)]
+    recent_vendor_purchases: serde_json::Value,
+    #[serde(default)]
+    periodic_mission_completions: serde_json::Value,
+    #[serde(default)]
+    descent_rewards: serde_json::Value,
 }
 
 /// A section, tolerating the two shapes that are not a list of rows.
@@ -541,7 +900,7 @@ impl InventoryJsonDecoder<'_> {
         // Before the `add_*` calls below take the sections.
         let installed = installed_copies(&raw);
         let rivens = crate::riven::extract_rivens(&raw.upgrades);
-        let progress = AccountProgress::from_raw(
+        let mut progress = AccountProgress::from_raw(
             &raw.missions,
             &raw.player_skills,
             &raw.player_level,
@@ -549,6 +908,7 @@ impl InventoryJsonDecoder<'_> {
             &raw.regular_credits,
             [&raw.fusion_points, &raw.premium_credits, &raw.prime_tokens],
         );
+        progress.weekly = WeeklyAccountState::from_raw(&raw);
         let mut entries = BTreeMap::<String, AccumulatedEntry>::new();
         let report = &mut DecodeReport::default();
 

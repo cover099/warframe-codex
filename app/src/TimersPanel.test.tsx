@@ -189,6 +189,94 @@ describe('weekly checklist', () => {
   })
 })
 
+describe('weekly checklist synced from the inventory', () => {
+  const auto = (done: Record<string, number>, notes: Record<string, string> = {}) =>
+    world({ weekly_auto: { synced_unix: NOW - 3600, done, notes } })
+  const row = (name: string) => checkbox(name).closest('li') as HTMLElement
+  const stored = () => JSON.parse(localStorage.getItem(WEEK_KEY) ?? 'null') as unknown
+
+  it('ticks what the sync proves, with live notes, and shrinks the Netracells cap', async () => {
+    await mount(auto(
+      { archon: 1, 'deep-archimedea': 1, netracells: 2, 'duviri-circuit': 1 },
+      { nightwave: '2/7 acts', 'duviri-circuit': 'SP 10/10' },
+    ))
+    expect(weeklyTab()).toHaveTextContent('Weekly 3/15')
+    fireEvent.click(weeklyTab())
+
+    expect(checkbox('Archon Hunt')).toBeChecked()
+    expect(within(row('Archon Hunt')).getByText('Synced')).toBeInTheDocument()
+    expect(checkbox('Deep Archimedea')).toBeChecked()
+    expect(screen.getByLabelText('Netracells runs')).toHaveTextContent('2/3')
+    expect(within(row('Netracells')).getByText('Synced')).toBeInTheDocument()
+    expect(checkbox('Duviri Circuit')).toBeChecked()
+    expect(within(row('Duviri Circuit')).getByText('SP 10/10')).toBeInTheDocument()
+    expect(checkbox('Nightwave weeklies')).not.toBeChecked()
+    expect(within(row('Nightwave weeklies')).getByText('2/7 acts')).toBeInTheDocument()
+    expect(within(row('Nightwave weeklies')).queryByText('Synced')).not.toBeInTheDocument()
+    // Nothing manual yet: nothing stored, nothing to reset.
+    expect(stored()).toBeNull()
+    expect(screen.getByRole('button', { name: 'Reset all' })).toBeDisabled()
+
+    // Ticking Temporal Archimedea by hand spends 2 more pulses: Netracells clamps to 1/1.
+    fireEvent.click(checkbox('Temporal Archimedea'))
+    expect(screen.getByLabelText('Netracells runs')).toHaveTextContent('1/1')
+    expect(checkbox('Netracells')).toBeChecked()
+    expect(stored()).toEqual({ 'temporal-archimedea': 1, netracells: 1 })
+  })
+
+  it('keeps a manual untick over a synced tick across refetches, until re-ticked', async () => {
+    const view = await mount(auto({ archon: 1 }))
+    fireEvent.click(weeklyTab())
+    fireEvent.click(checkbox('Archon Hunt'))
+    expect(checkbox('Archon Hunt')).not.toBeChecked()
+    expect(within(row('Archon Hunt')).queryByText('Synced')).not.toBeInTheDocument()
+    expect(stored()).toEqual({ archon: 0 })
+
+    // A new inventory sync refetches; the untick holds and the new sync's ticks arrive.
+    vi.mocked(getWorldTimers).mockResolvedValue(auto({ archon: 1, kahl: 1 }))
+    view.rerender(<TimersPanel syncedAt={NOW} />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(checkbox('Archon Hunt')).not.toBeChecked()
+    expect(checkbox("Kahl's Garrison")).toBeChecked()
+    expect(weeklyTab()).toHaveTextContent('Weekly 1/15')
+
+    view.unmount()
+    await mount(auto({ archon: 1 }))
+    fireEvent.click(weeklyTab())
+    expect(checkbox('Archon Hunt')).not.toBeChecked()
+
+    // Ticking it again agrees with the sync, so no override is left behind.
+    fireEvent.click(checkbox('Archon Hunt'))
+    expect(checkbox('Archon Hunt')).toBeChecked()
+    expect(stored()).toBeNull()
+  })
+
+  it('reset all drops the manual overrides and falls back to the sync', async () => {
+    await mount(auto({ archon: 1, netracells: 3 }))
+    fireEvent.click(weeklyTab())
+    fireEvent.click(checkbox('Archon Hunt'))
+    fireEvent.click(checkbox("Kahl's Garrison"))
+    fireEvent.click(screen.getByRole('button', { name: 'Netracells: one more' }))
+    expect(stored()).toEqual({ archon: 0, kahl: 1, netracells: 4 })
+
+    const reset = screen.getByRole('button', { name: 'Reset all' })
+    fireEvent.click(reset)
+    expect(checkbox('Archon Hunt')).toBeChecked()
+    expect(checkbox("Kahl's Garrison")).not.toBeChecked()
+    expect(screen.getByLabelText('Netracells runs')).toHaveTextContent('3/5')
+    expect(stored()).toBeNull()
+    expect(reset).toBeDisabled()
+  })
+
+  it('reads a week stored before auto-sync existed as manual ticks', async () => {
+    localStorage.setItem(WEEK_KEY, JSON.stringify({ kahl: 1, netracells: 5, bogus: 'x' }))
+    await mount(auto({ 'deep-archimedea': 1 }))
+    fireEvent.click(weeklyTab())
+    expect(checkbox("Kahl's Garrison")).toBeChecked()
+    expect(screen.getByLabelText('Netracells runs')).toHaveTextContent('3/3')
+  })
+})
+
 describe('Baro stock', () => {
   const names = () => within(screen.getByRole('list', { name: 'Stock' }))
     .queryAllByRole('listitem')

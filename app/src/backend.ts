@@ -254,7 +254,16 @@ export interface WorldCycle { place: string; detail: string; state: string; next
 export interface WorldTrader { name: string; location: string; arrives: number; leaves: number }
 export interface WorldReset { name: string; detail: string | null; ends: number }
 export interface WorldFissure { node: string; mission: string; enemy: string; tier: string; tier_num: number; ends: number; storm: boolean; hard: boolean }
-export interface WorldTimers { cycles: WorldCycle[]; baro: WorldTrader | null; varzia: WorldTrader | null; resets: WorldReset[]; fissures: WorldFissure[] }
+/** This week's chores as the last inventory sync shows them, keyed by checklist chore id. */
+export interface WeeklyAutoProgress { synced_unix: number; done: Record<string, number>; notes: Record<string, string> }
+export interface WorldTimers {
+  cycles: WorldCycle[]; baro: WorldTrader | null; varzia: WorldTrader | null; resets: WorldReset[]; fissures: WorldFissure[]
+  /** Older builds send none of these. */
+  archon_hunt_id?: string | null
+  nightwave_weeklies?: string[]
+  /** `null` before any inventory sync. */
+  weekly_auto?: WeeklyAutoProgress | null
+}
 export const getWorldTimers = () => invoke<WorldTimers>('get_world_timers')
 
 export interface ModInfo { unique_name: string; name: string; kind: string; rarity: string; max_rank: number; image: string | null; tradable: boolean }

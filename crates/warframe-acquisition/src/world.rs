@@ -103,6 +103,13 @@ pub struct WorldTimers {
     pub varzia: Option<Trader>,
     pub resets: Vec<Reset>,
     pub fissures: Vec<Fissure>,
+    /// The live Archon hunt's id, which the inventory names once its reward is collected.
+    #[serde(default)]
+    pub archon_hunt_id: Option<String>,
+    /// This week's Nightwave weekly and elite acts, lowercased without the id's timestamp:
+    /// `seasonweeklyshotgunoffense`, as the inventory's challenge history spells them.
+    #[serde(default)]
+    pub nightwave_weeklies: Vec<String>,
 }
 
 pub fn fetch_world_state() -> Result<Vec<u8>, String> {
@@ -341,7 +348,39 @@ pub fn parse_world(bytes: &[u8]) -> Result<WorldTimers, String> {
         varzia: trader(root.get("vaultTrader")),
         resets,
         fissures,
+        archon_hunt_id: root
+            .get("archonHunt")
+            .and_then(|hunt| hunt.get("id"))
+            .and_then(Value::as_str)
+            .filter(|id| !id.is_empty())
+            .map(str::to_owned),
+        nightwave_weeklies: nightwave_weeklies(&root),
     })
+}
+
+/// `"1796601600000seasonweeklyshotgunoffense"` → `"seasonweeklyshotgunoffense"`, for every act
+/// that is not a daily.
+fn nightwave_weeklies(root: &Value) -> Vec<String> {
+    let mut weeklies: Vec<String> = Vec::new();
+    for act in root
+        .get("nightwave")
+        .and_then(|wave| wave.get("activeChallenges"))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|act| act.get("isDaily").and_then(Value::as_bool) != Some(true))
+    {
+        let Some(id) = act.get("id").and_then(Value::as_str) else {
+            continue;
+        };
+        let tag = id
+            .trim_start_matches(|c: char| c.is_ascii_digit())
+            .to_lowercase();
+        if !tag.is_empty() && !weeklies.contains(&tag) {
+            weeklies.push(tag);
+        }
+    }
+    weeklies
 }
 
 #[cfg(test)]
@@ -423,6 +462,34 @@ mod tests {
             && offer.platinum.is_none()
             && offer.plat_per_ducat.is_none()));
         assert!(!baro.holdings_known);
+    }
+
+    #[test]
+    fn reads_the_archon_hunt_id_and_nightwave_weeklies() {
+        let json = br#"{
+          "archonHunt": {"id": "6afa43fe561ba20390474f32", "boss": "Archon Nira", "expiry": "2026-12-07T00:00:00.000Z"},
+          "nightwave": {"expiry": "2027-02-01T00:00:00.000Z", "activeChallenges": [
+            {"id": "1796601600000seasondailykillenemies", "isDaily": true},
+            {"id": "1796601600000seasonweeklyshotgunoffense", "isDaily": false},
+            {"id": "1796601600000SeasonWeeklyHardKillEnemies"},
+            {"id": "1796601600001seasonweeklyshotgunoffense"},
+            {"id": "1796601600000"},
+            {"isDaily": false}
+          ]}
+        }"#;
+        let world = parse_world(json).unwrap();
+        assert_eq!(
+            world.archon_hunt_id.as_deref(),
+            Some("6afa43fe561ba20390474f32")
+        );
+        assert_eq!(
+            world.nightwave_weeklies,
+            ["seasonweeklyshotgunoffense", "seasonweeklyhardkillenemies"]
+        );
+
+        let bare = parse_world(br#"{"archonHunt": {"boss": "x"}, "nightwave": null}"#).unwrap();
+        assert_eq!(bare.archon_hunt_id, None);
+        assert!(bare.nightwave_weeklies.is_empty());
     }
 
     #[test]

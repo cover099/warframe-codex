@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { WorldReset } from './backend'
+import type { WeeklyAutoProgress, WorldReset } from './backend'
 
 const WEEK = 7 * 86400
 /** 1970-01-05T00:00Z, the first Monday after the epoch: every weekly reset lands on this grid. */
@@ -40,17 +40,33 @@ function weekKey(ends: number) {
 
 type Done = Record<string, number>
 
+/**
+ * The user's own ticks for a week. A key present overrides the inventory: a count above 0 is
+ * that many runs, and 0 unticks a chore the last sync marked done. A key absent defers to the
+ * sync. Weeks stored before auto-sync existed hold positive counts only, which read the same.
+ */
 function load(week: number): Done {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(STORAGE_PREFIX + week) ?? '{}')
     if (!parsed || typeof parsed !== 'object') return {}
-    return Object.fromEntries(Object.entries(parsed).filter(([, value]) => typeof value === 'number' && value > 0)) as Done
+    return Object.fromEntries(Object.entries(parsed).filter(([, value]) => typeof value === 'number' && value >= 0)) as Done
   } catch {
     return {}
   }
 }
 
-/** Keep this week's ticks and drop any earlier week's, which can never be shown again. */
+/** The ticks shown: the user's overrides over what the sync detected. */
+function merged(overrides: Done, auto: Done): Done {
+  const done: Done = {}
+  for (const [id, count] of Object.entries(auto)) if (count > 0) done[id] = count
+  for (const [id, count] of Object.entries(overrides)) {
+    if (count > 0) done[id] = count
+    else delete done[id]
+  }
+  return done
+}
+
+/** Keep this week's overrides and drop any earlier week's, which can never be shown again. */
 function save(week: number, done: Done) {
   try {
     for (let index = localStorage.length - 1; index >= 0; index--) {
@@ -114,23 +130,41 @@ function left(seconds: number) {
   return d ? `${d}d ${h}h` : `${h}h ${m}m`
 }
 
+/** Netracell runs never exceed the pulses the Archimedea left. */
+function clamped(done: Done): Done {
+  const cap = netracellCap(done)
+  if ((done.netracells ?? 0) <= cap) return done
+  const next = { ...done }
+  if (cap > 0) next.netracells = cap
+  else delete next.netracells
+  return next
+}
+
 interface Props {
   resets: WorldReset[]
   /** Baro, while he is visiting: his visit is a chore only then. */
   baro: { location: string } | null
   now: number
+  /** What the last inventory sync shows done this week; `null` before one. */
+  weeklyAuto?: WeeklyAutoProgress | null
   /** Told how many chores are done, for the tab's badge. */
   onProgress?: (done: number, total: number) => void
 }
 
-/** Warframe's weekly chores, ticked off per reset week and cleared when the week rolls over. */
-export default function WeeklyChecklist({ resets, baro, now, onProgress }: Props) {
+/**
+ * Warframe's weekly chores, ticked off per reset week and cleared when the week rolls over.
+ * Chores the last inventory sync proves done tick themselves; a manual tick or untick wins.
+ */
+export default function WeeklyChecklist({ resets, baro, now, weeklyAuto, onProgress }: Props) {
   const ends = weeklyEnds(resets, now)
   const week = weekKey(ends)
-  const [stored, setStored] = useState(() => ({ week, done: load(week) }))
+  const [stored, setStored] = useState(() => ({ week, overrides: load(week) }))
   // A new reset week is a new list; React re-renders straight away with it.
-  if (stored.week !== week) setStored({ week, done: load(week) })
-  const done = stored.week === week ? stored.done : {}
+  if (stored.week !== week) setStored({ week, overrides: load(week) })
+  const overrides = stored.week === week ? stored.overrides : {}
+  const auto = weeklyAuto?.done ?? {}
+  const notes = weeklyAuto?.notes ?? {}
+  const done = clamped(merged(overrides, auto))
 
   const sections = groups(resets, baro, done)
   const chores = sections.flatMap(section => section.chores)
@@ -140,25 +174,30 @@ export default function WeeklyChecklist({ resets, baro, now, onProgress }: Props
   useEffect(() => { onProgress?.(finished, chores.length) }, [onProgress, finished, chores.length])
 
   const set = (id: string, count: number) => {
-    const next = { ...done }
-    if (count > 0) next[id] = count
-    else delete next[id]
-    // Deep & Temporal Archimedea share the 5 weekly Search Pulses with Netracells: clamp any
-    // stored Netracell runs when ticking either Archimedea shrinks the remaining cap.
-    const cap = netracellCap(next)
-    if ((next.netracells ?? 0) > cap) {
-      if (cap > 0) next.netracells = cap
-      else delete next.netracells
+    const next = { ...overrides }
+    const synced = auto[id] ?? 0
+    // Matching the sync needs no override, so a later sync can still move it; differing from
+    // it is kept, including 0 over a synced tick.
+    if (count === synced || (count <= 0 && synced <= 0)) delete next[id]
+    else next[id] = Math.max(0, count)
+    // Deep & Temporal Archimedea share the 5 weekly Search Pulses with Netracells: clamp the
+    // Netracell runs when ticking either Archimedea shrinks the remaining cap.
+    const shown = merged(next, auto)
+    const cap = netracellCap(shown)
+    if ((shown.netracells ?? 0) > cap) {
+      const syncedRuns = auto.netracells ?? 0
+      if (cap === syncedRuns || (cap === 0 && syncedRuns === 0)) delete next.netracells
+      else next.netracells = cap
     }
-    setStored({ week, done: next })
+    setStored({ week, overrides: next })
     save(week, next)
   }
-  const reset = () => { setStored({ week, done: {} }); save(week, {}) }
+  const reset = () => { setStored({ week, overrides: {} }); save(week, {}) }
 
   return <section className="weekly" aria-label="Weekly checklist">
     <div className="weekly-top">
       <span><b>{finished}/{chores.length} done</b><small>Resets in {left(ends - now)}</small></span>
-      <button type="button" className="weekly-reset" onClick={reset} disabled={!Object.keys(done).length}>Reset all</button>
+      <button type="button" className="weekly-reset" onClick={reset} disabled={!Object.keys(overrides).length}>Reset all</button>
     </div>
     {sections.map(section => <div key={section.title}>
       <h3 className="timers-head">{section.title}</h3>
@@ -166,10 +205,17 @@ export default function WeeklyChecklist({ resets, baro, now, onProgress }: Props
         {section.chores.map(chore => {
           const count = done[chore.id] ?? 0
           const max = chore.max ?? 1
+          const synced = !(chore.id in overrides) && (auto[chore.id] ?? 0) > 0
+          const note = notes[chore.id]
           return <li key={chore.id} className={complete(chore) ? 'done' : undefined}>
             <label>
               <input type="checkbox" checked={count >= max} onChange={event => set(chore.id, event.target.checked ? max : 0)} />
-              <span><b>{chore.label}</b>{chore.detail && <small>{chore.detail}</small>}</span>
+              <span>
+                <b>{chore.label}</b>
+                {chore.detail && <small>{chore.detail}</small>}
+                {note && <small className="weekly-note">{note}</small>}
+              </span>
+              {synced && <em className="weekly-auto" title="Detected from your last inventory sync">Synced</em>}
             </label>
             {chore.max && <span className="weekly-count">
               <button type="button" aria-label={`${chore.label}: one fewer`} disabled={count === 0} onClick={() => set(chore.id, count - 1)}>−</button>

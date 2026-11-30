@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { getArbitrations, getWorldTimers, type Arbitration, type WorldTimers } from './backend'
 import BaroStockPanel, { type BaroTrader } from './BaroStockPanel'
 import WeeklyChecklist from './WeeklyChecklist'
@@ -18,8 +18,13 @@ function countdown(seconds: number) {
 type Tab = 'timers' | 'fissures' | 'weekly'
 type FissureKind = 'normal' | 'steel' | 'storm'
 
+interface Props {
+  /** When the inventory was last synced: a new value refetches, so the weekly ticks follow it. */
+  syncedAt?: number | null
+}
+
 /** The right-hand panel next to the Foundry: world cycles, traders, resets, arbitrations, fissures. */
-export default function TimersPanel() {
+export default function TimersPanel({ syncedAt = null }: Props = {}) {
   const [world, setWorld] = useState<WorldTimers | null>(null)
   const [arbys, setArbys] = useState<Arbitration[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -45,6 +50,18 @@ export default function TimersPanel() {
     const tick = setInterval(() => setNow(Date.now() / 1000), 1000)
     return () => { active = false; clearInterval(reload); clearInterval(tick) }
   }, [])
+
+  // The mount's own fetch already covers the sync it was given; only a later one refetches.
+  const seenSync = useRef(syncedAt)
+  useEffect(() => {
+    if (seenSync.current === syncedAt) return
+    seenSync.current = syncedAt
+    let active = true
+    Promise.resolve().then(getWorldTimers)
+      .then(next => { if (active) { setWorld(next); setError(null) } })
+      .catch(() => {})
+    return () => { active = false }
+  }, [syncedAt])
 
   // A cycle that has run out shows its next state until the next fetch catches up.
   const cycles = world?.cycles.map(cycle => cycle.ends > now || !cycle.next ? cycle : { ...cycle, state: cycle.next, next: null }) ?? []
@@ -142,7 +159,7 @@ export default function TimersPanel() {
     </>}
     {/* Kept mounted so the tab's badge stays current and the list rolls over at the reset. */}
     <div hidden={tab !== 'weekly'}>
-      <WeeklyChecklist resets={world?.resets ?? []} baro={baroHere ? baro : null} now={now} onProgress={onWeeklyProgress} />
+      <WeeklyChecklist resets={world?.resets ?? []} baro={baroHere ? baro : null} now={now} weeklyAuto={world?.weekly_auto ?? null} onProgress={onWeeklyProgress} />
     </div>
     <p className="timers-note">Timers from warframestat.us</p>
   </aside>

@@ -932,3 +932,175 @@ fn decodes_modular_parts_and_plexus_ownership() {
         None
     );
 }
+
+fn decode_weekly(extra: serde_json::Value) -> warframe_acquisition::WeeklyAccountState {
+    let mut payload: serde_json::Value = serde_json::from_slice(&complete_payload()).unwrap();
+    payload
+        .as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().unwrap().clone());
+    let (_, facts) = InventoryJsonDecoder::default()
+        .decode_with_facts(&serde_json::to_vec(&payload).unwrap())
+        .expect("decodes");
+    facts.progress().weekly.clone()
+}
+
+#[test]
+fn reads_the_weekly_chore_evidence_from_the_live_shapes() {
+    let weekly = decode_weekly(serde_json::json!({
+        "LastLiteSortieReward": [
+            {"SortieId": {"$oid": "6af0000000000000000000aa"}, "StoreItem": "/Lotus/StoreItems/Upgrades/Archon/ArchonCrystalAmar"},
+            {"SortieId": {"$oid": "6afa43fe561ba20390474f32"}, "StoreItem": "/Lotus/StoreItems/Upgrades/Archon/ArchonCrystalNira"}
+        ],
+        "CompletedSorties": [
+            "SolNode53_Lite_6b0000000000000000000001",
+            "SolNode54_Lite_6b0000000000000000000001",
+            "SolNode12"
+        ],
+        "EntratiVaultCountResetDate": {"$date": {"$numberLong": "1795392000000"}},
+        "EntratiVaultCountLastPeriod": 5,
+        "EntratiLabConquestCacheScoreMission": 34,
+        "EchoesHexConquestCacheScoreMission": 37,
+        "EndlessXP": [
+            {"Category": "EXC_NORMAL", "Earn": 1890, "Expiry": {"$date": {"$numberLong": "1794787200000"}},
+             "PendingRewards": [{"RequiredTotalXp": 190}, {"RequiredTotalXp": 1000}, {"RequiredTotalXp": 1890}, {"RequiredTotalXp": 3000}]},
+            {"Category": "EXC_HARD", "Earn": 0, "Expiry": {"$date": {"$numberLong": 1794787200000_i64}},
+             "PendingRewards": [{"RequiredTotalXp": 190}]},
+            {"Earn": 5}
+        ],
+        "SeasonChallengeHistory": [
+            {"challenge": "SeasonWeeklyShotgunOffense", "id": "001900170000000000000229"},
+            {"challenge": "SeasonWeeklyHardKillEnemies", "id": "001900170000000000000231"},
+            {"challenge": "SeasonWeeklyShotgunOffense", "id": "001900170000000000000232"},
+            {"challenge": "SeasonWeeklyOldChallenge", "id": "001900160000000000000200"},
+            {"challenge": "Malformed", "id": "0019x"},
+            {"challenge": "NotDigits", "id": "abcdefgh00000000"}
+        ],
+        "CalendarProgress": {"Iteration": 25, "SeasonProgress": {"LastCompletedDayIdx": 4, "LastCompletedChallengeDayIdx": -1, "SeasonType": "CST_SUMMER"}},
+        "RecentVendorPurchases": [
+            {"VendorType": "/Lotus/Types/Game/VendorManifests/Hubs/TeshinHardModeVendorManifest",
+             "PurchaseHistory": [
+                {"Expiry": {"$date": {"$numberLong": "1795392000000"}}, "NumPurchased": 1},
+                {"Expiry": {"$date": {"$numberLong": "1794787200000"}}, "NumPurchased": 1}
+             ]},
+            {"VendorType": "/Lotus/Types/Game/VendorManifests/Hubs/PermanentVendorManifest",
+             "PurchaseHistory": [{"Expiry": {"$date": {"$numberLong": "2051240400000"}}, "NumPurchased": 1}]}
+        ],
+        "PeriodicMissionCompletions": [
+            {"tag": "KahlGarrisonMission", "date": {"$date": {"$numberLong": "1795000000000"}}, "count": 1},
+            {"tag": "KahlGarrisonMission", "date": {"$date": {"$numberLong": "1795100000000"}}, "count": 1},
+            {"tag": "BrokenRow"}
+        ],
+        "DescentRewards": [
+            {"Category": "DESCENT_NORMAL", "Expiry": {"$date": {"$numberLong": "1795392000000"}}},
+            {"Category": "DESCENT_HARD", "Expiry": {"$date": {"$numberLong": "1795392000000"}}}
+        ]
+    }));
+
+    assert_eq!(
+        weekly.archon_sortie_id.as_deref(),
+        Some("6afa43fe561ba20390474f32"),
+        "the newest rewarded hunt; the later one is only two missions in"
+    );
+    assert_eq!(weekly.archon_missions["6b0000000000000000000001"], 2);
+    assert_eq!(weekly.entrati_vault_reset_unix, Some(1_795_392_000));
+    assert_eq!(weekly.entrati_vault_count, 5);
+    assert_eq!(weekly.deep_archimedea_score, 34);
+    assert_eq!(weekly.temporal_archimedea_score, 37);
+    assert_eq!(
+        weekly.circuit,
+        [
+            warframe_acquisition::CircuitTrack {
+                category: "EXC_NORMAL".into(),
+                expiry_unix: 1_794_787_200,
+                tier: 3,
+                max_tier: 4,
+            },
+            warframe_acquisition::CircuitTrack {
+                category: "EXC_HARD".into(),
+                expiry_unix: 1_794_787_200,
+                tier: 0,
+                max_tier: 1,
+            },
+        ]
+    );
+    assert_eq!(
+        weekly.nightwave_completed_weeklies,
+        ["seasonweeklyhardkillenemies", "seasonweeklyshotgunoffense"]
+    );
+    assert_eq!(weekly.nightwave_season_week.as_deref(), Some("00190017"));
+    assert_eq!(weekly.calendar_season.as_deref(), Some("CST_SUMMER"));
+    assert_eq!(
+        (weekly.calendar_last_day, weekly.calendar_last_challenge_day),
+        (4, -1)
+    );
+    assert_eq!(
+        weekly.vendor_purchase_expiries,
+        [(
+            "/Lotus/Types/Game/VendorManifests/Hubs/TeshinHardModeVendorManifest".to_owned(),
+            1_795_392_000
+        )]
+        .into()
+    );
+    assert_eq!(
+        weekly.periodic_completions,
+        [("KahlGarrisonMission".to_owned(), 1_795_100_000)].into()
+    );
+    assert_eq!(weekly.descent_normal_expiry, Some(1_795_392_000));
+    assert_eq!(weekly.descent_steel_expiry, Some(1_795_392_000));
+}
+
+#[test]
+fn archon_hunt_falls_back_to_three_completed_missions() {
+    let weekly = decode_weekly(serde_json::json!({
+        "CompletedSorties": [
+            "SolNode53_Lite_6b0000000000000000000001",
+            "SolNode54_Lite_6b0000000000000000000001",
+            "SolNode55_Lite_6b0000000000000000000001"
+        ]
+    }));
+    assert_eq!(
+        weekly.archon_sortie_id.as_deref(),
+        Some("6b0000000000000000000001")
+    );
+}
+
+#[test]
+fn odd_weekly_shapes_leave_defaults_and_never_fail_the_inventory() {
+    let weekly = decode_weekly(serde_json::json!({
+        "LastLiteSortieReward": {"SortieId": 4},
+        "CompletedSorties": "nope",
+        "EntratiVaultCountResetDate": "soon",
+        "EntratiVaultCountLastPeriod": -3,
+        "EntratiLabConquestCacheScoreMission": null,
+        "EchoesHexConquestCacheScoreMission": "37",
+        "EndlessXP": {"Category": "EXC_NORMAL"},
+        "SeasonChallengeHistory": [1, 2, 3],
+        "CalendarProgress": [],
+        "RecentVendorPurchases": [{"VendorType": 7}, {"PurchaseHistory": "x"}],
+        "PeriodicMissionCompletions": {"tag": "x"},
+        "DescentRewards": "none"
+    }));
+    assert_eq!(weekly, warframe_acquisition::WeeklyAccountState::default());
+    assert_eq!(weekly.calendar_last_day, -1);
+}
+
+#[test]
+fn descent_rewards_keyed_by_difficulty_are_read() {
+    let weekly = decode_weekly(serde_json::json!({
+        "DescentRewards": {
+            "Normal": {"Date": {"$date": {"$numberLong": "1795000000000"}}},
+            "SteelPath": {"Completed": {"$date": {"$numberLong": "1795100000000"}}}
+        }
+    }));
+    assert_eq!(weekly.descent_normal_expiry, Some(1_795_000_000));
+    assert_eq!(weekly.descent_steel_expiry, Some(1_795_100_000));
+}
+
+#[test]
+fn old_saved_progress_without_weekly_state_still_loads() {
+    let progress: warframe_acquisition::AccountProgress =
+        serde_json::from_str(r#"{"nodes": [], "intrinsics": {}, "mastery_rank": 12}"#).unwrap();
+    assert_eq!(progress.mastery_rank, Some(12));
+    assert_eq!(progress.weekly, Default::default());
+}

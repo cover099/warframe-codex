@@ -57,8 +57,9 @@ pub use foundry::{
     RelicSource,
 };
 pub use inventory::{
-    AccountProgress, INVENTORY_ENDPOINT, InventoryHttpTransport, InventoryJsonDecoder,
-    MAX_INVENTORY_RESPONSE_BYTES, MasteryFacts, NodeCompletion, mastery_rank,
+    AccountProgress, CircuitTrack, INVENTORY_ENDPOINT, InventoryHttpTransport,
+    InventoryJsonDecoder, MAX_INVENTORY_RESPONSE_BYTES, MasteryFacts, NodeCompletion,
+    WeeklyAccountState, mastery_rank,
 };
 #[cfg(target_os = "linux")]
 pub use linux_proc::LinuxProc;

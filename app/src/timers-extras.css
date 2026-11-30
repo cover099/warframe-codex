@@ -34,6 +34,11 @@
 .weekly-list label > span { display: grid; min-width: 0; }
 .weekly-list b { font-size: .85rem; font-weight: 500; color: var(--platinum); }
 .weekly-list small { font-size: .74rem; color: var(--platinum-deep); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.weekly-list small.weekly-note { color: var(--accent-bright); font-variant-numeric: tabular-nums; }
+.weekly-auto {
+  flex: none; margin-left: auto; padding: .05rem .4rem; border: 1px solid currentColor; border-radius: 999px;
+  font-size: .66rem; font-style: normal; font-weight: 600; letter-spacing: .02em; color: var(--good);
+}
 .weekly-list li.done { background: var(--well); }
 .weekly-list li.done b { color: var(--platinum-deep); text-decoration: line-through; }
 

@@ -589,7 +589,7 @@ function App({ initialPage = 'foundry' }: { initialPage?: Page } = {}) {
           })
         }} onSell={ordersSell} onUpdate={ordersUpdate} ordersBusy={ordersBusy}/>}
         {page === 'mastery' && <MasteryPage view={view} onOpenFoundry={next => { setFoundryFocus({ ...next, nonce: Date.now() }); openPage('foundry') }}/>}
-        {page === 'foundry' && <div className="with-timers"><FoundryPage focus={foundryFocus}/><TimersPanel/></div>}
+        {page === 'foundry' && <div className="with-timers"><FoundryPage focus={foundryFocus}/><TimersPanel syncedAt={view?.collection.snapshot?.observed_at ?? null}/></div>}
         {page === 'arbys' && <ArbysPage/>}
         {page === 'arby-alerts' && <ArbyAlertsPage/>}
         {(page === 'resources' || page === 'shards') && <ResourcesPage view={view} tab={page} onOpenItem={path => { setFoundryFocus({ nonce: Date.now(), tab: 'all', select: path }); openPage('foundry') }}/>}
