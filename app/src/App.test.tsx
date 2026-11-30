@@ -1735,7 +1735,7 @@ describe('MVP desktop interface', () => {
       shortcut: 'Alt+O',
       problem: null,
       autostart: false,
-      rebind_hint: 'Change the key in System Settings → Keyboard → Shortcuts → TennoScope Local.',
+      rebind_hint: 'Change the key in System Settings → Keyboard → Shortcuts → Warframe Codex.',
       can_rebind: false,
       hotkey_options: [],
     })

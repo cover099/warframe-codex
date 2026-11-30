@@ -218,7 +218,7 @@ assert_authorized_desktop() {
   assert_exact_desktop_field "$desktop_file" "Exec=" "$expected_exec" \
     "the desktop Exec field"
   assert_exact_desktop_field "$desktop_file" "StartupWMClass=" \
-    "StartupWMClass=tennoscope-local" "the desktop StartupWMClass field"
+    "StartupWMClass=warframe-codex" "the desktop StartupWMClass field"
 }
 
 single_appdir() {
@@ -283,7 +283,7 @@ patch_and_repack_appimage() {
     exit 1
   }
   awk '
-    /^Exec=/ { print "Exec=tennoscope-local"; next }
+    /^Exec=/ { print "Exec=warframe-codex"; next }
     !/^X-KDE-DBUS-Restricted-Interfaces=/ { print }
   ' "$desktop" >"$appimage_patch_tmp" || {
     echo "could not apply the AppImage desktop policy" >&2
@@ -300,7 +300,7 @@ patch_and_repack_appimage() {
     echo "the AppImage desktop entry must not claim KWin screenshot permission" >&2
     exit 1
   fi
-  assert_exact_desktop_field "$desktop" "Exec=" "Exec=tennoscope-local" \
+  assert_exact_desktop_field "$desktop" "Exec=" "Exec=warframe-codex" \
     "the generated AppImage launch command"
   assert_exact_desktop_field "$desktop" "Icon=" "$appimage_icon_line" \
     "the generated AppImage icon"
@@ -339,7 +339,7 @@ patch_and_repack_appimage() {
     echo "the final AppImage desktop entry must not claim KWin screenshot permission" >&2
     exit 1
   fi
-  assert_exact_desktop_field "$extracted_desktop" "Exec=" "Exec=tennoscope-local" \
+  assert_exact_desktop_field "$extracted_desktop" "Exec=" "Exec=warframe-codex" \
     "the final AppImage launch command"
   assert_exact_desktop_field "$extracted_desktop" "Icon=" "$appimage_icon_line" \
     "the final AppImage icon"
@@ -447,7 +447,7 @@ assert_deb_artifact() {
     echo "failed to extract deb artifact $built" >&2
     exit 1
   }
-  assert_single_installed_desktop "$package_extract_tmp" "Exec=/usr/bin/tennoscope-local"
+  assert_single_installed_desktop "$package_extract_tmp" "Exec=/usr/bin/warframe-codex"
   assert_deb_dependency "$built" "libpipewire-0.3-0"
   rm -rf "$package_extract_tmp"
   package_extract_tmp=
@@ -476,7 +476,7 @@ assert_rpm_artifact() {
     echo "failed to extract rpm artifact $built" >&2
     exit 1
   }
-  assert_single_installed_desktop "$package_extract_tmp" "Exec=/usr/bin/tennoscope-local"
+  assert_single_installed_desktop "$package_extract_tmp" "Exec=/usr/bin/warframe-codex"
   assert_rpm_dependency "$built" "pipewire-libs"
   rm -rf "$package_extract_tmp"
   package_extract_tmp=

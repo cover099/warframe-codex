@@ -520,7 +520,7 @@ function App({ initialPage = 'foundry' }: { initialPage?: Page } = {}) {
       <div className="masthead-top" data-tauri-drag-region="deep">
         <div className="office">
           <Mark name="rivens" className="office-logo"/>
-          <span className="office-name">TennoScope Local</span>
+          <span className="office-name">Codex</span>
         </div>
         <WindowControls/>
       </div>
@@ -635,7 +635,7 @@ function SetupScreen({ selected, busy, error, onSelect, onContinue }: { selected
   return <main className="certificate">
     <section className="certificate-sheet" aria-labelledby="setup-title">
       <div className="office">
-        <span className="office-name">TennoScope Local</span>
+        <span className="office-name">Warframe Codex</span>
         <span className="office-role">One-time setup</span>
       </div>
       <h1 id="setup-title" className="mark">Choose Warframe access</h1>
@@ -1446,7 +1446,7 @@ function AboutPage({ effectiveMode }: { effectiveMode: AccessMode }) {
     <div className="mark-head">
       <h1 id="about-title" className="mark">About</h1>
       <div>
-        <p className="prose">TennoScope Local is a free, open-source, local-first Warframe companion. Licensed under GPL-3.0-only. Unofficial and not affiliated with Digital Extremes or AlecaFrame.</p>
+        <p className="prose">Warframe Codex is a free, open-source, local-first Warframe companion. Licensed under GPL-3.0-only. Unofficial and not affiliated with Digital Extremes or AlecaFrame.</p>
         <p className="prose">{versionLine}</p>
       </div>
     </div>
@@ -1491,8 +1491,8 @@ function AboutPage({ effectiveMode }: { effectiveMode: AccessMode }) {
           <p className="prose">
             Forked from{' '}
             <button type="button" className="about-link" onClick={() => { void openUrl('https://github.com/Deftera186/tennoscope') }}>TennoScope by Deftera186</button>
-            {' '}(GPL-3.0-only). TennoScope Local keeps the same GPL-3.0-only license and read-only guarantees, adding the Foundry &amp; nested crafting trees, Farming list, Mastery progress, Riven explorer &amp; overlays, Relics, Arbitrations, Timers, Mod upgrades, Resources &amp; Archon shards, Stats, and background tray/overlay support. Source at{' '}
-            <button type="button" className="about-link" onClick={() => { void openUrl('https://github.com/cover099/tennoscope-local') }}>github.com/cover099/tennoscope-local</button>.
+            {' '}(GPL-3.0-only). Warframe Codex keeps the same GPL-3.0-only license and read-only guarantees, adding the Foundry &amp; nested crafting trees, Farming list, Mastery progress, Riven explorer &amp; overlays, Relics &amp; Relic Planner, Prime Set Builder, Arbitrations, Timers, Live Baro Stock, Auto-synced Weekly Checklist, Mod upgrades, Resources &amp; Archon shards, Stats, and background tray/overlay support. Source at{' '}
+            <button type="button" className="about-link" onClick={() => { void openUrl('https://github.com/cover099/warframe-codex') }}>github.com/cover099/warframe-codex</button>.
           </p>
         </div>
       </article>

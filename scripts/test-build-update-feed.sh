@@ -66,10 +66,10 @@ rm "$artifacts/nsis/TennoScope-0.12.0-x86_64-duplicate-setup.exe" "$artifacts/ns
 spaced="$test_root/spaced"
 spaced_out="$test_root/spaced-out"
 mkdir -p "$spaced/nsis" "$spaced_out"
-printf 'fake-exe' >"$spaced/nsis/TennoScope Local_0.14.0_x64-setup.exe"
-printf 'SIG-SPACED' >"$spaced/nsis/TennoScope Local_0.14.0_x64-setup.exe.sig"
-sh "$feed" --version 0.14.0 --tag v0.14.0 --artifacts "$spaced" --out "$spaced_out" >/dev/null
-check "spaced filename normalizes to dots in release URL" grep -q "releases/download/v0.14.0/TennoScope.Local_0.14.0_x64-setup.exe" "$spaced_out/latest.json"
+printf 'fake-exe' >"$spaced/nsis/Warframe Codex_0.1.0_x64-setup.exe"
+printf 'SIG-SPACED' >"$spaced/nsis/Warframe Codex_0.1.0_x64-setup.exe.sig"
+sh "$feed" --version 0.1.0 --tag v0.1.0 --artifacts "$spaced" --out "$spaced_out" >/dev/null
+check "spaced filename normalizes to dots in release URL" grep -q "releases/download/v0.1.0/Warframe.Codex_0.1.0_x64-setup.exe" "$spaced_out/latest.json"
 
 echo "feed tests: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

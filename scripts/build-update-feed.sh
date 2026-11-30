@@ -112,7 +112,7 @@ if [ -n "$notes_file" ]; then
 fi
 
 pub_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-repo="https://github.com/${GITHUB_REPOSITORY:-cover099/tennoscope-local}"
+repo="https://github.com/${GITHUB_REPOSITORY:-cover099/warframe-codex}"
 
 export FEED_VERSION="$version" FEED_TAG="$tag" FEED_DATE="$pub_date" FEED_NOTES="$notes"
 export FEED_ENTRIES="$entries_tmp" FEED_OUT="$out" FEED_PRERELEASE="$is_prerelease" FEED_REPO="$repo"

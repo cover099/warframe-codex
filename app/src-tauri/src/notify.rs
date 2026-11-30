@@ -7,8 +7,8 @@ pub async fn notify_desktop(title: String, body: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         std::process::Command::new("notify-send")
             .args([
-                "--app-name=TennoScope Local",
-                "--icon=tennoscope-local",
+                "--app-name=Warframe Codex",
+                "--icon=warframe-codex",
                 "--",
                 &title,
                 &body,

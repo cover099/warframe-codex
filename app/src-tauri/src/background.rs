@@ -21,7 +21,7 @@ use tauri::{
 use crate::overlay_window::{show_main_window, toggle_main_overlay};
 
 #[cfg(target_os = "linux")]
-const APP_ID: &str = "local.tennoscope-local";
+const APP_ID: &str = "io.github.cover099.warframe-codex";
 #[cfg(target_os = "linux")]
 const SHORTCUT_ID: &str = "toggle-overlay";
 #[cfg(target_os = "linux")]
@@ -54,7 +54,7 @@ static STATUS: Mutex<OverlayStatus> = Mutex::new(OverlayStatus {
 
 #[cfg(target_os = "linux")]
 const REBIND_HINT: &str =
-    "Change the key in System Settings → Keyboard → Shortcuts → TennoScope Local.";
+    "Change the key in System Settings → Keyboard → Shortcuts → Warframe Codex.";
 #[cfg(windows)]
 const REBIND_HINT: &str = "Pick another key below if another app uses this one.";
 #[cfg(not(any(target_os = "linux", windows)))]
@@ -94,7 +94,7 @@ fn set_autostart_file(on: bool) -> Result<(), String> {
         fs::write(
             &path,
             format!(
-                "[Desktop Entry]\nType=Application\nName=TennoScope Local\nExec={} --background\nIcon=tennoscope-local\nX-GNOME-Autostart-enabled=true\n",
+                "[Desktop Entry]\nType=Application\nName=Warframe Codex\nExec={} --background\nIcon=warframe-codex\nX-GNOME-Autostart-enabled=true\n",
                 exe.display()
             ),
         )
@@ -110,7 +110,7 @@ fn set_autostart_file(on: bool) -> Result<(), String> {
 #[cfg(windows)]
 const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 #[cfg(windows)]
-const RUN_VALUE: &str = "TennoScope Local";
+const RUN_VALUE: &str = "Warframe Codex";
 
 /// `reg.exe`, without the console window it would otherwise flash up.
 #[cfg(windows)]
@@ -337,7 +337,7 @@ pub fn second_launch(app: &AppHandle, args: &[String]) {
 }
 
 pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Open TennoScope Local", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "open", "Open Warframe Codex", true, None::<&str>)?;
     let overlay = MenuItem::with_id(app, "overlay", "Show over the game", true, None::<&str>)?;
     let login = CheckMenuItem::with_id(
         app,
@@ -360,7 +360,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         ],
     )?;
     let mut builder = TrayIconBuilder::with_id("main")
-        .tooltip("TennoScope Local")
+        .tooltip("Warframe Codex")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(move |app, event| match event.id().as_ref() {
@@ -478,7 +478,7 @@ async fn listen(app: &AppHandle) -> Result<(), String> {
         .create_session(Default::default())
         .await
         .map_err(|error| error.to_string())?;
-    let shortcut = NewShortcut::new(SHORTCUT_ID, "Show or hide TennoScope Local over the game")
+    let shortcut = NewShortcut::new(SHORTCUT_ID, "Show or hide Warframe Codex over the game")
         .preferred_trigger(PREFERRED_KEY);
     let bound = portal
         .bind_shortcuts(&session, &[shortcut], None, Default::default())

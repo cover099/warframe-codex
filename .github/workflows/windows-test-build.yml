@@ -62,6 +62,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: tennoscope-local-windows-test
+          name: warframe-codex-windows-test
           retention-days: 14
           path: target/release/bundle/nsis/*-setup.exe

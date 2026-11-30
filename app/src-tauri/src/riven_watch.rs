@@ -463,7 +463,7 @@ mod tests {
     fn reads_the_screenshot_end_to_end() {
         let path = std::env::var("RIVEN_SHOT").expect("set RIVEN_SHOT");
         let app_data = std::path::PathBuf::from(std::env::var("HOME").unwrap())
-            .join(".local/share/local.tennoscope-local");
+            .join(".local/share/io.github.cover099.warframe-codex");
         let tables = crate::rivens::tables(&app_data).unwrap();
         let saved: crate::rivens::SavedRivens = serde_json::from_slice(
             &std::fs::read(app_data.join(crate::rivens::RIVENS_FILE)).unwrap(),

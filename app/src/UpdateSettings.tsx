@@ -21,7 +21,7 @@ export function UpdateMark({ onOpen }: { onOpen: () => void }) {
 }
 
 function releaseTagUrl(version: string): string {
-  return `https://github.com/cover099/tennoscope-local/releases/tag/v${version}`
+  return `https://github.com/cover099/warframe-codex/releases/tag/v${version}`
 }
 
 /**

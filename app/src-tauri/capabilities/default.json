@@ -19,7 +19,7 @@
     {
       "identifier": "opener:allow-open-url",
       "allow": [
-        { "url": "https://github.com/cover099/tennoscope-local/**" },
+        { "url": "https://github.com/cover099/warframe-codex/**" },
         { "url": "https://github.com/Deftera186/tennoscope/**" },
         { "url": "https://github.com/WFCD/warframe-items/**" },
         { "url": "https://github.com/calamity-inc/warframe-public-export-plus/**" },

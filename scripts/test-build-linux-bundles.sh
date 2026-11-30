@@ -36,8 +36,8 @@ cat >"$bin_dir/bsdtar" <<'EOF'
 case "$1" in
   -tf)
     cat <<'LISTING'
-./usr/bin/tennoscope-local
-./usr/share/applications/TennoScope Local.desktop
+./usr/bin/warframe-codex
+./usr/share/applications/Warframe Codex.desktop
 LISTING
     ;;
   -xf)
@@ -49,10 +49,10 @@ LISTING
       shift
     done
     mkdir -p "$extract_root/usr/share/applications"
-    cat >"$extract_root/usr/share/applications/TennoScope Local.desktop" <<'DESKTOP'
+    cat >"$extract_root/usr/share/applications/Warframe Codex.desktop" <<'DESKTOP'
 [Desktop Entry]
-Exec=/usr/bin/tennoscope-local
-StartupWMClass=tennoscope-local
+Exec=/usr/bin/warframe-codex
+StartupWMClass=warframe-codex
 X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2
 DESKTOP
     ;;
@@ -67,19 +67,19 @@ chmod +x "$bin_dir"/*
 PATH="$bin_dir:$PATH" "$fixture_root/scripts/build-linux-bundles.sh" --skip-gates rpm
 
 appimage_dir="$fixture_root/target/release/bundle/appimage"
-appdir="$appimage_dir/TennoScope Local.AppDir"
+appdir="$appimage_dir/Warframe Codex.AppDir"
 cache_dir="$test_root/cache/tauri"
 mkdir -p "$appdir/apprun-hooks" "$appdir/usr/share/applications" \
   "$appdir/usr/lib" "$cache_dir"
 
-cat >"$appdir/usr/share/applications/TennoScope Local.desktop" <<'DESKTOP'
+cat >"$appdir/usr/share/applications/Warframe Codex.desktop" <<'DESKTOP'
 [Desktop Entry]
-Exec=/usr/bin/tennoscope-local
-Icon=tennoscope-local
-StartupWMClass=tennoscope-local
+Exec=/usr/bin/warframe-codex
+Icon=warframe-codex
+StartupWMClass=warframe-codex
 X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2
 DESKTOP
-ln -s "usr/share/applications/TennoScope Local.desktop" "$appdir/TennoScope Local.desktop"
+ln -s "usr/share/applications/Warframe Codex.desktop" "$appdir/Warframe Codex.desktop"
 cat >"$appdir/apprun-hooks/linuxdeploy-plugin-gtk.sh" <<'HOOK'
 export GDK_BACKEND=x11 # required by the reward overlay
 HOOK
@@ -123,26 +123,26 @@ XDG_CACHE_HOME="$test_root/cache" PATH="$bin_dir:$PATH" \
   "$fixture_root/scripts/build-linux-bundles.sh" --skip-gates appimage
 
 appimage_exec=$(awk '/^Exec=/ { matches++; value = $0 } END { if (matches != 1) exit 1; print value }' \
-  "$appdir/TennoScope Local.desktop")
-[ "$appimage_exec" = "Exec=tennoscope-local" ] || {
+  "$appdir/Warframe Codex.desktop")
+[ "$appimage_exec" = "Exec=warframe-codex" ] || {
   echo "AppImage must launch its bundled executable, found '$appimage_exec'" >&2
   exit 1
 }
 
 # The fake packer snapshots the AppDir into artifact-owned data. Corrupt staging after the build
 # so extracting the artifact cannot accidentally reread the same tree that post-processing edited.
-cat >"$appdir/usr/share/applications/TennoScope Local.desktop" <<'DESKTOP'
+cat >"$appdir/usr/share/applications/Warframe Codex.desktop" <<'DESKTOP'
 [Desktop Entry]
-Exec=/usr/bin/tennoscope-local
-Icon=tennoscope-local
+Exec=/usr/bin/warframe-codex
+Icon=warframe-codex
 X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2
 DESKTOP
 artifact_extract="$test_root/final-artifact"
 mkdir -p "$artifact_extract"
 (cd "$artifact_extract" && "$appimage_dir/TennoScope-test.AppImage" --appimage-extract)
 artifact_exec=$(awk '/^Exec=/ { matches++; value = $0 } END { if (matches != 1) exit 1; print value }' \
-  "$artifact_extract/squashfs-root/TennoScope Local.desktop")
-[ "$artifact_exec" = "Exec=tennoscope-local" ] || {
+  "$artifact_extract/squashfs-root/Warframe Codex.desktop")
+[ "$artifact_exec" = "Exec=warframe-codex" ] || {
   echo "repacked AppImage must contain its bundled launch command, found '$artifact_exec'" >&2
   exit 1
 }
