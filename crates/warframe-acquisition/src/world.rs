@@ -96,6 +96,17 @@ pub struct Reset {
     pub ends: i64,
 }
 
+#[derive(Clone, Debug, Default, Serialize, PartialEq, Eq)]
+pub struct NightwaveAct {
+    pub id: String,
+    pub title: String,
+    pub desc: String,
+    pub standing: u32,
+    pub daily: bool,
+    pub elite: bool,
+    pub ends: i64,
+}
+
 #[derive(Clone, Debug, Default, Serialize, PartialEq)]
 pub struct WorldTimers {
     pub cycles: Vec<Cycle>,
@@ -110,6 +121,9 @@ pub struct WorldTimers {
     /// `seasonweeklyshotgunoffense`, as the inventory's challenge history spells them.
     #[serde(default)]
     pub nightwave_weeklies: Vec<String>,
+    /// Live Nightwave acts (Elite Weekly, Weekly, Daily) for the Weekly checklist viewer.
+    #[serde(default)]
+    pub nightwave_acts: Vec<NightwaveAct>,
 }
 
 pub fn fetch_world_state() -> Result<Vec<u8>, String> {
@@ -355,7 +369,51 @@ pub fn parse_world(bytes: &[u8]) -> Result<WorldTimers, String> {
             .filter(|id| !id.is_empty())
             .map(str::to_owned),
         nightwave_weeklies: nightwave_weeklies(&root),
+        nightwave_acts: nightwave_acts(&root),
     })
+}
+
+fn nightwave_acts(root: &Value) -> Vec<NightwaveAct> {
+    let mut acts: Vec<NightwaveAct> = root
+        .get("nightwave")
+        .and_then(|wave| wave.get("activeChallenges"))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|act| {
+            let id = text(act, "id").trim().to_owned();
+            let title = text(act, "title").trim().to_owned();
+            if id.is_empty() || title.is_empty() {
+                return None;
+            }
+            let standing = act
+                .get("reputation")
+                .and_then(Value::as_u64)
+                .map_or(0, |n| u32::try_from(n).unwrap_or(u32::MAX));
+            Some(NightwaveAct {
+                id,
+                title,
+                desc: text(act, "desc").trim().to_owned(),
+                standing,
+                daily: act.get("isDaily").and_then(Value::as_bool).unwrap_or(false),
+                elite: act.get("isElite").and_then(Value::as_bool).unwrap_or(false),
+                ends: time(act, "expiry"),
+            })
+        })
+        .collect();
+    // Elite weeklies first, then standard weeklies, then dailies; soonest expiry first within each.
+    acts.sort_by(|a, b| {
+        let rank = |act: &NightwaveAct| match (act.daily, act.elite) {
+            (false, true) => 0u8,
+            (false, false) => 1u8,
+            (true, _) => 2u8,
+        };
+        rank(a)
+            .cmp(&rank(b))
+            .then(a.ends.cmp(&b.ends))
+            .then(a.title.cmp(&b.title))
+    });
+    acts
 }
 
 /// `"1796601600000seasonweeklyshotgunoffense"` → `"seasonweeklyshotgunoffense"`, for every act
@@ -490,6 +548,30 @@ mod tests {
         let bare = parse_world(br#"{"archonHunt": {"boss": "x"}, "nightwave": null}"#).unwrap();
         assert_eq!(bare.archon_hunt_id, None);
         assert!(bare.nightwave_weeklies.is_empty());
+        assert!(bare.nightwave_acts.is_empty());
+    }
+
+    #[test]
+    fn parses_and_orders_nightwave_acts() {
+        let json = br#"{
+          "nightwave": {"activeChallenges": [
+            {"id": "1796083200000daily", "title": "Thrill Rider", "desc": "Kill 20 enemies", "reputation": 1000, "isDaily": true, "isElite": false, "expiry": "2026-12-01T00:00:00.000Z"},
+            {"id": "1796601600000weekly", "title": "Jailer", "desc": "Complete 3 Captures", "reputation": 4500, "isDaily": false, "isElite": false, "expiry": "2026-12-07T00:00:00.000Z"},
+            {"id": "1796601600000elite", "title": "Antiquarian", "desc": "Open 4 relics", "reputation": 7000, "isDaily": false, "isElite": true, "expiry": "2026-12-07T00:00:00.000Z"},
+            {"id": "missing-title", "reputation": 1000}
+          ]}
+        }"#;
+        let acts = parse_world(json).unwrap().nightwave_acts;
+        assert_eq!(
+            acts.iter()
+                .map(|a| (a.title.as_str(), a.standing, a.elite, a.daily))
+                .collect::<Vec<_>>(),
+            [
+                ("Antiquarian", 7000, true, false),
+                ("Jailer", 4500, false, false),
+                ("Thrill Rider", 1000, false, true),
+            ]
+        );
     }
 
     #[test]

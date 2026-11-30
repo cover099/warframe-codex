@@ -492,12 +492,27 @@ jobs:
         with:
           path: artifacts
 
+      # Extract this version's section from CHANGELOG.md so both the in-app updater feed and the
+      # GitHub Release body carry real release notes automatically.
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+          python3 - "$version" <<'PY' > release-notes.md
+          import re, sys
+          version = sys.argv[1]
+          text = open("CHANGELOG.md", encoding="utf-8").read()
+          m = re.search(rf"^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|\Z)", text, re.M | re.S)
+          if m:
+              print(m.group(1).strip())
+          PY
+          ls -lh release-notes.md
+
       # Feeds are generated from the shipped `.sig` contents, never by hand --
       # and fail closed when a signature is missing or empty.
       - name: Build updater feeds
         run: |
           version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
-          ./scripts/build-update-feed.sh --version "$version" --tag "${{ github.ref_name }}" --artifacts artifacts --out feeds
+          ./scripts/build-update-feed.sh --version "$version" --tag "${{ github.ref_name }}" --artifacts artifacts --out feeds --notes-file release-notes.md
 
       - name: Verify updater feeds
         run: |
@@ -505,13 +520,13 @@ jobs:
           if [[ "${{ github.ref_name }}" == *"-"* ]]; then expect=beta; else expect=stable; fi
           ./scripts/verify-update-feed.sh --feeds feeds --artifacts artifacts --tauri-conf app/src-tauri/tauri.conf.json --expect "$expect"
 
-      # A draft, not a publish. The release notes are written by hand from CHANGELOG.md and the
-      # release goes out when the maintainer says so.
+      # A draft, not a publish. Review the notes and assets, then publish from GitHub.
       - uses: softprops/action-gh-release@v2
         with:
           # Keep the user-facing title identifiable outside GitHub while spelling the version
           # exactly like the tag documented in RELEASING.md.
           name: Warframe Codex ${{ github.ref_name }}
+          body_path: release-notes.md
           draft: true
           # Marked pre-release from the tag itself, so an `-rc`/`-beta` build cannot be presented
           # as stable by accident -- and those are exactly the builds with assertions left on.

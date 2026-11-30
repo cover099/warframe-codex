@@ -46,7 +46,7 @@ export function AccessSelector({ value, onChange, effectiveMode = null, onConfir
         ? <span className="access-pending" role="status" aria-label={`Applying ${accessMode(applyingMode).name}`}>Applying {accessMode(applyingMode).name}…</span>
         : pending && <span className="access-pending">Pending: {selected.name}</span>}
     </div>}
-    <fieldset className="access-rail" disabled={disabled} aria-label="What may TennoScope observe?">
+    <fieldset className="access-rail" disabled={disabled} aria-label="What may Warframe Codex observe?">
       <div className="access-stepper">
       <div className="access-track" aria-hidden="true">
         <span className="access-track-line"/>

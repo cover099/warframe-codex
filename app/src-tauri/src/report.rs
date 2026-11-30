@@ -184,7 +184,7 @@ pub fn assemble_report_text(
         .or_else(|| std::env::var_os("USERNAME"))
         .and_then(|user| user.into_string().ok());
     let mut text = format!(
-        "TennoScope {} ({}), {}, {}\n\n",
+        "Warframe Codex {} ({}), {}, {}\n\n",
         meta.version, meta.profile, meta.os_arch, meta.timestamp
     );
     let (rect_source, frame_backend) = crate::reward_capture::last_capture_sources();

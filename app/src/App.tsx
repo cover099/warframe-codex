@@ -69,7 +69,7 @@ import RivensPage from './RivensPage'
 import { AccessSelector } from './AccessSelector'
 import { accessMode } from './access'
 
-type Page = 'collection' | 'mastery' | 'foundry' | 'farming' | 'arbys' | 'arby-alerts' | 'resources' | 'shards' | 'veiled' | 'finder' | 'stats' | 'modplanner' | 'rivens' | 'sets' | 'relics' | 'rewards' | 'orders' | 'diagnostics' | 'settings' | 'about'
+type Page = 'collection' | 'mastery' | 'foundry' | 'farming' | 'timers' | 'arbys' | 'arby-alerts' | 'resources' | 'shards' | 'veiled' | 'finder' | 'stats' | 'modplanner' | 'rivens' | 'sets' | 'relics' | 'rewards' | 'orders' | 'diagnostics' | 'settings' | 'about'
 type Ownership = 'all' | 'owned' | 'mastered' | 'missing' | 'tradeable'
 type Sort = 'name-asc' | 'quantity-desc' | 'category-asc' | 'mastery-asc' | 'platinum-desc' | 'ducats-desc'
 
@@ -117,6 +117,7 @@ const pageLabel: Record<Page, string> = {
   mastery: 'Mastery',
   foundry: 'Foundry',
   farming: 'Farming list',
+  timers: 'Timers & Weekly',
   arbys: 'Arbitrations',
   'arby-alerts': 'Alerts',
   resources: 'Resources',
@@ -150,6 +151,8 @@ function Mark({ name, className = 'punch-glyph' }: { name: Page | 'refresh' | 's
     sets: <><path d="M12 2l9 5-9 5-9-5z"/><path d="M3 12l9 5 9-5"/><path d="M3 17l9 5 9-5"/></>,
     // A clock face: the hourly rotation.
     arbys: <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></>,
+    // A weekly ledger with reset cycle ticks.
+    timers: <><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18M9 15l2 2 4-4"/></>,
     // An anvil.
     foundry: <><path d="M3 7h14l4 3h-6v4H7v-4L3 7z"/><path d="M8 14l-2 7h12l-2-7"/></>,
     // A relic's hexagonal casing around its core.
@@ -498,7 +501,7 @@ function App({ initialPage = 'foundry' }: { initialPage?: Page } = {}) {
     }
   }, [page])
 
-  if (setupStatus === null && !error) return <main className="holding"><div className="streak" aria-hidden="true"/><p className="register-line">Starting TennoScope…</p></main>
+  if (setupStatus === null && !error) return <main className="holding"><div className="streak" aria-hidden="true"/><p className="register-line">Starting Warframe Codex…</p></main>
   if (!setupStatus?.setup_complete) return <SetupScreen selected={selectedMode} busy={modeBusy} error={modeError ?? error} onSelect={setSelectedMode} onContinue={() => { void changeAccessMode(selectedMode) }}/>
 
 
@@ -506,7 +509,7 @@ function App({ initialPage = 'foundry' }: { initialPage?: Page } = {}) {
   const liveState = view?.health.game_reader.state ?? 'degraded'
   const freshness = snapshotFreshness(view?.collection.snapshot, clock)
   const navGroups: { title: string | null; items: NavEntry[] }[] = [
-    { title: 'Progress', items: ['foundry', 'farming', 'mastery'] },
+    { title: 'Progress', items: ['foundry', 'farming', 'mastery', 'timers'] },
     { title: 'Inventory', items: ['collection', 'relics', { page: 'resources', label: 'Resources', subs: [['resources', 'Materials'], ['shards', 'Archon shards']] }, 'rewards'] },
     { title: 'Trading', items: ['sets', { page: 'rivens', label: 'Rivens', subs: [['rivens', 'Unveiled'], ['veiled', 'Veiled'], ['finder', 'Price lookup']] }, 'orders'] },
     { title: 'Tools', items: [{ page: 'arbys', label: 'Arbitrations', subs: [['arbys', 'Schedule'], ['arby-alerts', 'Alerts']] }, 'stats', 'modplanner', 'diagnostics'] },
@@ -589,7 +592,8 @@ function App({ initialPage = 'foundry' }: { initialPage?: Page } = {}) {
           })
         }} onSell={ordersSell} onUpdate={ordersUpdate} ordersBusy={ordersBusy}/>}
         {page === 'mastery' && <MasteryPage view={view} onOpenFoundry={next => { setFoundryFocus({ ...next, nonce: Date.now() }); openPage('foundry') }}/>}
-        {page === 'foundry' && <div className="with-timers"><FoundryPage focus={foundryFocus}/><TimersPanel syncedAt={view?.collection.snapshot?.observed_at ?? null}/></div>}
+        {page === 'foundry' && <FoundryPage focus={foundryFocus}/>}
+        {page === 'timers' && <TimersPanel syncedAt={view?.collection.snapshot?.observed_at ?? null}/>}
         {page === 'arbys' && <ArbysPage/>}
         {page === 'arby-alerts' && <ArbyAlertsPage/>}
         {(page === 'resources' || page === 'shards') && <ResourcesPage view={view} tab={page} onOpenItem={path => { setFoundryFocus({ nonce: Date.now(), tab: 'all', select: path }); openPage('foundry') }}/>}
@@ -998,7 +1002,7 @@ function RewardPage({ view, effectiveMode }: { view: AppView; effectiveMode: Acc
       <h1 id="reward-title" className="mark">Reward advisor</h1>
       <p className="prose">{companion
         ? 'Live reward observation is inactive in Companion. Historical reward cards remain available with saved ownership marked unverifiable.'
-        : 'TennoScope watches EE.log for a Void Fissure reward, reads the reward cards off the screen with OCR, and places advice below the reward row.'}</p>
+        : 'Warframe Codex watches EE.log for a Void Fissure reward, reads the reward cards off the screen with OCR, and places advice below the reward row.'}</p>
     </div>
     <section aria-label="Reward advisor">
       {view.reward.cards.length
@@ -1412,7 +1416,7 @@ function DesktopCaptureSetting({ actionAvailable, prohibited, busy, note, onNote
     <div>
       <h3>Screen capture</h3>
       <p className="prose">Screen capture is automatic. Desktop sharing is only needed when Warframe is launched with PROTON_ENABLE_WAYLAND=1 and this compositor has no direct capture API.</p>
-      {prohibited ? <p className="prohibition-note" id="capture-prohibited">Overlay or Full access is required because Companion does not use screen capture.</p> : actionAvailable && <p className="prose">The desktop opens its own screen chooser. Select every display where Warframe may run. KDE/GNOME may show an active screen-sharing indicator. TennoScope releases the session when the game exits.</p>}
+      {prohibited ? <p className="prohibition-note" id="capture-prohibited">Overlay or Full access is required because Companion does not use screen capture.</p> : actionAvailable && <p className="prose">The desktop opens its own screen chooser. Select every display where Warframe may run. KDE/GNOME may show an active screen-sharing indicator. Warframe Codex releases the session when the game exits.</p>}
     </div>
     {(actionAvailable || prohibited) && <button type="button" className="stamp" onClick={authorize} disabled={busy || prohibited} aria-busy={busy} aria-describedby={prohibited ? 'capture-prohibited' : undefined}>{busy ? 'Allowing desktop capture…' : 'Allow desktop capture'}</button>}
     <p className="band-note capture-status" role="status" aria-live="polite" aria-atomic="true">{note}</p>

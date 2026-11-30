@@ -12,7 +12,7 @@ export const ALWAYS_OFF = [
   'Game-file writes',
   'Automated input',
   'Traffic redirection',
-  'TennoScope telemetry',
+  'Warframe Codex telemetry',
 ] as const
 
 export const ACCESS_MODES: readonly AccessModeDefinition[] = [

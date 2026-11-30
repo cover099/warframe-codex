@@ -195,7 +195,7 @@ describe('MVP desktop interface', () => {
     render(<App initialPage="collection" />)
 
     expect(await screen.findByRole('heading', { name: 'Choose Warframe access' })).toBeInTheDocument()
-    expect(screen.getByRole('group', { name: 'What may TennoScope observe?' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'What may Warframe Codex observe?' })).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: /Full/ })).toBeChecked()
     expect(backend.setAccessMode).not.toHaveBeenCalled()
     expect(screen.getByText('Each level includes the previous level. Nothing starts until you confirm.')).toBeInTheDocument()
@@ -314,7 +314,7 @@ describe('MVP desktop interface', () => {
 
     expect(screen.getByRole('status', { name: 'Applying Companion' })).toHaveTextContent('Applying Companion…')
     expect(screen.getByText('Every change needs confirmation. Nothing applies until you confirm.')).toBeInTheDocument()
-    expect(screen.getByRole('group', { name: 'What may TennoScope observe?' })).toBeDisabled()
+    expect(screen.getByRole('group', { name: 'What may Warframe Codex observe?' })).toBeDisabled()
     await act(async () => { transition.resolve({ setup_complete: true, access_mode: 'companion', desktop_capture_action_available: false }) })
   })
 
@@ -727,7 +727,7 @@ describe('MVP desktop interface', () => {
     const chooser = screen.getByText(/desktop opens its own screen chooser/i)
     expect(screen.getByText(/select every display where Warframe may run/i)).toBeInTheDocument()
     expect(screen.getByText(/KDE\/GNOME may show an active screen-sharing indicator/i)).toBeInTheDocument()
-    expect(screen.getByText(/TennoScope releases the session when the game exits/i)).toBeInTheDocument()
+    expect(screen.getByText(/Warframe Codex releases the session when the game exits/i)).toBeInTheDocument()
     expect(chooser.compareDocumentPosition(action) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(backend.authorizeScreenCapture).not.toHaveBeenCalled()
 
@@ -801,7 +801,7 @@ describe('MVP desktop interface', () => {
     await screen.findByRole('heading', { name: 'Your collection' })
 
     const navigation = screen.getByRole('navigation', { name: 'Primary' })
-    expect(within(navigation).getAllByRole('button')).toHaveLength(16)
+    expect(within(navigation).getAllByRole('button')).toHaveLength(17)
     expect(within(navigation).queryByRole('button', { name: 'Refresh inventory' })).not.toBeInTheDocument()
     const operations = screen.getByRole('region', { name: 'Runtime operations' })
     expect(within(operations).getByRole('button', { name: 'Refresh inventory' })).toBeInTheDocument()

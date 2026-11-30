@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import type { WeeklyAutoProgress, WorldReset } from './backend'
+import type { NightwaveAct, WeeklyAutoProgress, WorldReset } from './backend'
 
 const WEEK = 7 * 86400
 /** 1970-01-05T00:00Z, the first Monday after the epoch: every weekly reset lands on this grid. */
 const MONDAY = 4 * 86400
 const STORAGE_PREFIX = 'tennoscope.weekly.'
+const NIGHTWAVE_KEY = 'tennoscope.nightwave-acts'
 
 interface Chore {
   id: string
@@ -140,6 +141,30 @@ function clamped(done: Done): Done {
   return next
 }
 
+/** Act id → expiry unix timestamp, so expired Nightwave acts prune themselves cleanly. */
+type ActTicks = Record<string, number>
+
+function loadActs(now: number): ActTicks {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(NIGHTWAVE_KEY) ?? '{}')
+    if (!parsed || typeof parsed !== 'object') return {}
+    return Object.fromEntries(
+      Object.entries(parsed).filter(([, ends]) => typeof ends === 'number' && (ends === 0 || ends > now)),
+    ) as ActTicks
+  } catch {
+    return {}
+  }
+}
+
+function saveActs(ticks: ActTicks) {
+  try {
+    if (Object.keys(ticks).length) localStorage.setItem(NIGHTWAVE_KEY, JSON.stringify(ticks))
+    else localStorage.removeItem(NIGHTWAVE_KEY)
+  } catch {
+    // Storage is optional in private windows.
+  }
+}
+
 interface Props {
   resets: WorldReset[]
   /** Baro, while he is visiting: his visit is a chore only then. */
@@ -147,6 +172,8 @@ interface Props {
   now: number
   /** What the last inventory sync shows done this week; `null` before one. */
   weeklyAuto?: WeeklyAutoProgress | null
+  /** Live Nightwave acts from warframestat.us for per-act manual tracking. */
+  nightwaveActs?: NightwaveAct[]
   /** Told how many chores are done, for the tab's badge. */
   onProgress?: (done: number, total: number) => void
 }
@@ -155,15 +182,28 @@ interface Props {
  * Warframe's weekly chores, ticked off per reset week and cleared when the week rolls over.
  * Chores the last inventory sync proves done tick themselves; a manual tick or untick wins.
  */
-export default function WeeklyChecklist({ resets, baro, now, weeklyAuto, onProgress }: Props) {
+export default function WeeklyChecklist({ resets, baro, now, weeklyAuto, nightwaveActs = [], onProgress }: Props) {
   const ends = weeklyEnds(resets, now)
   const week = weekKey(ends)
   const [stored, setStored] = useState(() => ({ week, overrides: load(week) }))
+  const [actTicks, setActTicks] = useState<ActTicks>(() => loadActs(now))
   // A new reset week is a new list; React re-renders straight away with it.
   if (stored.week !== week) setStored({ week, overrides: load(week) })
   const overrides = stored.week === week ? stored.overrides : {}
-  const auto = weeklyAuto?.done ?? {}
-  const notes = weeklyAuto?.notes ?? {}
+
+  const liveActs = nightwaveActs.filter(act => act.ends === 0 || act.ends > now)
+  const weeklyActs = liveActs.filter(act => !act.daily)
+  const dailyActs = liveActs.filter(act => act.daily)
+  const weeklyActsDone = weeklyActs.filter(act => act.id in actTicks).length
+
+  const auto: Done = { ...(weeklyAuto?.done ?? {}) }
+  const notes: Record<string, string> = { ...(weeklyAuto?.notes ?? {}) }
+  // Ticking individual live Nightwave weekly acts updates the top-level Nightwave chore progress
+  // unless the player explicitly overrode the top-level checkbox.
+  if (weeklyActs.length > 0 && weeklyActsDone > 0) {
+    notes.nightwave = `${weeklyActsDone}/${weeklyActs.length} acts`
+    if (weeklyActsDone >= weeklyActs.length) auto.nightwave = 1
+  }
   const done = clamped(merged(overrides, auto))
 
   const sections = groups(resets, baro, done)
@@ -192,39 +232,106 @@ export default function WeeklyChecklist({ resets, baro, now, weeklyAuto, onProgr
     setStored({ week, overrides: next })
     save(week, next)
   }
-  const reset = () => { setStored({ week, overrides: {} }); save(week, {}) }
+  const toggleAct = (act: NightwaveAct, checked: boolean) => {
+    const next: ActTicks = {}
+    for (const [id, exp] of Object.entries(actTicks)) {
+      if (exp === 0 || exp > now) next[id] = exp
+    }
+    if (checked) next[act.id] = act.ends
+    else delete next[act.id]
+    setActTicks(next)
+    saveActs(next)
+  }
+  const reset = () => {
+    setStored({ week, overrides: {} })
+    save(week, {})
+    setActTicks({})
+    saveActs({})
+  }
+  const hasManual = Object.keys(overrides).length > 0 || Object.keys(actTicks).length > 0
 
   return <section className="weekly" aria-label="Weekly checklist">
     <div className="weekly-top">
       <span><b>{finished}/{chores.length} done</b><small>Resets in {left(ends - now)}</small></span>
-      <button type="button" className="weekly-reset" onClick={reset} disabled={!Object.keys(overrides).length}>Reset all</button>
+      <button type="button" className="weekly-reset" onClick={reset} disabled={!hasManual}>Reset all</button>
     </div>
-    {sections.map(section => <div key={section.title}>
-      <h3 className="timers-head">{section.title}</h3>
-      <ul className="weekly-list">
-        {section.chores.map(chore => {
-          const count = done[chore.id] ?? 0
-          const max = chore.max ?? 1
-          const synced = !(chore.id in overrides) && (auto[chore.id] ?? 0) > 0
-          const note = notes[chore.id]
-          return <li key={chore.id} className={complete(chore) ? 'done' : undefined}>
-            <label>
-              <input type="checkbox" checked={count >= max} onChange={event => set(chore.id, event.target.checked ? max : 0)} />
-              <span>
-                <b>{chore.label}</b>
-                {chore.detail && <small>{chore.detail}</small>}
-                {note && <small className="weekly-note">{note}</small>}
-              </span>
-              {synced && <em className="weekly-auto" title="Detected from your last inventory sync">Synced</em>}
-            </label>
-            {chore.max && <span className="weekly-count">
-              <button type="button" aria-label={`${chore.label}: one fewer`} disabled={count === 0} onClick={() => set(chore.id, count - 1)}>−</button>
-              <span aria-label={`${chore.label} runs`}>{count}/{max}</span>
-              <button type="button" aria-label={`${chore.label}: one more`} disabled={count >= max} onClick={() => set(chore.id, count + 1)}>+</button>
-            </span>}
-          </li>
-        })}
-      </ul>
-    </div>)}
+    <div className="weekly-columns">
+      {sections.map(section => <div key={section.title} className="weekly-section">
+        <h3 className="timers-head">{section.title}</h3>
+        <ul className="weekly-list">
+          {section.chores.map(chore => {
+            const count = done[chore.id] ?? 0
+            const max = chore.max ?? 1
+            const synced = !(chore.id in overrides) && (weeklyAuto?.done?.[chore.id] ?? 0) > 0
+            const note = notes[chore.id]
+            return <li key={chore.id} className={complete(chore) ? 'done' : undefined}>
+              <label>
+                <input type="checkbox" checked={count >= max} onChange={event => set(chore.id, event.target.checked ? max : 0)} />
+                <span>
+                  <b>{chore.label}</b>
+                  {chore.detail && <small>{chore.detail}</small>}
+                  {note && <small className="weekly-note">{note}</small>}
+                </span>
+                {synced && <em className="weekly-auto" title="Detected from your last inventory sync">Synced</em>}
+              </label>
+              {chore.max && <span className="weekly-count">
+                <button type="button" aria-label={`${chore.label}: one fewer`} disabled={count === 0} onClick={() => set(chore.id, count - 1)}>−</button>
+                <span aria-label={`${chore.label} runs`}>{count}/{max}</span>
+                <button type="button" aria-label={`${chore.label}: one more`} disabled={count >= max} onClick={() => set(chore.id, count + 1)}>+</button>
+              </span>}
+            </li>
+          })}
+        </ul>
+      </div>)}
+    </div>
+
+    {liveActs.length > 0 && <div className="nightwave-block" aria-label="Nightwave acts">
+      <div className="nightwave-head">
+        <h3 className="timers-head">Nightwave acts</h3>
+        <small>{weeklyActsDone}/{weeklyActs.length} weekly &amp; elite done</small>
+      </div>
+      <div className="nightwave-groups">
+        {weeklyActs.length > 0 && <ul className="weekly-list nightwave-list">
+          {weeklyActs.map(act => {
+            const ticked = act.id in actTicks
+            return <li key={act.id} className={ticked ? 'done' : undefined}>
+              <label>
+                <input type="checkbox" checked={ticked} onChange={event => toggleAct(act, event.target.checked)} />
+                <span>
+                  <b>{act.title}</b>
+                  {act.desc && <small className="nightwave-desc">{act.desc}</small>}
+                </span>
+                <span className="nightwave-meta">
+                  <em className={`nw-tag ${act.elite ? 'elite' : 'weekly'}`}>{act.elite ? 'Elite' : 'Weekly'}</em>
+                  {act.standing > 0 && <small>+{act.standing.toLocaleString()}</small>}
+                </span>
+              </label>
+            </li>
+          })}
+        </ul>}
+        {dailyActs.length > 0 && <>
+          <h4 className="timers-head nightwave-sub">Daily acts</h4>
+          <ul className="weekly-list nightwave-list">
+            {dailyActs.map(act => {
+              const ticked = act.id in actTicks
+              return <li key={act.id} className={ticked ? 'done' : undefined}>
+                <label>
+                  <input type="checkbox" checked={ticked} onChange={event => toggleAct(act, event.target.checked)} />
+                  <span>
+                    <b>{act.title}</b>
+                    {act.desc && <small className="nightwave-desc">{act.desc}</small>}
+                  </span>
+                  <span className="nightwave-meta">
+                    <em className="nw-tag daily">Daily</em>
+                    {act.standing > 0 && <small>+{act.standing.toLocaleString()}</small>}
+                    {act.ends > now && <small>{left(act.ends - now)}</small>}
+                  </span>
+                </label>
+              </li>
+            })}
+          </ul>
+        </>}
+      </div>
+    </div>}
   </section>
 }

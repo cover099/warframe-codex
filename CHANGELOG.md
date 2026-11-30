@@ -14,6 +14,49 @@ see the difference.
 
 ## [Unreleased]
 
+### Added
+
+- **Dedicated Timers & Weekly page.** Moved World Timers, Fissures, Baro Ki'Teer stock, and the
+  Weekly Checklist off the Foundry sidebar into their own full-width **Timers & Weekly** page under
+  *Progress*, giving both the Foundry and timers/checklists room to breathe.
+- **Live Nightwave acts viewer.** Displays current Elite Weekly, Weekly, and Daily Nightwave acts
+  with standing values, descriptions, and manual per-act checkboxes (persisted until expiry and
+  linked to the *Nightwave weeklies* checklist row).
+- **Automated release notes in updater feeds.** Release builds now extract the matching section from
+  `CHANGELOG.md` into `latest.json` and GitHub Release notes automatically.
+
+### Changed
+
+- **Warframe Codex branding & open-source icon.** Updated remaining user-facing UI and backend
+  messages to Warframe Codex and replaced the inherited icon set with an open-source Warframe Codex
+  icon.
+- **Faster CI & release builds.** Dropped unused mobile `staticlib`/`cdylib` targets, tuned dev
+  profiles (`opt-level = 0` for workspace crates, `opt-level = 2` for dependencies, compact line
+  tables), excluded Cargo paths from Windows Defender on CI runners, and cached PipeWire builds.
+
+## [0.1.0] - 2026-11-30
+
+First public release of **Warframe Codex** (forked from TennoScope `0.14.0`, GPL-3.0-only).
+
+### Added
+
+- **Foundry & Nested Crafting Trees**, **Farming List**, **Mastery Progress** (including Venari,
+  MOA/Hound weapons, Operator Amp Prisms, Infested Kitguns, K-Drives, Railjack Plexus, Star Chart
+  nodes, Intrinsics, and optional *Hide unowned Founders* filter).
+- **Relic Planner** — filter relics dropping unmastered Prime parts (including Bronco → Akbronco
+  craft chains) and sort by chance of a needed drop.
+- **Prime Set Builder & Trade-Chat WTS Helper** — complete sets, 1-part-away flip cost, set bonus
+  vs parts, and single/bulk copyable `WTS` messages.
+- **Live Baro Ki'Teer Stock & Auto-Synced Weekly Checklist** — Owned/Mastered badges, plat per 100
+  ducats sorting, shared 5 Search Pulses across DA/TA/Netracells, and auto-sync from live Warframe
+  inventory refreshes with manual overrides.
+- **Configurable Windows Overlay Hotkey** (`Alt+O` default, live rebind with automatic rollback) and
+  Windows/Linux signed release bundles with built-in auto-updater.
+
+---
+
+### Upstream TennoScope History
+
 ## [0.14.0] - 2026-10-30
 
 ### Added

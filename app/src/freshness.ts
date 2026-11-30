@@ -31,7 +31,7 @@ export function stampReading(value: string, now = new Date()): Reading | null {
 export function snapshotFreshness(snapshot: Snapshot, now = new Date()): { label: string; detail: string } {
   if (!snapshot) return {
     label: 'No successful sync yet',
-    detail: 'TennoScope has not saved a coherent inventory snapshot.',
+    detail: 'Warframe Codex has not saved a coherent inventory snapshot.',
   }
   const origin = `Source: ${snapshot.source} · Build: ${snapshot.game_build}`
   const reading = readingOf(new Date(snapshot.observed_at * 1000), now)

@@ -270,7 +270,7 @@ function PresenceSwitch({ presence, busy, onPresence }: {
     <p className="presence-note" role="status">{
       !settled ? 'Asking warframe.market…'
         : presence.auto ? `Following this device's Warframe process. Others see you as ${statusWord(wanted)}.`
-          : wanted ? 'Held for as long as TennoScope is running.'
+          : wanted ? 'Held for as long as Warframe Codex is running.'
             : 'Nothing is announced to warframe.market while offline.'
     }</p>
   </div>
@@ -368,7 +368,7 @@ function NewListing({ items, orders, listable, busy, onSell, onUpdate }: {
               </button>
             </li>)}
           </ul>
-          : <p className="pick-empty">Nothing sellable here matches that. Sets, part-ranked copies and star-set Ayatan sculptures cannot be listed from TennoScope.</p>)}
+          : <p className="pick-empty">Nothing sellable here matches that. Sets, part-ranked copies and star-set Ayatan sculptures cannot be listed from Warframe Codex.</p>)}
         {matches.length > shown.length && <p className="pick-more">{matches.length - shown.length} more match. Keep typing to narrow it.</p>}
       </>}
   </div>
@@ -384,7 +384,7 @@ function UnlinkedPanel({ onSignIn, onLinkToken, busy, error }: {
     <div className="mark-head">
       <h1 id="orders-title" className="mark">Market orders</h1>
       <p className="prose">
-        Linking a warframe.market account is entirely optional. TennoScope itself has no accounts of its own:
+        Linking a warframe.market account is entirely optional. Warframe Codex itself has no accounts of its own:
         this connects to warframe.market directly, and order data (listings, quantities, prices) leaves this
         device to check it against warframe.market's servers.
       </p>
@@ -428,7 +428,7 @@ function LinkForms({ onSignIn, onLinkToken, busy }: {
     </article>
     <article>
       <h2>Use a token instead</h2>
-      <p className="prose">Sign in on the warframe.market website and paste the token your browser was given. Your password never reaches TennoScope.</p>
+      <p className="prose">Sign in on the warframe.market website and paste the token your browser was given. Your password never reaches Warframe Codex.</p>
       {/* A native disclosure: the steps are needed once, by the people who want this path, and
           they are long enough that leaving them open would bury the field they explain. No
           popover library for something `<details>` already does with a keyboard and a reader. */}
@@ -440,7 +440,7 @@ function LinkForms({ onSignIn, onLinkToken, busy }: {
           <li>Go to <b>Application</b> (Chrome) or <b>Storage</b> (Firefox), then <b>Cookies → warframe.market</b>.</li>
           <li>Copy the value of the cookie named <b>JWT</b>.</li>
         </ol>
-        <p>Treat that value like a password: anyone holding it can post and delete orders on your account. TennoScope stores it in your system keyring where one is available, and in its local database file otherwise. The Status panel says which you got.</p>
+        <p>Treat that value like a password: anyone holding it can post and delete orders on your account. Warframe Codex stores it in your system keyring where one is available, and in its local database file otherwise. The Status panel says which you got.</p>
       </details>
       <form onSubmit={event => { event.preventDefault(); void onLinkToken(token) }}>
         <label className="dial-slot">

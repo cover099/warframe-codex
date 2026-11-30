@@ -401,7 +401,7 @@ fn assemble_report_text_puts_the_environment_between_title_and_diagnostics() {
 
     assert_eq!(
         lines.first(),
-        Some(&"TennoScope 0.5.0 (stable), linux/x86_64, 2026-08-05 14:12:33 UTC"),
+        Some(&"Warframe Codex 0.5.0 (stable), linux/x86_64, 2026-08-05 14:12:33 UTC"),
         "header was:\n{text}"
     );
     assert_eq!(lines.get(1), Some(&""), "header was:\n{text}");

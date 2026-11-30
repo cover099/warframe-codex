@@ -65,7 +65,7 @@ pub fn normalize_overlay_hotkey(hotkey: &str) -> Result<&'static str, String> {
         .find(|option| option.eq_ignore_ascii_case(&wanted))
         .ok_or_else(|| {
             format!(
-                "{} is not an overlay key TennoScope offers; choose one of {}",
+                "{} is not an overlay key Warframe Codex offers; choose one of {}",
                 hotkey.trim(),
                 WINDOWS_HOTKEY_OPTIONS.join(", ")
             )

@@ -357,3 +357,41 @@ describe('Baro stock', () => {
     expect(screen.queryByRole('list', { name: 'Stock' })).not.toBeInTheDocument()
   })
 })
+
+describe('nightwave acts viewer', () => {
+  const ACTS = [
+    { id: 'nw-elite-1', title: 'Antiquarian', desc: 'Open 4 relics', standing: 7000, daily: false, elite: true, ends: RESET },
+    { id: 'nw-weekly-1', title: 'Jailer', desc: 'Complete 3 Capture missions', standing: 4500, daily: false, elite: false, ends: RESET },
+    { id: 'nw-daily-1', title: 'Thrill Rider', desc: 'Kill 20 enemies on K-Drive', standing: 1000, daily: true, elite: false, ends: NOW + DAY },
+  ]
+
+  it('lists live acts, ticks them individually, and syncs weekly progress to Nightwave weeklies', async () => {
+    const first = await mount(world({ nightwave_acts: ACTS }))
+    fireEvent.click(weeklyTab())
+
+    expect(screen.getByText('Antiquarian')).toBeInTheDocument()
+    expect(screen.getByText('Open 4 relics')).toBeInTheDocument()
+    expect(screen.getByText('0/2 weekly & elite done')).toBeInTheDocument()
+    expect(checkbox('Nightwave weeklies')).not.toBeChecked()
+
+    fireEvent.click(checkbox('Antiquarian'))
+    expect(screen.getByText('1/2 weekly & elite done')).toBeInTheDocument()
+    expect(screen.getByText('1/2 acts')).toBeInTheDocument()
+    expect(checkbox('Nightwave weeklies')).not.toBeChecked()
+
+    fireEvent.click(checkbox('Jailer'))
+    expect(screen.getByText('2/2 weekly & elite done')).toBeInTheDocument()
+    expect(checkbox('Nightwave weeklies')).toBeChecked()
+
+    // Persists across remount and clears on Reset all.
+    first.unmount()
+    await mount(world({ nightwave_acts: ACTS }))
+    fireEvent.click(weeklyTab())
+    expect(checkbox('Antiquarian')).toBeChecked()
+    expect(checkbox('Nightwave weeklies')).toBeChecked()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset all' }))
+    expect(checkbox('Antiquarian')).not.toBeChecked()
+    expect(checkbox('Nightwave weeklies')).not.toBeChecked()
+  })
+})
