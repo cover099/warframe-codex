@@ -94,8 +94,8 @@ pub use wiki::{
 #[cfg(windows)]
 pub use windows_proc::WindowsProc;
 pub use world::{
-    Cycle, Fissure, Reset, Trader, WORLD_STATE_URL, WorldTimers, fetch_world_state, iso_unix,
-    parse_world,
+    Cycle, Fissure, Reset, Trader, TraderItem, WORLD_STATE_URL, WorldTimers, fetch_world_state,
+    iso_unix, parse_world,
 };
 
 /// A credential whose standard formatting surfaces never expose its contents.

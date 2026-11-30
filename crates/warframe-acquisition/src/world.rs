@@ -3,7 +3,7 @@
 
 use std::{io::Read, time::Duration};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub const WORLD_STATE_URL: &str = "https://api.warframestat.us/pc/?language=en";
@@ -22,12 +22,59 @@ pub struct Cycle {
     pub ends: i64,
 }
 
-#[derive(Clone, Debug, Default, Serialize, PartialEq)]
+/// One offer in a trader's stock. The first three fields come from the world state; the rest are
+/// what the app knows about the account and the market, filled in after parsing and left at their
+/// defaults here.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct TraderItem {
+    /// "Prisma Gorgon", "Primed Continuity" …
+    pub item: String,
+    /// The world state's store path, "/Lotus/StoreItems/Weapons/…", where it gives one.
+    #[serde(default)]
+    pub unique_name: Option<String>,
+    pub ducats: u32,
+    pub credits: u64,
+    /// Copies held, every rank together.
+    #[serde(default)]
+    pub owned: u32,
+    #[serde(default)]
+    pub mastered: bool,
+    /// Whether the item earns mastery at all: weapons, Sentinels; not mods or cosmetics.
+    #[serde(default)]
+    pub masterable: bool,
+    /// What it sells for on warframe.market, where it is traded.
+    #[serde(default)]
+    pub platinum: Option<u32>,
+    #[serde(default)]
+    pub plat_per_ducat: Option<f64>,
+}
+
+impl TraderItem {
+    /// The catalog path the store path names: the world state lists what the market sells, which
+    /// is the item's own path with `/StoreItems` added.
+    pub fn catalog_path(&self) -> Option<String> {
+        let path = self.unique_name.as_deref()?;
+        Some(
+            path.strip_prefix("/Lotus/StoreItems/")
+                .map_or_else(|| path.to_owned(), |rest| format!("/Lotus/{rest}")),
+        )
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Trader {
     pub name: String,
     pub location: String,
     pub arrives: i64,
     pub leaves: i64,
+    /// What the trader is selling. Empty while Baro is away: the world state lists stock only
+    /// during a visit.
+    #[serde(default)]
+    pub inventory: Vec<TraderItem>,
+    /// Whether `owned` and `mastered` were read against a synced collection. False before one, so
+    /// "not owned" is not claimed for an account the app has not seen.
+    #[serde(default)]
+    pub holdings_known: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, PartialEq)]
@@ -150,13 +197,36 @@ fn cycle(
     })
 }
 
+fn trader_item(value: &Value) -> Option<TraderItem> {
+    let item = text(value, "item").trim().to_owned();
+    if item.is_empty() {
+        return None;
+    }
+    let number = |key: &str| value.get(key).and_then(Value::as_u64).unwrap_or(0);
+    Some(TraderItem {
+        item,
+        unique_name: Some(text(value, "uniqueName")).filter(|path| !path.is_empty()),
+        ducats: u32::try_from(number("ducats")).unwrap_or(u32::MAX),
+        credits: number("credits"),
+        ..TraderItem::default()
+    })
+}
+
 fn trader(value: Option<&Value>) -> Option<Trader> {
-    let value = value?;
+    let value = value.filter(|value| value.is_object())?;
     Some(Trader {
         name: text(value, "character"),
         location: text(value, "location"),
         arrives: time(value, "activation"),
         leaves: time(value, "expiry"),
+        inventory: value
+            .get("inventory")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(trader_item)
+            .collect(),
+        holdings_known: false,
     })
 }
 
@@ -312,5 +382,60 @@ mod tests {
             ["A", "B"]
         );
         assert!(world.fissures[0].hard);
+    }
+
+    #[test]
+    fn parses_baro_stock() {
+        let json = br#"{
+          "voidTrader": {
+            "character": "Baro Ki'Teer", "location": "Larunda Relay (Mercury)",
+            "activation": "2026-11-27T14:00:00.000Z", "expiry": "2026-11-29T14:00:00.000Z",
+            "inventory": [
+              {"uniqueName": "/Lotus/StoreItems/Weapons/VoidTrader/PrismaGorgon", "item": "Prisma Gorgon", "ducats": 600, "credits": 250000},
+              {"item": "Primed Continuity", "ducats": 350, "credits": 110000},
+              {"item": "  ", "ducats": 100, "credits": 1000},
+              {"ducats": 100, "credits": 1000},
+              {"item": "Void Surplus", "credits": 75000}
+            ]
+          }
+        }"#;
+        let baro = parse_world(json).unwrap().baro.unwrap();
+        assert_eq!(
+            baro.inventory
+                .iter()
+                .map(|offer| (offer.item.as_str(), offer.ducats, offer.credits))
+                .collect::<Vec<_>>(),
+            [
+                ("Prisma Gorgon", 600, 250_000),
+                ("Primed Continuity", 350, 110_000),
+                ("Void Surplus", 0, 75_000),
+            ]
+        );
+        assert_eq!(
+            baro.inventory[0].catalog_path().as_deref(),
+            Some("/Lotus/Weapons/VoidTrader/PrismaGorgon")
+        );
+        assert_eq!(baro.inventory[1].catalog_path(), None);
+        // Enrichment is the app's job: parsing claims nothing about the account.
+        assert!(baro.inventory.iter().all(|offer| offer.owned == 0
+            && !offer.mastered
+            && !offer.masterable
+            && offer.platinum.is_none()
+            && offer.plat_per_ducat.is_none()));
+        assert!(!baro.holdings_known);
+    }
+
+    #[test]
+    fn baro_away_has_no_stock() {
+        let absent = br#"{"voidTrader": {"character": "Baro Ki'Teer", "activation": "2026-12-11T14:00:00.000Z", "expiry": "2026-12-13T14:00:00.000Z"}}"#;
+        let empty = br#"{"voidTrader": {"character": "Baro Ki'Teer", "inventory": []}}"#;
+        let malformed =
+            br#"{"voidTrader": {"character": "Baro Ki'Teer", "inventory": {"item": "x"}}}"#;
+        for json in [&absent[..], &empty[..], &malformed[..]] {
+            let baro = parse_world(json).unwrap().baro.unwrap();
+            assert_eq!(baro.name, "Baro Ki'Teer");
+            assert!(baro.inventory.is_empty());
+        }
+        assert_eq!(parse_world(br#"{"voidTrader": null}"#).unwrap().baro, None);
     }
 }

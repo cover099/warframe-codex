@@ -1,5 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { getArbitrations, getWorldTimers, type Arbitration, type WorldTimers } from './backend'
+import BaroStockPanel, { type BaroTrader } from './BaroStockPanel'
+import WeeklyChecklist from './WeeklyChecklist'
+import './timers-extras.css'
 
 /** "44m 10s", "3h 12m", "8d 17h". */
 function countdown(seconds: number) {
@@ -12,7 +15,7 @@ function countdown(seconds: number) {
   return `${m}m ${s % 60}s`
 }
 
-type Tab = 'timers' | 'fissures'
+type Tab = 'timers' | 'fissures' | 'weekly'
 type FissureKind = 'normal' | 'steel' | 'storm'
 
 /** The right-hand panel next to the Foundry: world cycles, traders, resets, arbitrations, fissures. */
@@ -23,6 +26,9 @@ export default function TimersPanel() {
   const [tab, setTab] = useState<Tab>('timers')
   const [kind, setKind] = useState<FissureKind>('normal')
   const [now, setNow] = useState(() => Date.now() / 1000)
+  const [baroOpen, setBaroOpen] = useState(false)
+  const [weekly, setWeekly] = useState({ done: 0, total: 0 })
+  const onWeeklyProgress = useCallback((done: number, total: number) => setWeekly({ done, total }), [])
 
   useEffect(() => {
     let active = true
@@ -44,6 +50,10 @@ export default function TimersPanel() {
   const cycles = world?.cycles.map(cycle => cycle.ends > now || !cycle.next ? cycle : { ...cycle, state: cycle.next, next: null }) ?? []
   const current = arbys.find(arby => arby.start <= now && arby.end > now)
   const next = arbys.find(arby => arby.start > now)
+  const baro = world?.baro as BaroTrader | null | undefined
+  const baroHere = !!baro && baro.arrives <= now && baro.leaves > now
+  const stock = baroHere ? baro.inventory ?? [] : []
+  const showStock = baroOpen && stock.length > 0
   const fissures = (world?.fissures ?? []).filter(fissure => fissure.ends > now && (
     kind === 'storm' ? fissure.storm : kind === 'steel' ? fissure.hard && !fissure.storm : !fissure.hard && !fissure.storm))
 
@@ -51,22 +61,33 @@ export default function TimersPanel() {
     <div className="timers-tabs" role="group" aria-label="Panel">
       <button type="button" aria-pressed={tab === 'timers'} onClick={() => setTab('timers')}>Timers &amp; events</button>
       <button type="button" aria-pressed={tab === 'fissures'} onClick={() => setTab('fissures')}>Fissures</button>
+      <button type="button" aria-pressed={tab === 'weekly'} onClick={() => setTab('weekly')}>
+        Weekly{weekly.total > 0 && <span className="weekly-badge">{` ${weekly.done}/${weekly.total}`}</span>}
+      </button>
     </div>
     {error && !world && <p className="timers-note">{error}</p>}
     {!world && !error && <p className="timers-note">Loading timers…</p>}
 
-    {world && tab === 'timers' && <>
+    {world && tab === 'timers' && showStock && baro && <BaroStockPanel trader={baro} onClose={() => setBaroOpen(false)} />}
+
+    {world && tab === 'timers' && !showStock && <>
       <div className="timers-pair">
         {world.varzia && world.varzia.leaves > now && <div className="timer-card">
           <b>Prime Resurgence</b>
           <small>{world.varzia.name}, ends in {countdown(world.varzia.leaves - now)}</small>
         </div>}
-        {world.baro && <div className="timer-card">
-          <b>{world.baro.name}</b>
-          <small>{world.baro.arrives > now
-            ? `Arrives in ${countdown(world.baro.arrives - now)}`
-            : `Here until ${countdown(world.baro.leaves - now)}, ${world.baro.location}`}</small>
-        </div>}
+        {baro && (stock.length > 0
+          ? <button type="button" className="timer-card baro-card" onClick={() => setBaroOpen(true)}>
+            <b>{baro.name}</b>
+            <small>Here until {countdown(baro.leaves - now)}, {baro.location}</small>
+            <span className="baro-cta">{stock.length} items · View stock</span>
+          </button>
+          : <div className="timer-card">
+            <b>{baro.name}</b>
+            <small>{baro.arrives > now
+              ? `Arrives in ${countdown(baro.arrives - now)}`
+              : `Here until ${countdown(baro.leaves - now)}, ${baro.location}`}</small>
+          </div>)}
       </div>
 
       <h3 className="timers-head">Resets</h3>
@@ -119,6 +140,10 @@ export default function TimersPanel() {
         {fissures.length === 0 && <li className="timers-note">None right now.</li>}
       </ul>
     </>}
+    {/* Kept mounted so the tab's badge stays current and the list rolls over at the reset. */}
+    <div hidden={tab !== 'weekly'}>
+      <WeeklyChecklist resets={world?.resets ?? []} baro={baroHere ? baro : null} now={now} onProgress={onWeeklyProgress} />
+    </div>
     <p className="timers-note">Timers from warframestat.us</p>
   </aside>
 }

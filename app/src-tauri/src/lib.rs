@@ -49,6 +49,7 @@ pub mod monitor;
 mod notify;
 mod overlay_window;
 mod preferences;
+mod prime_sets;
 mod relics;
 pub mod report;
 pub mod reward_capture;
@@ -784,7 +785,7 @@ async fn get_preferences(state: State<'_, SharedRuntime>) -> Result<Preferences,
         let runtime = shared
             .lock()
             .map_err(|_| "application state is unavailable".to_owned())?;
-        Ok(runtime.preferences)
+        Ok(runtime.preferences.clone())
     })
     .await
     .map_err(|_| "preferences task failed".to_owned())?
@@ -811,11 +812,11 @@ fn save_mastery_marks(runtime: &mut Runtime, enabled: bool) -> Result<Preference
     // the switch never claims a choice that did not stick.
     let next = Preferences {
         mastery_marks: enabled,
-        ..runtime.preferences
+        ..runtime.preferences.clone()
     };
-    preferences::save_preferences(&runtime.preferences_path, next)
+    preferences::save_preferences(&runtime.preferences_path, &next)
         .map_err(|_| "mastery marks setting could not be saved".to_owned())?;
-    runtime.preferences = next;
+    runtime.preferences = next.clone();
     Ok(next)
 }
 
@@ -838,13 +839,28 @@ async fn set_hide_unowned_founders(
 fn save_hide_unowned_founders(runtime: &mut Runtime, enabled: bool) -> Result<Preferences, String> {
     let next = Preferences {
         hide_unowned_founders: enabled,
-        ..runtime.preferences
+        ..runtime.preferences.clone()
     };
-    preferences::save_preferences(&runtime.preferences_path, next)
+    preferences::save_preferences(&runtime.preferences_path, &next)
         .map_err(|_| "Founders setting could not be saved".to_owned())?;
-    runtime.preferences = next;
+    runtime.preferences = next.clone();
     runtime.core.set_hide_unowned_founders(enabled);
     Ok(next)
+}
+
+/// Saves the overlay key the shortcut is now bound to. Like the switches above, the file writes
+/// first, so a failed save leaves the state on the key the next launch will read back.
+/// Only Windows rebinds the key; elsewhere this is reached from tests alone.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn save_overlay_hotkey(runtime: &mut Runtime, hotkey: &str) -> Result<(), String> {
+    let next = Preferences {
+        overlay_hotkey: hotkey.to_owned(),
+        ..runtime.preferences.clone()
+    };
+    preferences::save_preferences(&runtime.preferences_path, &next)
+        .map_err(|_| "the overlay key could not be saved".to_owned())?;
+    runtime.preferences = next;
+    Ok(())
 }
 
 fn restore_previous_runtime<F>(
@@ -2205,7 +2221,6 @@ pub fn run() {
             if let Err(error) = background::setup_tray(app.handle()) {
                 log::warn!("tray: {error}");
             }
-            background::start_overlay_key(app.handle().clone());
             if background::started_in_background()
                 && let Some(window) = app.get_webview_window("main")
             {
@@ -2217,6 +2232,12 @@ pub fn run() {
                 reward_ocr::use_bundled_tesseract(&resources);
             }
             let runtime = initialize_runtime(app.handle())?;
+            // After the preferences load, so Windows binds the key the player chose last time.
+            let overlay_hotkey = runtime
+                .lock()
+                .map(|state| state.preferences.overlay_hotkey.clone())
+                .unwrap_or_default();
+            background::start_overlay_key(app.handle().clone(), overlay_hotkey);
             let startup = runtime
                 .lock()
                 .map(|state| current_setup_status(state.setup.clone(), state.game_running))
@@ -2296,6 +2317,7 @@ pub fn run() {
             market_book::get_order_book,
             market_book::get_part_sellers,
             relics::get_relics,
+            prime_sets::get_prime_sets,
             mastery_progress::get_mastery_progress,
             foundry::get_foundry,
             foundry::get_foundry_sources,
@@ -2309,6 +2331,7 @@ pub fn run() {
             notify::notify_desktop,
             background::overlay_status,
             background::set_autostart,
+            background::set_overlay_hotkey,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             update::get_version_info,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -2643,12 +2666,42 @@ mod tests {
             Ok(Preferences {
                 mastery_marks: false,
                 hide_unowned_founders: true,
+                overlay_hotkey: "Alt+O".to_owned(),
             })
         );
         assert!(!runtime.preferences.mastery_marks);
         assert!(
             !preferences::load_preferences(&writable).mastery_marks,
             "the file holds the new choice"
+        );
+    }
+
+    /// The overlay key follows the switches' rule: a failed save moves nothing.
+    #[test]
+    fn the_overlay_key_is_kept_only_when_its_save_lands() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let shared = test_runtime(directory.path());
+        let mut runtime = shared.lock().expect("lock");
+        let regular_file = directory.path().join("not-a-directory");
+        fs::write(&regular_file, b"").expect("regular file");
+        runtime.preferences_path = regular_file.join("tennoscope-preferences.json");
+
+        assert_eq!(
+            save_overlay_hotkey(&mut runtime, "F8").err().as_deref(),
+            Some("the overlay key could not be saved")
+        );
+        assert_eq!(runtime.preferences.overlay_hotkey, "Alt+O");
+
+        let writable = directory.path().join("tennoscope-preferences.json");
+        runtime.preferences_path = writable.clone();
+        runtime.preferences.mastery_marks = false;
+        assert_eq!(save_overlay_hotkey(&mut runtime, "F8"), Ok(()));
+        assert_eq!(runtime.preferences.overlay_hotkey, "F8");
+        let saved = preferences::load_preferences(&writable);
+        assert_eq!(saved.overlay_hotkey, "F8");
+        assert!(
+            !saved.mastery_marks,
+            "the other choices are saved alongside"
         );
     }
 

@@ -1,0 +1,46 @@
+/* The Relics tab's planner layer: which held relics drop a Prime part the account still needs
+   for mastery. It wears the theme's teal, the colour the sheet already gives the current choice,
+   so a needed part reads as "this one is for you" without a new hue to learn. */
+
+.relic-plan-toggle button small { margin-left: .35rem; font-family: var(--face-register); }
+.relic-plan-toggle button[aria-pressed="true"] small { color: var(--accent-bright); }
+
+/* The row badge: one line under the vaulted word, never wider than its words. */
+.relic-name .relic-need {
+  justify-self: start;
+  padding: 1px .45rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--platinum);
+  font-family: var(--face-register);
+  font-size: 0.74rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* A needed reward's row inside the drop table, and the Prime it goes towards. */
+.relic-detail tr.relic-reward-needed th[scope="row"],
+.relic-detail tr.relic-reward-needed td { background: var(--accent-soft); }
+.relic-detail tr.relic-reward-needed th[scope="row"] { box-shadow: inset 2px 0 0 var(--accent-bright); }
+.relic-need-for {
+  display: inline-block;
+  margin-left: .5rem;
+  padding: 0 .4rem;
+  border: 1px solid var(--accent-bright);
+  border-radius: var(--radius-sm);
+  color: var(--accent-bright);
+  font-size: 0.72rem;
+  line-height: 1.4;
+}
+.relic-mastery-state { margin-left: .5rem; color: var(--platinum-deep); font-size: 0.72rem; }
+
+.relic-detail tfoot tr.relic-need-odds th,
+.relic-detail tfoot tr.relic-need-odds td { color: var(--accent-bright); }
+
+@media (forced-colors: active) {
+  .relic-name .relic-need, .relic-need-for { border-color: CanvasText; color: CanvasText; background: Canvas; }
+  .relic-detail tr.relic-reward-needed th[scope="row"] { box-shadow: inset 2px 0 0 Highlight; }
+}

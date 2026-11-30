@@ -119,7 +119,7 @@ export const setAccessMode = (accessMode: AccessMode) => invoke<SetupStatus>('se
 export const authorizeScreenCapture = () => invoke<SetupStatus>('authorize_screen_capture')
 
 /** Overlay preferences the backend owns; the overlays never read browser storage for them. */
-export interface Preferences { mastery_marks: boolean; hide_unowned_founders?: boolean }
+export interface Preferences { mastery_marks: boolean; hide_unowned_founders?: boolean; overlay_hotkey?: string }
 export const getPreferences = () => invoke<Preferences>('get_preferences')
 export const setMasteryMarks = (enabled: boolean) => invoke<Preferences>('set_mastery_marks', { enabled })
 export const setHideUnownedFounders = (enabled: boolean) => invoke<Preferences>('set_hide_unowned_founders', { enabled })
@@ -270,6 +270,11 @@ export const getRivenWeapons = () => invoke<RivenWeapon[]>('get_riven_weapons')
 /** Show a desktop notification. */
 export const notifyDesktop = (title: string, body: string) => invoke<void>('notify_desktop', { title, body })
 
-export interface OverlayStatus { shortcut: string | null; problem: string | null; autostart: boolean; rebind_hint: string }
+/** `can_rebind` is Windows only: there Settings picks the key from `hotkey_options`. On Linux the
+ * desktop's shortcut settings own the key, and both are false and empty. */
+export interface OverlayStatus { shortcut: string | null; problem: string | null; autostart: boolean; rebind_hint: string; can_rebind?: boolean; hotkey_options?: string[] }
 export const overlayStatus = () => invoke<OverlayStatus>('overlay_status')
+/** Binds and saves another preset key, answering with the status it leaves. A key another app
+ * holds is refused with the reason, and the previous key stays bound. */
+export const setOverlayHotkey = (hotkey: string) => invoke<OverlayStatus>('set_overlay_hotkey', { hotkey })
 export const setAutostart = (on: boolean) => invoke<void>('set_autostart', { on })

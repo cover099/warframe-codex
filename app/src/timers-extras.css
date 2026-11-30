@@ -1,0 +1,82 @@
+/* The timers panel's Weekly tab and Baro's stock view. Built on the panel's own cards and the
+   theme tokens in index.css, so both palettes carry over. */
+
+/* ---------- Weekly tab ---------- */
+
+.weekly-badge {
+  margin-left: .15rem; font-size: .74rem; font-weight: 600; color: var(--platinum-deep);
+  font-variant-numeric: tabular-nums;
+}
+.timers-tabs button[aria-pressed="true"] .weekly-badge { color: var(--accent-bright); }
+
+.weekly { display: grid; gap: .55rem; }
+.weekly-top {
+  display: flex; align-items: center; justify-content: space-between; gap: .6rem;
+  padding: .55rem .7rem; background: var(--card); border: 1px solid var(--rule); border-radius: var(--radius-sm);
+}
+.weekly-top > span { display: grid; }
+.weekly-top b { font-size: .9rem; font-weight: 600; color: var(--platinum); }
+.weekly-top small { font-size: .76rem; color: var(--platinum-deep); font-variant-numeric: tabular-nums; }
+.weekly-reset, .baro-close {
+  padding: .3rem .6rem; border: 1px solid var(--rule-control); border-radius: var(--radius-sm);
+  background: none; color: var(--platinum-dim); font-size: .78rem; cursor: pointer;
+}
+.weekly-reset:hover:not(:disabled), .baro-close:hover { background: var(--card-hover); color: var(--platinum); }
+.weekly-reset:disabled { opacity: .45; cursor: default; }
+
+.weekly-list { list-style: none; margin: .35rem 0 0; padding: 0; display: grid; gap: .3rem; }
+.weekly-list li {
+  display: flex; align-items: center; gap: .5rem; padding: .4rem .6rem;
+  background: var(--card); border: 1px solid var(--rule); border-radius: var(--radius-sm);
+}
+.weekly-list label { flex: 1; min-width: 0; display: flex; align-items: center; gap: .55rem; cursor: pointer; }
+.weekly-list input[type="checkbox"] { flex: none; width: 1rem; height: 1rem; margin: 0; accent-color: var(--accent-bright); }
+.weekly-list label > span { display: grid; min-width: 0; }
+.weekly-list b { font-size: .85rem; font-weight: 500; color: var(--platinum); }
+.weekly-list small { font-size: .74rem; color: var(--platinum-deep); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.weekly-list li.done { background: var(--well); }
+.weekly-list li.done b { color: var(--platinum-deep); text-decoration: line-through; }
+
+.weekly-count { display: inline-flex; align-items: center; gap: .25rem; font-size: .8rem; color: var(--platinum-dim); font-variant-numeric: tabular-nums; }
+.weekly-count button {
+  width: 1.4rem; height: 1.4rem; padding: 0; border: 1px solid var(--rule-control); border-radius: 5px;
+  background: none; color: var(--platinum-dim); line-height: 1; cursor: pointer;
+}
+.weekly-count button:hover:not(:disabled) { background: var(--card-hover); color: var(--platinum); }
+.weekly-count button:disabled { opacity: .4; cursor: default; }
+
+/* ---------- Baro card and stock ---------- */
+
+.baro-card { font: inherit; text-align: left; color: inherit; cursor: pointer; }
+.baro-card:hover { background: var(--card-hover); border-color: var(--accent-bright); }
+.baro-cta { margin-top: .25rem; font-size: .78rem; font-weight: 600; color: var(--accent-bright); }
+
+.baro-stock { display: grid; gap: .55rem; }
+.baro-stock-head { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.baro-stock-head > span { display: grid; min-width: 0; }
+.baro-stock-head b { font-size: .95rem; font-weight: 600; color: var(--platinum); }
+.baro-stock-head small { font-size: .76rem; color: var(--platinum-deep); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.baro-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .4rem; }
+.baro-controls input, .baro-controls select { min-width: 0; font-size: .8rem; padding: .35rem .5rem; }
+
+.baro-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; }
+.baro-list li {
+  display: flex; align-items: center; gap: .6rem; padding: .45rem .65rem;
+  background: var(--card); border: 1px solid var(--rule); border-radius: var(--radius-sm);
+}
+.baro-main { flex: 1; min-width: 0; display: grid; gap: .1rem; }
+.baro-main b { font-size: .85rem; font-weight: 600; color: var(--platinum); }
+.baro-main small { font-size: .74rem; color: var(--platinum-deep); }
+.baro-value { flex: none; display: grid; justify-items: end; font-variant-numeric: tabular-nums; }
+.baro-value b { font-size: .86rem; font-weight: 600; color: var(--platinum); }
+.baro-value small { font-size: .72rem; color: var(--gold); white-space: nowrap; }
+
+.baro-badges { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: .1rem; }
+.baro-badge {
+  padding: .05rem .4rem; border: 1px solid currentColor; border-radius: 999px;
+  font-size: .68rem; font-style: normal; font-weight: 600;
+}
+.baro-badge.mastered { color: var(--good); }
+.baro-badge.unmastered { color: var(--gold); }
+.baro-badge.owned { color: var(--platinum-dim); }

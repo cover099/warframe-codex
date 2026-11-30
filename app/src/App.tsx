@@ -5,6 +5,7 @@ import './theme.css'
 import {
   overlayStatus,
   setAutostart,
+  setOverlayHotkey,
   type OverlayStatus,
   authorizeScreenCapture,
   getPreferences,
@@ -62,12 +63,13 @@ import { RivenFinderPage, VeiledRivensPage } from './RivenExtras'
 import ArbyAlertsPage from './ArbyAlertsPage'
 import { useArbyAlerts } from './arbyAlerts'
 import FoundryPage from './FoundryPage'
+import PrimeSetsPanel from './PrimeSetsPanel'
 import RelicsPage from './RelicsPage'
 import RivensPage from './RivensPage'
 import { AccessSelector } from './AccessSelector'
 import { accessMode } from './access'
 
-type Page = 'collection' | 'mastery' | 'foundry' | 'farming' | 'arbys' | 'arby-alerts' | 'resources' | 'shards' | 'veiled' | 'finder' | 'stats' | 'modplanner' | 'rivens' | 'relics' | 'rewards' | 'orders' | 'diagnostics' | 'settings' | 'about'
+type Page = 'collection' | 'mastery' | 'foundry' | 'farming' | 'arbys' | 'arby-alerts' | 'resources' | 'shards' | 'veiled' | 'finder' | 'stats' | 'modplanner' | 'rivens' | 'sets' | 'relics' | 'rewards' | 'orders' | 'diagnostics' | 'settings' | 'about'
 type Ownership = 'all' | 'owned' | 'mastered' | 'missing' | 'tradeable'
 type Sort = 'name-asc' | 'quantity-desc' | 'category-asc' | 'mastery-asc' | 'platinum-desc' | 'ducats-desc'
 
@@ -124,6 +126,7 @@ const pageLabel: Record<Page, string> = {
   stats: 'Stats',
   modplanner: 'Mod upgrades',
   rivens: 'Rivens',
+  sets: 'Prime sets',
   relics: 'Relics',
   rewards: 'Reward advisor',
   orders: 'Warframe Market',
@@ -143,6 +146,8 @@ function Mark({ name, className = 'punch-glyph' }: { name: Page | 'refresh' | 's
     mastery: <><path d="M3 5.5l2.5 2.5L10 3.5M13 6h8"/><path d="M3 13l2.5 2.5L10 11M13 13.5h8"/><path d="M3 20.5l2.5 2.5L10 18.5M13 21h8"/></>,
     // A riven's own silhouette: a twisted shard.
     rivens: <><path d="M9 2l6 4-3 6 5 4-6 6 1-7-5-3z"/></>,
+    // Four interlocking facets of a complete Prime set.
+    sets: <><path d="M12 2l9 5-9 5-9-5z"/><path d="M3 12l9 5 9-5"/><path d="M3 17l9 5 9-5"/></>,
     // A clock face: the hourly rotation.
     arbys: <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></>,
     // An anvil.
@@ -503,7 +508,7 @@ function App({ initialPage = 'foundry' }: { initialPage?: Page } = {}) {
   const navGroups: { title: string | null; items: NavEntry[] }[] = [
     { title: 'Progress', items: ['foundry', 'farming', 'mastery'] },
     { title: 'Inventory', items: ['collection', 'relics', { page: 'resources', label: 'Resources', subs: [['resources', 'Materials'], ['shards', 'Archon shards']] }, 'rewards'] },
-    { title: 'Trading', items: [{ page: 'rivens', label: 'Rivens', subs: [['rivens', 'Unveiled'], ['veiled', 'Veiled'], ['finder', 'Price lookup']] }, 'orders'] },
+    { title: 'Trading', items: ['sets', { page: 'rivens', label: 'Rivens', subs: [['rivens', 'Unveiled'], ['veiled', 'Veiled'], ['finder', 'Price lookup']] }, 'orders'] },
     { title: 'Tools', items: [{ page: 'arbys', label: 'Arbitrations', subs: [['arbys', 'Schedule'], ['arby-alerts', 'Alerts']] }, 'stats', 'modplanner', 'diagnostics'] },
     { title: null, items: ['settings', 'about'] },
   ]
@@ -594,6 +599,7 @@ function App({ initialPage = 'foundry' }: { initialPage?: Page } = {}) {
         {page === 'farming' && <FarmingPage onOpenItem={path => { setFoundryFocus({ nonce: Date.now(), tab: 'all', select: path }); openPage('foundry') }}/>}
         {page === 'modplanner' && <ModPlannerPage view={view}/>}
         {page === 'rivens' && <RivensPage/>}
+        {page === 'sets' && <PrimeSetsPanel onOpenFoundry={(path, name) => { setFoundryFocus({ nonce: Date.now(), tab: 'all', search: name, select: path, mastered: 'any' }); openPage('foundry') }}/>}
         {page === 'relics' && <RelicsPage/>}
         {page === 'rewards' && <RewardPage view={view} effectiveMode={effectiveMode}/>}
         {page === 'orders' && <OrdersView
@@ -1111,11 +1117,31 @@ function DiagnosticsPage({ view, effectiveMode }: { view: AppView; effectiveMode
   </div>
 }
 
-/** The overlay key and start on login. */
+/** The overlay key and start on login. On Windows the key is picked here from the backend's
+ * presets; on Linux the desktop owns it and this only reports what the desktop bound. */
 function BackgroundSetting() {
   const [status, setStatus] = useState<OverlayStatus | null>(null)
+  const [hotkeyBusy, setHotkeyBusy] = useState(false)
+  const [hotkeyNote, setHotkeyNote] = useState<string | null>(null)
   const load = useCallback(() => { Promise.resolve().then(overlayStatus).then(setStatus).catch(() => {}) }, [])
   useEffect(() => { load(); const id = setInterval(load, 5000); return () => clearInterval(id) }, [load])
+
+  async function chooseHotkey(hotkey: string) {
+    if (hotkeyBusy || hotkey === status?.shortcut) return
+    setHotkeyBusy(true)
+    setHotkeyNote(null)
+    try {
+      // The command answers with the key now bound, so the line below takes the backend's word.
+      setStatus(await setOverlayHotkey(hotkey))
+    } catch (error) {
+      // A refused key leaves the previous one bound; the reason is usually another app holding it.
+      setHotkeyNote(`Could not use ${hotkey}: ${String(error)}`)
+    } finally {
+      setHotkeyBusy(false)
+    }
+  }
+
+  const hotkeyOptions = status?.can_rebind ? status.hotkey_options ?? [] : []
   return <div className="setting">
     <div>
       <h3>Overlay and background</h3>
@@ -1124,6 +1150,19 @@ function BackgroundSetting() {
         {status?.shortcut ? <>Overlay key: <b>{status.shortcut}</b></> : status?.problem ? `Overlay key unavailable: ${status.problem}` : 'Overlay key: waiting for the desktop to confirm it…'}
       </p>
     </div>
+    {hotkeyOptions.length > 0 && <label className="sort-slot">
+      <span>Overlay key</span>
+      <select
+        value={status?.shortcut ?? ''}
+        disabled={hotkeyBusy}
+        aria-busy={hotkeyBusy}
+        onChange={event => { void chooseHotkey(event.target.value) }}
+      >
+        {!status?.shortcut && <option value="" disabled>Choose a key</option>}
+        {hotkeyOptions.map(option => <option key={option} value={option}>{option}</option>)}
+      </select>
+    </label>}
+    {hotkeyNote && <p className="band-note" role="status">{hotkeyNote}</p>}
     <button type="button" className="stamp" aria-pressed={status?.autostart ?? false} onClick={() => { void setAutostart(!(status?.autostart ?? false)).then(load) }}>
       {status?.autostart ? 'Starts on login ✓' : 'Start on login'}
     </button>

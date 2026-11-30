@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const backend = vi.hoisted(() => ({
-  getOrderBook: vi.fn(() => new Promise(() => {})), getFoundry: vi.fn(() => new Promise(() => {})), getWorldTimers: vi.fn(() => new Promise(() => {})), overlayStatus: vi.fn(() => new Promise(() => {})), setAutostart: vi.fn(), getArbitrations: vi.fn(() => new Promise(() => {})), getMasteryProgress: vi.fn(() => new Promise(() => {})), getSetupStatus: vi.fn(), setAccessMode: vi.fn(), authorizeScreenCapture: vi.fn(), getView: vi.fn(), refreshInventory: vi.fn(), refreshPrices: vi.fn(),
+  getOrderBook: vi.fn(() => new Promise(() => {})), getFoundry: vi.fn(() => new Promise(() => {})), getWorldTimers: vi.fn(() => new Promise(() => {})), overlayStatus: vi.fn(() => new Promise(() => {})), setAutostart: vi.fn(), setOverlayHotkey: vi.fn(), getArbitrations: vi.fn(() => new Promise(() => {})), getMasteryProgress: vi.fn(() => new Promise(() => {})), getSetupStatus: vi.fn(), setAccessMode: vi.fn(), authorizeScreenCapture: vi.fn(), getView: vi.fn(), refreshInventory: vi.fn(), refreshPrices: vi.fn(),
   marketStatus: vi.fn(), marketSignIn: vi.fn(), marketLinkToken: vi.fn(), marketSignOut: vi.fn(),
   refreshOrders: vi.fn(), removeOrder: vi.fn(), setOrderQuantity: vi.fn(),
   setMarketPresence: vi.fn(), createOrder: vi.fn(), updateOrder: vi.fn(),
@@ -152,6 +152,8 @@ describe('MVP desktop interface', () => {
   afterEach(() => { cleanup(); vi.useRealTimers() })
   beforeEach(() => {
     vi.clearAllMocks()
+    // `clearAllMocks` keeps implementations, so the overlay-key tests' status must not outlive them.
+    backend.overlayStatus.mockImplementation(() => new Promise(() => {}))
     localStorage.clear()  // The price floor outlives a render, which is the point of it.
     resetUpdateStoreForTests()
     backend.getSetupStatus.mockResolvedValue({ setup_complete: true, access_mode: 'full', desktop_capture_action_available: false })
@@ -799,7 +801,7 @@ describe('MVP desktop interface', () => {
     await screen.findByRole('heading', { name: 'Your collection' })
 
     const navigation = screen.getByRole('navigation', { name: 'Primary' })
-    expect(within(navigation).getAllByRole('button')).toHaveLength(15)
+    expect(within(navigation).getAllByRole('button')).toHaveLength(16)
     expect(within(navigation).queryByRole('button', { name: 'Refresh inventory' })).not.toBeInTheDocument()
     const operations = screen.getByRole('region', { name: 'Runtime operations' })
     expect(within(operations).getByRole('button', { name: 'Refresh inventory' })).toBeInTheDocument()
@@ -1682,6 +1684,67 @@ describe('MVP desktop interface', () => {
 
     expect(await within(masterySetting()).findByRole('status')).toHaveTextContent('Could not save this setting.')
     expect(toggle).toHaveAttribute('aria-checked', 'true')
+  })
+
+  function backgroundSetting() {
+    return screen.getByRole('heading', { name: 'Overlay and background' }).closest('.setting') as HTMLElement
+  }
+
+  const windowsStatus = {
+    shortcut: 'Alt+O',
+    problem: null,
+    autostart: false,
+    rebind_hint: 'Pick another key below if another app uses this one.',
+    can_rebind: true,
+    hotkey_options: ['Alt+O', 'Alt+T', 'Alt+W', 'Ctrl+Shift+O', 'Ctrl+Alt+O', 'F8', 'F9', 'F10'],
+  }
+
+  it('rebinds the Windows overlay key from Settings', async () => {
+    backend.overlayStatus.mockResolvedValue(windowsStatus)
+    backend.setOverlayHotkey.mockImplementation(async (hotkey: string) => ({ ...windowsStatus, shortcut: hotkey }))
+    await openSettings()
+
+    const select = await screen.findByRole('combobox', { name: 'Overlay key' })
+    expect(select).toHaveValue('Alt+O')
+    expect(within(select).getAllByRole('option').map(option => option.textContent)).toEqual(windowsStatus.hotkey_options)
+
+    await userEvent.selectOptions(select, 'F8')
+    expect(backend.setOverlayHotkey).toHaveBeenCalledWith('F8')
+    await waitFor(() => expect(within(backgroundSetting()).getByText('F8', { selector: 'b' })).toBeInTheDocument())
+    expect(screen.getByRole('combobox', { name: 'Overlay key' })).toHaveValue('F8')
+    expect(within(backgroundSetting()).queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('keeps the old overlay key and says why when another app holds the new one', async () => {
+    backend.overlayStatus.mockResolvedValue(windowsStatus)
+    backend.setOverlayHotkey.mockRejectedValue('F9 could not be registered (another app may use it): HotKey already registered')
+    await openSettings()
+
+    const select = await screen.findByRole('combobox', { name: 'Overlay key' })
+    await userEvent.selectOptions(select, 'F9')
+
+    expect(backend.setOverlayHotkey).toHaveBeenCalledWith('F9')
+    expect(await within(backgroundSetting()).findByRole('status')).toHaveTextContent('Could not use F9: F9 could not be registered (another app may use it)')
+    expect(select).toHaveValue('Alt+O')
+    expect(select).toBeEnabled()
+    expect(within(backgroundSetting()).getByText('Alt+O', { selector: 'b' })).toBeInTheDocument()
+  })
+
+  it('leaves the Linux overlay key to the desktop', async () => {
+    backend.overlayStatus.mockResolvedValue({
+      shortcut: 'Alt+O',
+      problem: null,
+      autostart: false,
+      rebind_hint: 'Change the key in System Settings → Keyboard → Shortcuts → TennoScope Local.',
+      can_rebind: false,
+      hotkey_options: [],
+    })
+    await openSettings()
+
+    expect(await within(backgroundSetting()).findByText('Alt+O', { selector: 'b' })).toBeInTheDocument()
+    expect(within(backgroundSetting()).getByText(/System Settings → Keyboard → Shortcuts/)).toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Overlay key' })).not.toBeInTheDocument()
+    expect(backend.setOverlayHotkey).not.toHaveBeenCalled()
   })
 
   it('keeps the switch usable and says so when the setting cannot be read', async () => {
