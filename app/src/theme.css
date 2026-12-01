@@ -226,16 +226,16 @@ select {
 .foundry-card [class*="badge"], .foundry-card [class*="tag"], .foundry-badges > * { border-radius: 5px; }
 .display-switch, .display-track { border-radius: 999px; }
 
-/* Dedicated Timers & Weekly page. */
-.timers-page { display: grid; gap: 1rem; align-content: start; }
+/* World Timers, Fissures, Weekly & Notifications pages. */
+.timers-page { display: grid; gap: 1.2rem; align-content: start; }
 .timers-header {
   display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: .9rem;
 }
 .timers-header .mark-head { margin-bottom: 0; }
-.timers-sections { display: grid; gap: 1.1rem; }
-.timers-top-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; }
-.timers-block { display: grid; gap: .55rem; align-content: start; }
-.timers-tabs { display: inline-grid; grid-auto-flow: column; gap: .3rem; padding: .25rem; background: var(--touchstone); border: 1px solid var(--rule); border-radius: var(--radius-sm); }
+.timers-sections { display: grid; gap: 1.25rem; }
+.timers-top-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: stretch; }
+.timers-block { display: grid; gap: .65rem; align-content: start; }
+.timers-tabs { display: inline-grid; grid-auto-flow: column; justify-self: start; gap: .3rem; padding: .25rem; background: var(--touchstone); border: 1px solid var(--rule); border-radius: var(--radius-sm); }
 .timers-tabs button {
   padding: .45rem .85rem; border: 1px solid transparent; border-radius: var(--radius-sm); background: none;
   color: var(--platinum-dim); font-size: .86rem; font-weight: 500; cursor: pointer; white-space: nowrap;
@@ -243,35 +243,35 @@ select {
 .timers-tabs button:hover { background: var(--card); color: var(--platinum); }
 .timers-tabs button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-bright); color: #fff; }
 .timers-tabs.small { justify-self: start; }
-.timers-tabs.small button { font-size: .8rem; padding: .35rem .65rem; }
-.timers-head { margin: .3rem 0 0; font-size: .8rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--platinum-deep); }
-.timers-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .6rem; }
-.timers-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr)); gap: .6rem; }
-.fissures-grid { grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); }
+.timers-tabs.small button { font-size: .82rem; padding: .35rem .7rem; }
+.timers-head { margin: 0; font-size: .78rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--platinum-deep); }
+.timers-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .65rem; }
+.timers-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .75rem; }
+.fissures-grid { grid-template-columns: repeat(auto-fill, minmax(21rem, 1fr)); gap: .65rem; }
 .timer-card {
-  display: grid; gap: .15rem; align-content: start; padding: .65rem .8rem;
+  display: grid; gap: .2rem; align-content: start; padding: .85rem 1rem;
   background: var(--card); border: 1px solid var(--rule); border-radius: var(--radius-sm);
 }
-.timer-card b { font-size: .9rem; font-weight: 600; color: var(--platinum); }
-.timer-card small { font-size: .78rem; color: var(--platinum-deep); }
-.timer-card .arby-tier { width: 1.2rem; height: 1.2rem; margin-left: .3rem; font-size: .72rem; font-style: normal; vertical-align: middle; }
-.timer-left { font-size: .84rem; font-weight: 500; color: var(--platinum); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.cycle-row { display: flex; justify-content: space-between; align-items: baseline; margin-top: .35rem; }
-.cycle-state { font-size: .84rem; color: var(--platinum-dim); }
+.timer-card b { font-size: .95rem; font-weight: 600; color: var(--platinum); }
+.timer-card small { font-size: .8rem; color: var(--platinum-deep); }
+.timer-card .arby-tier { width: 1.25rem; height: 1.25rem; margin-left: .3rem; font-size: .74rem; font-style: normal; vertical-align: middle; }
+.timer-left { font-size: .88rem; font-weight: 600; color: var(--platinum); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cycle-row { display: flex; justify-content: space-between; align-items: baseline; margin-top: .45rem; padding-top: .4rem; border-top: 1px solid var(--rule); }
+.cycle-state { font-size: .88rem; font-weight: 600; color: var(--platinum-dim); }
 .cycle-day .cycle-state, .cycle-warm .cycle-state, .cycle-fass .cycle-state { color: var(--gold); }
 .cycle-night .cycle-state, .cycle-cold .cycle-state, .cycle-vome .cycle-state { color: #8fb4ff; }
-.timer-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
+.timer-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
 .timer-list li {
-  display: flex; align-items: center; gap: .6rem; padding: .55rem .75rem;
+  display: flex; align-items: center; gap: .75rem; padding: .7rem .9rem;
   background: var(--card); border: 1px solid var(--rule); border-radius: var(--radius-sm);
 }
-.timer-list li > span:nth-last-child(2) { flex: 1; min-width: 0; display: grid; }
-.timer-list li b { font-size: .86rem; font-weight: 600; color: var(--platinum); }
-.timer-list li small { font-size: .76rem; color: var(--platinum-deep); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fissure-tier { flex: none; width: 4.4rem; padding: .15rem 0; border-radius: 5px; text-align: center; font-size: .75rem; font-weight: 600; background: var(--well); color: var(--platinum-dim); }
+.timer-list li > span:not(.fissure-tier):not(.timer-left):not(.sortie-step) { flex: 1; min-width: 0; display: grid; gap: .12rem; }
+.timer-list li b { font-size: .9rem; font-weight: 600; color: var(--platinum); }
+.timer-list li small { font-size: .8rem; color: var(--platinum-deep); }
+.fissure-tier { flex: none; width: 4.8rem; padding: .25rem 0; border-radius: 5px; text-align: center; font-size: .78rem; font-weight: 600; background: var(--well); color: var(--platinum-dim); }
 .fissure-tier.tier-lith { color: #c9a27a; } .fissure-tier.tier-meso { color: #9ec3e6; } .fissure-tier.tier-neo { color: #d6d6d6; }
 .fissure-tier.tier-axi { color: var(--gold); } .fissure-tier.tier-requiem { color: #e07a7a; } .fissure-tier.tier-omnia { color: #b796ff; }
-.timers-note { margin: 0; font-size: .76rem; color: var(--platinum-deep); }
+.timers-note { margin: 0; font-size: .8rem; color: var(--platinum-deep); }
 @media (max-width: 900px) { .timers-top-grid { grid-template-columns: minmax(0, 1fr); } }
 
 /* Sidebar entries with sub-pages: a chevron, and the sub-pages listed under it when open. */

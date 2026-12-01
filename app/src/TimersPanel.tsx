@@ -35,7 +35,7 @@ interface Props {
 const HEADING: Record<WorldSubView, { title: string; subtitle: string }> = {
   timers: {
     title: 'World timers',
-    subtitle: "Open-world cycles, resets, Baro Ki'Teer stock, Sortie, Archon Hunt, alerts and invasions.",
+    subtitle: "Open-world cycles, traders, resets, Sortie, Archon Hunt, alerts and invasions.",
   },
   fissures: {
     title: 'Void fissures',
@@ -43,7 +43,7 @@ const HEADING: Record<WorldSubView, { title: string; subtitle: string }> = {
   },
   weekly: {
     title: 'Weekly checklist',
-    subtitle: 'Auto-synced weekly chores, optional vendor checklist, and live Nightwave acts.',
+    subtitle: 'Auto-synced weekly chores, customizable vendor list, and live Nightwave acts.',
   },
 }
 
@@ -165,13 +165,25 @@ export default function TimersPanel({ view, syncedAt = null, onOpenNotifications
     {world && tab === 'timers' && showStock && baro && <BaroStockPanel trader={baro} onClose={() => setBaroOpen(false)} />}
 
     {world && tab === 'timers' && !showStock && <div className="timers-sections">
-      <div className="timers-top-grid">
-        <div className="timers-block">
+      <div className="timers-block">
+        <h3 className="timers-head">World cycles</h3>
+        <div className="timers-grid">
+          {cycles.map(cycle => <div key={cycle.place} className={`timer-card cycle cycle-${cycle.state.toLowerCase()}`}>
+            <b>{cycle.place}</b>
+            <small>{cycle.detail}</small>
+            <span className="cycle-row"><span className="cycle-state">{cycle.state}</span><span className="timer-left">{countdown(cycle.ends - now)}</span></span>
+          </div>)}
+        </div>
+      </div>
+
+      <div className="world-bento">
+        <div className="world-panel">
           <h3 className="timers-head">Traders</h3>
-          <div className="timers-pair">
+          <div className="timers-block">
             {world.varzia && world.varzia.leaves > now && <div className="timer-card">
               <b>Prime Resurgence</b>
-              <small>{world.varzia.name}, ends in {countdown(world.varzia.leaves - now)}</small>
+              <small>{world.varzia.name}</small>
+              <span className="timer-left">Ends in {countdown(world.varzia.leaves - now)}</span>
             </div>}
             {baro && (stock.length > 0
               ? <button type="button" className="timer-card baro-card" onClick={() => setBaroOpen(true)}>
@@ -186,9 +198,12 @@ export default function TimersPanel({ view, syncedAt = null, onOpenNotifications
                   : `Here until ${countdown(baro.leaves - now)}, ${baro.location}`}</small>
               </div>)}
           </div>
-          {(current || next) && <>
-            <h3 className="timers-head">Arbitrations</h3>
-            <div className="timers-pair">
+        </div>
+
+        <div className="world-panel">
+          <h3 className="timers-head">Arbitrations</h3>
+          {current || next
+            ? <div className="timers-block">
               {current && <div className="timer-card">
                 <small>Current {current.tier && <em className={`arby-tier tier-${current.tier.toLowerCase()}`}>{current.tier}</em>}</small>
                 <b>{current.mission}</b>
@@ -202,10 +217,10 @@ export default function TimersPanel({ view, syncedAt = null, onOpenNotifications
                 <span className="timer-left">in {countdown(next.start - now)}</span>
               </div>}
             </div>
-          </>}
+            : <p className="timers-note">No arbitration schedule loaded.</p>}
         </div>
 
-        <div className="timers-block">
+        <div className="world-panel">
           <h3 className="timers-head">Resets</h3>
           <ul className="timer-list">
             {world.resets.filter(reset => reset.ends > now).map(reset => <li key={reset.name}>
@@ -216,7 +231,7 @@ export default function TimersPanel({ view, syncedAt = null, onOpenNotifications
         </div>
       </div>
 
-      {alerts.length > 0 && <div className="timers-block">
+      {alerts.length > 0 && <div className="world-panel">
         <h3 className="timers-head">Active alerts</h3>
         <ul className="timer-list">
           {alerts.map(alert => <li key={alert.id} className="invasion-notable">
@@ -229,35 +244,32 @@ export default function TimersPanel({ view, syncedAt = null, onOpenNotifications
         </ul>
       </div>}
 
-      <div className="timers-block">
-        <h3 className="timers-head">World cycles</h3>
-        <div className="timers-grid">
-          {cycles.map(cycle => <div key={cycle.place} className={`timer-card cycle cycle-${cycle.state.toLowerCase()}`}>
-            <b>{cycle.place}</b>
-            <small>{cycle.detail}</small>
-            <span className="cycle-row"><span className="cycle-state">{cycle.state}</span><span className="timer-left">{countdown(cycle.ends - now)}</span></span>
-          </div>)}
-        </div>
-      </div>
-
       {(world.sortie || world.archon_hunt) && <div className="timers-top-grid">
-        {world.sortie && <div className="timers-block">
-          <h3 className="timers-head">Sortie · {world.sortie.boss}</h3>
+        {world.sortie && <div className="world-panel">
+          <div className="world-panel-head">
+            <h3 className="timers-head">Sortie · {world.sortie.boss}</h3>
+            {world.sortie.ends > now && <small>{countdown(world.sortie.ends - now)}</small>}
+          </div>
           <ol className="timer-list sortie-list">
             {world.sortie.missions.map((m, index) => <li key={`${m.node}-${index}`}>
+              <span className="sortie-step">{index + 1}</span>
               <span>
-                <b>{index + 1}. {m.mission}</b>
+                <b>{m.mission}</b>
                 <small>{m.node}{m.modifier ? ` · ${m.modifier}` : ''}</small>
               </span>
             </li>)}
           </ol>
         </div>}
-        {world.archon_hunt && <div className="timers-block">
-          <h3 className="timers-head">Archon Hunt · {world.archon_hunt.boss}</h3>
+        {world.archon_hunt && <div className="world-panel">
+          <div className="world-panel-head">
+            <h3 className="timers-head">Archon Hunt · {world.archon_hunt.boss}</h3>
+            {world.archon_hunt.ends > now && <small>{countdown(world.archon_hunt.ends - now)}</small>}
+          </div>
           <ol className="timer-list sortie-list">
             {world.archon_hunt.missions.map((m, index) => <li key={`${m.node}-${index}`}>
+              <span className="sortie-step">{index + 1}</span>
               <span>
-                <b>{index + 1}. {m.mission}</b>
+                <b>{m.mission}</b>
                 <small>{m.node}</small>
               </span>
             </li>)}
@@ -265,18 +277,24 @@ export default function TimersPanel({ view, syncedAt = null, onOpenNotifications
         </div>}
       </div>}
 
-      {invasions.length > 0 && <div className="timers-block">
-        <h3 className="timers-head">Invasions</h3>
+      {invasions.length > 0 && <div className="world-panel">
+        <div className="world-panel-head">
+          <h3 className="timers-head">Invasions</h3>
+          <small>{invasions.length} active</small>
+        </div>
         <ul className="timer-list invasions-grid">
-          {invasions.map(inv => <li key={inv.id} className={inv.notable ? 'invasion-notable' : undefined}>
-            <span>
-              <b>
-                {[inv.attacker_reward, inv.defender_reward].filter(Boolean).join(' vs ')}
-                {inv.notable && <em className="nw-tag elite">Notable</em>}
-              </b>
-              <small>{inv.node} · {inv.vs_infestation ? `${inv.defending_faction} vs Infestation` : `${inv.attacking_faction} vs ${inv.defending_faction}`}</small>
-            </span>
-            <span className="timer-left">{Math.round(inv.completion)}%</span>
+          {invasions.map(inv => <li key={inv.id} className={`invasion-card${inv.notable ? ' invasion-notable' : ''}`}>
+            <div className="invasion-top">
+              <span>
+                <b>
+                  {[inv.attacker_reward, inv.defender_reward].filter(Boolean).join(' vs ')}
+                  {inv.notable && <em className="nw-tag elite">Notable</em>}
+                </b>
+                <small>{inv.node} · {inv.vs_infestation ? `${inv.defending_faction} vs Infestation` : `${inv.attacking_faction} vs ${inv.defending_faction}`}</small>
+              </span>
+              <span className="timer-left">{Math.round(inv.completion)}%</span>
+            </div>
+            <div className="invasion-bar"><span style={{ width: `${Math.max(2, Math.min(100, inv.completion))}%` }}/></div>
           </li>)}
         </ul>
       </div>}
@@ -284,26 +302,29 @@ export default function TimersPanel({ view, syncedAt = null, onOpenNotifications
 
     {world && tab === 'fissures' && <div className="timers-block">
       <div className="fissures-toolbar">
-        <div className="timers-tabs small" role="group" aria-label="Fissure type">
-          {([['normal', 'Normal'], ['steel', 'Steel Path'], ['storm', 'Void Storms']] as const).map(([value, label]) =>
-            <button type="button" key={value} aria-pressed={kind === value} onClick={() => setKind(value)}>{label}</button>)}
-        </div>
-        <div className="timers-tabs small" role="group" aria-label="Fissure tier">
-          {(['All', ...FISSURE_TIERS] as const).map(tier =>
-            <button type="button" key={tier} aria-pressed={tierFilter === tier} onClick={() => setTierFilter(tier)}>{tier}</button>)}
+        <div className="fissures-filter-row">
+          <div className="timers-tabs small" role="group" aria-label="Fissure type">
+            {([['normal', 'Normal'], ['steel', 'Steel Path'], ['storm', 'Void Storms']] as const).map(([value, label]) =>
+              <button type="button" key={value} aria-pressed={kind === value} onClick={() => setKind(value)}>{label}</button>)}
+          </div>
+          <div className="timers-tabs small" role="group" aria-label="Fissure tier">
+            {(['All', ...FISSURE_TIERS] as const).map(tier =>
+              <button type="button" key={tier} aria-pressed={tierFilter === tier} onClick={() => setTierFilter(tier)}>{tier}</button>)}
+          </div>
+          <span className="fissures-count">{fissures.length} {fissures.length === 1 ? 'fissure' : 'fissures'}</span>
         </div>
         <div className="fissures-search-row">
           <input
             type="search"
             value={fissureSearch}
             onChange={event => setFissureSearch(event.target.value)}
-            placeholder="Filter by planet, node, or enemy (e.g. Kuva, Zariman)"
+            placeholder="Filter by planet, node, or enemy (e.g. Kuva, Zariman, Lua)"
             aria-label="Filter fissures"
           />
           <select value={effectiveMission} onChange={event => setMissionFilter(event.target.value)} aria-label="Mission type">
             {fissureMissions.map(m => <option key={m} value={m}>{m === 'All' ? 'All missions' : m}</option>)}
           </select>
-          {canWatchFilter && <button type="button" className="weekly-reset" onClick={watchCurrentFilter}>+ Notify for this filter</button>}
+          {canWatchFilter && <button type="button" className="stamp" onClick={watchCurrentFilter}><span>+ Notify for this filter</span></button>}
         </div>
       </div>
       <ul className="timer-list fissures-grid">

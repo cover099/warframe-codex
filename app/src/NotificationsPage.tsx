@@ -37,6 +37,28 @@ function makeRuleId(): string {
   return `rule-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
 }
 
+function ToggleRow({
+  title,
+  detail,
+  on,
+  onToggle,
+}: {
+  title: string
+  detail: string
+  on: boolean
+  onToggle: () => void
+}) {
+  return <li className="notify-row">
+    <span>
+      <b>{title}</b>
+      <small>{detail}</small>
+    </span>
+    <button type="button" className="notify-pill" aria-pressed={on} onClick={onToggle}>
+      {on ? 'On' : 'Off'}
+    </button>
+  </li>
+}
+
 /** Unified Notifications hub: whispers, world events, fissure rules, and arbitration alerts. */
 export default function NotificationsPage() {
   const [worldAlerts, saveWorldAlerts] = useWorldAlertSettings()
@@ -161,141 +183,133 @@ export default function NotificationsPage() {
   const arbyMatches = upcomingArbys.filter(arby => arby.start > now && wanted(arbySettings, arby)).slice(0, 8)
 
   return <section className="page world-alerts" aria-labelledby="notifications-title">
-    <div className="mark-head">
-      <h1 id="notifications-title" className="mark">Notifications</h1>
-      <p className="prose">Desktop alerts run in the background while Warframe Codex is open, even when minimized to the tray.</p>
-    </div>
-
-    <div className="af-tiles">
-      <button type="button" className={chatNotify ? 'af-tile af-pick current' : 'af-tile af-pick'} aria-pressed={chatNotify} onClick={toggleChatNotify}>
-        <small>In-game whispers</small>
-        <b>{chatNotify ? 'On' : 'Off'}</b>
-        <small>Notify on new whisper tab</small>
-      </button>
-      <button type="button" className={chatSound ? 'af-tile af-pick current' : 'af-tile af-pick'} aria-pressed={chatSound} onClick={toggleChatSound}>
-        <small>Whisper sound</small>
-        <b>{chatSound ? 'On' : 'Off'}</b>
-        <small>Play chime on whispers</small>
-      </button>
-      <button type="button" className={worldAlerts.baro ? 'af-tile af-pick current' : 'af-tile af-pick'} aria-pressed={worldAlerts.baro} onClick={() => saveWorldAlerts({ ...worldAlerts, baro: !worldAlerts.baro })}>
-        <small>Baro Ki&apos;Teer</small>
-        <b>{worldAlerts.baro ? 'On' : 'Off'}</b>
-        <small>Notify when Baro arrives</small>
-      </button>
-      <button type="button" className={worldAlerts.alerts ? 'af-tile af-pick current' : 'af-tile af-pick'} aria-pressed={worldAlerts.alerts} onClick={() => saveWorldAlerts({ ...worldAlerts, alerts: !worldAlerts.alerts })}>
-        <small>Special alerts</small>
-        <b>{worldAlerts.alerts ? 'On' : 'Off'}</b>
-        <small>Gift of the Lotus &amp; alerts</small>
-      </button>
-      <button type="button" className={worldAlerts.notableInvasions ? 'af-tile af-pick current' : 'af-tile af-pick'} aria-pressed={worldAlerts.notableInvasions} onClick={() => saveWorldAlerts({ ...worldAlerts, notableInvasions: !worldAlerts.notableInvasions })}>
-        <small>Notable invasions</small>
-        <b>{worldAlerts.notableInvasions ? 'On' : 'Off'}</b>
-        <small>Catalyst, Reactor, Forma, Exilus</small>
-      </button>
-      <button type="button" className={worldAlerts.fissuresEnabled ? 'af-tile af-pick current' : 'af-tile af-pick'} aria-pressed={worldAlerts.fissuresEnabled} onClick={() => saveWorldAlerts({ ...worldAlerts, fissuresEnabled: !worldAlerts.fissuresEnabled })}>
-        <small>Fissure alerts</small>
-        <b>{worldAlerts.fissuresEnabled ? 'On' : 'Off'}</b>
-        <small>{enabledRules.length} active {enabledRules.length === 1 ? 'rule' : 'rules'}</small>
-      </button>
-      <button type="button" className={arbySettings.enabled ? 'af-tile af-pick current' : 'af-tile af-pick'} aria-pressed={arbySettings.enabled} onClick={() => saveArbySettings({ ...arbySettings, enabled: !arbySettings.enabled })}>
-        <small>Arbitration alerts</small>
-        <b>{arbySettings.enabled ? 'On' : 'Off'}</b>
-        <small>{arbySettings.tiers.length ? `Tiers ${arbySettings.tiers.join('/')}` : 'No tiers'}{arbySettings.favourites.length ? ` · ${arbySettings.favourites.length} ★` : ''}</small>
-      </button>
-      <button type="button" className="af-tile af-pick" onClick={() => { void notifyDesktop('Warframe Codex', 'Notifications and whisper chime are working.', chatSound).catch(() => {}) }}>
-        <small>Check it works</small>
-        <b>Test</b>
-        <small>Send notification{chatSound ? ' + chime' : ''}</small>
+    <div className="notify-header">
+      <div className="mark-head">
+        <h1 id="notifications-title" className="mark">Notifications</h1>
+        <p className="prose">Desktop alerts run in the background while Warframe Codex is open, even when minimized to the tray.</p>
+      </div>
+      <button type="button" className="stamp" onClick={() => { void notifyDesktop('Warframe Codex', 'Notifications and whisper chime are working.', chatSound).catch(() => {}) }}>
+        <span>Test notification{chatSound ? ' + chime' : ''}</span>
       </button>
     </div>
 
-    <div className="timers-tabs" role="group" aria-label="Notification rules">
-      <button type="button" aria-pressed={section === 'fissures'} onClick={() => setSection('fissures')}>
-        Fissure rules{enabledRules.length > 0 && <span className="weekly-badge">{` ${enabledRules.length}`}</span>}
-      </button>
-      <button type="button" aria-pressed={section === 'arbitrations'} onClick={() => setSection('arbitrations')}>
-        Arbitration alerts{arbySettings.enabled && <span className="weekly-badge"> On</span>}
-      </button>
-    </div>
-
-    {section === 'fissures' && <>
-      <div className="timers-block">
-        <h2 className="timers-head">Fissure alert rules</h2>
-        <p className="prose">Pick a preset or build your own rule — for example, Steel Path Omnia Void Cascade or any Kuva Disruption fissure.</p>
-
-        <div className="fissure-presets" aria-label="Quick fissure presets">
-          {FISSURE_PRESETS.map(preset => <button
-            key={preset.label}
-            type="button"
-            className="weekly-reset"
-            onClick={() => addPreset(preset)}
-          >+ {preset.label}</button>)}
-        </div>
-
-        <div className="fissure-rule-builder">
-          <label>
-            <span>Mode</span>
-            <select value={mode} onChange={event => setMode(event.target.value as FissureMode)} aria-label="Fissure mode">
-              <option value="any">Any mode</option>
-              <option value="normal">Normal</option>
-              <option value="steel">Steel Path</option>
-              <option value="storm">Void Storms</option>
-            </select>
-          </label>
-          <label>
-            <span>Tier</span>
-            <select value={tier} onChange={event => setTier(event.target.value)} aria-label="Fissure tier">
-              <option value="any">Any tier</option>
-              {FISSURE_TIERS.map(t => <option key={t} value={t}>{t}</option>)}
-            </select>
-          </label>
-          <label>
-            <span>Mission</span>
-            <select value={mission} onChange={event => setMission(event.target.value)} aria-label="Fissure mission">
-              <option value="any">Any mission</option>
-              {FISSURE_MISSIONS.map(m => <option key={m} value={m}>{m}</option>)}
-            </select>
-          </label>
-          <label>
-            <span>Planet / node filter</span>
-            <input
-              type="text"
-              value={nodeQuery}
-              onChange={event => setNodeQuery(event.target.value)}
-              placeholder="e.g. Kuva, Zariman, Lua"
-              aria-label="Planet or node filter"
-            />
-          </label>
-          <button type="button" className="stamp" onClick={addCustomRule}><span>Add rule</span></button>
-        </div>
-
-        {worldAlerts.fissureRules.length === 0
-          ? <p className="timers-note">No fissure alert rules yet. Click a preset above or add a custom rule.</p>
-          : <ul className="weekly-list">
-            {worldAlerts.fissureRules.map(rule => {
-              const liveMatches = liveFissures.filter(f => matchesFissureRule(rule, f)).length
-              return <li key={rule.id} className={rule.enabled ? undefined : 'done'}>
-                <label>
-                  <input type="checkbox" checked={rule.enabled} onChange={() => toggleRule(rule.id)} />
-                  <span>
-                    <b>{formatRuleSummary(rule)}</b>
-                    <small>
-                      {rule.mode === 'any' ? 'Any mode' : rule.mode === 'steel' ? 'Steel Path' : rule.mode === 'storm' ? 'Void Storms' : 'Normal'}
-                      {' · '}{rule.tier === 'any' ? 'Any tier' : rule.tier}
-                      {' · '}{rule.mission === 'any' ? 'Any mission' : rule.mission}
-                      {rule.nodeQuery ? ` · "${rule.nodeQuery}"` : ''}
-                    </small>
-                  </span>
-                </label>
-                {liveMatches > 0 && <em className="weekly-auto">{liveMatches} live</em>}
-                <button type="button" className="weekly-reset" onClick={() => removeRule(rule.id)}>Remove</button>
-              </li>
-            })}
-          </ul>}
+    <div className="notify-grid">
+      <div className="world-panel">
+        <h2 className="timers-head">In-game &amp; World alerts</h2>
+        <ul className="notify-list">
+          <ToggleRow title="In-game whispers" detail="Notify when a new whisper tab opens in Warframe" on={chatNotify} onToggle={toggleChatNotify} />
+          <ToggleRow title="Whisper chime sound" detail="Play an audio chime alongside whisper notifications" on={chatSound} onToggle={toggleChatSound} />
+          <ToggleRow title="Baro Ki'Teer arrival" detail="Notify when the Void Trader arrives at a relay" on={worldAlerts.baro} onToggle={() => saveWorldAlerts({ ...worldAlerts, baro: !worldAlerts.baro })} />
+          <ToggleRow title="Special alerts" detail="Gift of the Lotus and special limited-time alerts" on={worldAlerts.alerts} onToggle={() => saveWorldAlerts({ ...worldAlerts, alerts: !worldAlerts.alerts })} />
+          <ToggleRow title="Notable invasions" detail="Orokin Catalyst, Orokin Reactor, Forma, and Exilus invasions" on={worldAlerts.notableInvasions} onToggle={() => saveWorldAlerts({ ...worldAlerts, notableInvasions: !worldAlerts.notableInvasions })} />
+        </ul>
       </div>
 
+      <div className="world-panel">
+        <h2 className="timers-head">Activity watchers</h2>
+        <ul className="notify-list">
+          <ToggleRow
+            title="Fissure alerts"
+            detail={enabledRules.length ? `${enabledRules.length} active ${enabledRules.length === 1 ? 'rule' : 'rules'} watching live fissures` : 'Add rules below (e.g. Omnia Void Cascade, Kuva Disruption)'}
+            on={worldAlerts.fissuresEnabled}
+            onToggle={() => saveWorldAlerts({ ...worldAlerts, fissuresEnabled: !worldAlerts.fissuresEnabled })}
+          />
+          <ToggleRow
+            title="Arbitration alerts"
+            detail={`${arbySettings.tiers.length ? `Tiers ${arbySettings.tiers.join('/')}` : 'No tiers'}${arbySettings.favourites.length ? ` · ${arbySettings.favourites.length} favourite ${arbySettings.favourites.length === 1 ? 'node' : 'nodes'}` : ''} · ${arbySettings.lead === 0 ? 'at start' : `${arbySettings.lead}m before`}`}
+            on={arbySettings.enabled}
+            onToggle={() => saveArbySettings({ ...arbySettings, enabled: !arbySettings.enabled })}
+          />
+        </ul>
+        <div className="timers-tabs" role="group" aria-label="Notification rules">
+          <button type="button" aria-pressed={section === 'fissures'} onClick={() => setSection('fissures')}>
+            Fissure rules{enabledRules.length > 0 && <span className="weekly-badge">{` ${enabledRules.length}`}</span>}
+          </button>
+          <button type="button" aria-pressed={section === 'arbitrations'} onClick={() => setSection('arbitrations')}>
+            Arbitration rules
+          </button>
+        </div>
+      </div>
+    </div>
+
+    {section === 'fissures' && <div className="world-panel">
+      <div className="world-panel-head">
+        <h2 className="timers-head">Fissure alert rules</h2>
+        <small>Pick a preset or combine mode, tier, mission, and location</small>
+      </div>
+
+      <div className="fissure-presets" aria-label="Quick fissure presets">
+        {FISSURE_PRESETS.map(preset => <button
+          key={preset.label}
+          type="button"
+          className="weekly-reset"
+          onClick={() => addPreset(preset)}
+        >+ {preset.label}</button>)}
+      </div>
+
+      <div className="fissure-rule-builder">
+        <label>
+          <span>Mode</span>
+          <select value={mode} onChange={event => setMode(event.target.value as FissureMode)} aria-label="Fissure mode">
+            <option value="any">Any mode</option>
+            <option value="normal">Normal</option>
+            <option value="steel">Steel Path</option>
+            <option value="storm">Void Storms</option>
+          </select>
+        </label>
+        <label>
+          <span>Tier</span>
+          <select value={tier} onChange={event => setTier(event.target.value)} aria-label="Fissure tier">
+            <option value="any">Any tier</option>
+            {FISSURE_TIERS.map(t => <option key={t} value={t}>{t}</option>)}
+          </select>
+        </label>
+        <label>
+          <span>Mission</span>
+          <select value={mission} onChange={event => setMission(event.target.value)} aria-label="Fissure mission">
+            <option value="any">Any mission</option>
+            {FISSURE_MISSIONS.map(m => <option key={m} value={m}>{m}</option>)}
+          </select>
+        </label>
+        <label>
+          <span>Planet / node filter</span>
+          <input
+            type="text"
+            value={nodeQuery}
+            onChange={event => setNodeQuery(event.target.value)}
+            placeholder="e.g. Kuva, Zariman, Lua"
+            aria-label="Planet or node filter"
+          />
+        </label>
+        <button type="button" className="stamp" onClick={addCustomRule}><span>Add rule</span></button>
+      </div>
+
+      {worldAlerts.fissureRules.length === 0
+        ? <p className="timers-note">No fissure alert rules yet. Click a preset above or add a custom rule.</p>
+        : <ul className="weekly-list">
+          {worldAlerts.fissureRules.map(rule => {
+            const liveMatches = liveFissures.filter(f => matchesFissureRule(rule, f)).length
+            return <li key={rule.id} className={rule.enabled ? undefined : 'done'}>
+              <label>
+                <input type="checkbox" checked={rule.enabled} onChange={() => toggleRule(rule.id)} />
+                <span>
+                  <b>{formatRuleSummary(rule)}</b>
+                  <small>
+                    {rule.mode === 'any' ? 'Any mode' : rule.mode === 'steel' ? 'Steel Path' : rule.mode === 'storm' ? 'Void Storms' : 'Normal'}
+                    {' · '}{rule.tier === 'any' ? 'Any tier' : rule.tier}
+                    {' · '}{rule.mission === 'any' ? 'Any mission' : rule.mission}
+                    {rule.nodeQuery ? ` · "${rule.nodeQuery}"` : ''}
+                  </small>
+                </span>
+              </label>
+              {liveMatches > 0 && <em className="weekly-auto">{liveMatches} live</em>}
+              <button type="button" className="weekly-reset" onClick={() => removeRule(rule.id)}>Remove</button>
+            </li>
+          })}
+        </ul>}
+
       {worldAlerts.fissuresEnabled && enabledRules.length > 0 && <div className="timers-block">
-        <h2 className="timers-head">Live fissures matching your rules</h2>
+        <h3 className="timers-head">Live fissures matching your rules</h3>
         {matchingFissures.length === 0
           ? <p className="timers-note">None active right now — you&apos;ll be notified as soon as one opens.</p>
           : <ul className="timer-list fissures-grid">
@@ -312,35 +326,42 @@ export default function NotificationsPage() {
             })}
           </ul>}
       </div>}
-    </>}
+    </div>}
 
-    {section === 'arbitrations' && <div className="timers-block">
-      <div className="af-tiles">
-        <div className="af-tile"><small>Notify me</small>
-          <select value={arbySettings.lead} onChange={event => saveArbySettings({ ...arbySettings, lead: Number(event.target.value) })} aria-label="Minutes before">
-            {[0, 2, 5, 10, 15, 30].map(minutes => <option key={minutes} value={minutes}>{minutes === 0 ? 'when it starts' : `${minutes} minutes before`}</option>)}
-          </select>
-        </div>
-        <div className="af-tile"><small>Any node at these tiers</small>
-          <div className="tally" role="group" aria-label="Tiers">
-            {['S', 'A', 'B', 'C', 'D'].map(t => <button type="button" key={t} aria-pressed={arbySettings.tiers.includes(t)} onClick={() => toggleArbyTier(t)}>{t}</button>)}
+    {section === 'arbitrations' && <div className="world-panel">
+      <div className="timers-top-grid">
+        <div className="timers-block">
+          <h2 className="timers-head">Trigger settings</h2>
+          <div className="af-tiles">
+            <div className="af-tile"><small>Notify me</small>
+              <select value={arbySettings.lead} onChange={event => saveArbySettings({ ...arbySettings, lead: Number(event.target.value) })} aria-label="Minutes before">
+                {[0, 2, 5, 10, 15, 30].map(minutes => <option key={minutes} value={minutes}>{minutes === 0 ? 'when it starts' : `${minutes} minutes before`}</option>)}
+              </select>
+            </div>
+            <div className="af-tile"><small>Any node at these tiers</small>
+              <div className="tally" role="group" aria-label="Tiers">
+                {['S', 'A', 'B', 'C', 'D'].map(t => <button type="button" key={t} aria-pressed={arbySettings.tiers.includes(t)} onClick={() => toggleArbyTier(t)}>{t}</button>)}
+              </div>
+            </div>
           </div>
+        </div>
+
+        <div className="timers-block">
+          <h2 className="timers-head">Favourite nodes</h2>
+          {arbySettings.favourites.length === 0
+            ? <p className="timers-note">None yet. Star a node on the Arbitrations page.</p>
+            : <ul className="timer-list">
+              {arbySettings.favourites.map(name => <li key={name}>
+                <span><b>{name}</b></span>
+                <button type="button" className="af-star" aria-pressed="true" aria-label={`Remove ${name}`} onClick={() => saveArbySettings({ ...arbySettings, favourites: arbySettings.favourites.filter(entry => entry !== name) })}>★</button>
+              </li>)}
+            </ul>}
         </div>
       </div>
 
-      <h2 className="arby-heading">Favourite nodes</h2>
-      {arbySettings.favourites.length === 0
-        ? <p className="prose">None yet. Star a node on the Arbitrations page.</p>
-        : <ul className="timer-list">
-          {arbySettings.favourites.map(name => <li key={name}>
-            <span><b>{name}</b></span>
-            <button type="button" className="af-star" aria-pressed="true" aria-label={`Remove ${name}`} onClick={() => saveArbySettings({ ...arbySettings, favourites: arbySettings.favourites.filter(entry => entry !== name) })}>★</button>
-          </li>)}
-        </ul>}
-
-      <h2 className="arby-heading">Coming up that you&apos;d be told about</h2>
+      <h3 className="timers-head">Coming up that you&apos;d be told about</h3>
       {arbyMatches.length === 0
-        ? <p className="prose">None in the next two days.</p>
+        ? <p className="timers-note">None in the next two days.</p>
         : <ul className="arby-list">
           {arbyMatches.map(arby => <li key={arby.start}>
             <span className="arby-when">{new Date(arby.start * 1000).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</span>
