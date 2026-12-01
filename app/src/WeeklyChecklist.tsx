@@ -5,6 +5,7 @@ const WEEK = 7 * 86400
 /** 1970-01-05T00:00Z, the first Monday after the epoch: every weekly reset lands on this grid. */
 const MONDAY = 4 * 86400
 const STORAGE_PREFIX = 'tennoscope.weekly.'
+const VISIBLE_KEY = 'tennoscope.weekly-visible'
 const NIGHTWAVE_KEY = 'tennoscope.nightwave-acts'
 
 interface Chore {
@@ -13,6 +14,8 @@ interface Chore {
   detail?: string | null
   /** Runs per week for a counted chore (Netracells); absent for a single tick. */
   max?: number
+  /** Whether shown by default before the player customizes their checklist. Defaults to true. */
+  defaultEnabled?: boolean
 }
 
 interface Group { title: string; chores: Chore[] }
@@ -40,6 +43,7 @@ function weekKey(ends: number) {
 }
 
 type Done = Record<string, number>
+type VisibilityOverrides = Record<string, boolean>
 
 /**
  * The user's own ticks for a week. A key present overrides the inventory: a count above 0 is
@@ -81,6 +85,31 @@ function save(week: number, done: Done) {
   }
 }
 
+/** Per-user chore visibility overrides (`choreId -> enabled`), independent of the weekly reset. */
+function loadVisibility(): VisibilityOverrides {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(VISIBLE_KEY) ?? '{}')
+    if (!parsed || typeof parsed !== 'object') return {}
+    return Object.fromEntries(Object.entries(parsed).filter(([, value]) => typeof value === 'boolean')) as VisibilityOverrides
+  } catch {
+    return {}
+  }
+}
+
+function saveVisibility(overrides: VisibilityOverrides) {
+  try {
+    if (Object.keys(overrides).length) localStorage.setItem(VISIBLE_KEY, JSON.stringify(overrides))
+    else localStorage.removeItem(VISIBLE_KEY)
+  } catch {
+    // Storage is optional in private windows.
+  }
+}
+
+function isEnabled(chore: Chore, visibility: VisibilityOverrides) {
+  if (chore.id in visibility) return visibility[chore.id]
+  return chore.defaultEnabled !== false
+}
+
 const SEARCH_PULSES = 5
 const ARCHIMEDEA_COST = 2
 
@@ -90,7 +119,7 @@ function netracellCap(done: Done) {
   return Math.max(0, SEARCH_PULSES - spent)
 }
 
-function groups(resets: WorldReset[], baro: { location: string } | null, done: Done): Group[] {
+function allGroups(resets: WorldReset[], baro: { location: string } | null, done: Done): Group[] {
   const detail = (name: string) => resets.find(reset => reset.name === name)?.detail ?? null
   return [
     {
@@ -101,12 +130,15 @@ function groups(resets: WorldReset[], baro: { location: string } | null, done: D
         { id: 'temporal-archimedea', label: 'Temporal Archimedea', detail: '2 Search Pulses' },
         { id: 'netracells', label: 'Netracells', detail: 'Shares 5 Search Pulses with DA/TA', max: netracellCap(done) },
         { id: 'descendia-sp', label: 'Descendia (Steel Path)' },
-        { id: 'descendia', label: 'Descendia (Normal)', detail: 'Optional' },
+        { id: 'descendia', label: 'Descendia (Normal)' },
         { id: 'nightwave', label: 'Nightwave weeklies', detail: 'Weekly & Elite acts' },
         { id: 'duviri-circuit', label: 'Duviri Circuit' },
         { id: 'calendar-1999', label: '1999 Calendar' },
         { id: 'kahl', label: "Kahl's Garrison" },
         { id: 'ayatan', label: "Maroo's Ayatan Hunt" },
+        { id: 'helminth-invigoration', label: 'Helminth Invigorations', detail: '3 weekly Warframe buffs', defaultEnabled: false },
+        { id: 'clem', label: 'Help Clem', detail: "Darvo's weekly mission", defaultEnabled: false },
+        { id: 'conclave-weekly', label: 'Conclave Weeklies', detail: "Teshin's weekly Conclave challenges", defaultEnabled: false },
       ],
     },
     {
@@ -117,6 +149,16 @@ function groups(resets: WorldReset[], baro: { location: string } | null, done: D
         { id: 'bird3', label: 'Bird 3: Archon Shard' },
         { id: 'acrithis', label: 'Acrithis: Duviri wares' },
         ...baro ? [{ id: 'baro', label: "Baro Ki'Teer", detail: baro.location }] : [],
+        { id: 'yonta-kuva', label: 'Archimedean Yonta: 35k Kuva', detail: 'Chrysalith · 5 Voidplume Pinions', defaultEnabled: false },
+        { id: 'teshin-kuva', label: 'Teshin: 10k Kuva ×25', detail: '250k Kuva cap · 15 Steel Essence each', defaultEnabled: false },
+        { id: 'teshin-relics', label: 'Teshin: Relic Packs ×25', detail: '15 Steel Essence each', defaultEnabled: false },
+        { id: 'nightwave-shop', label: 'Nightwave Cred Offerings', detail: 'Weekly rotating Auras, Nitain & Kuva', defaultEnabled: false },
+        { id: 'chipper', label: "Chipper: Kahl's Stock", detail: 'Weekly Archon Mods & Garrison wares', defaultEnabled: false },
+        { id: 'ergo-glast', label: 'Ergo Glast: Tenet Melees', detail: 'Perrin Sequence · 4-day rotation', defaultEnabled: false },
+        { id: 'eleanor-coda', label: 'Eleanor: Coda Weapons', detail: 'Höllvania Mall · 4-day rotation', defaultEnabled: false },
+        { id: 'kaya-shop', label: 'Kaya: Temporal Archimedea shop', detail: 'Pix Chips & Peely Pix', defaultEnabled: false },
+        { id: 'roathe', label: 'Roathe: Descendia wares', detail: 'La Cathédrale weekly exchange', defaultEnabled: false },
+        { id: 'varzia', label: 'Varzia: Prime Resurgence', detail: "Maroo's Bazaar · Aya relics", defaultEnabled: false },
       ],
     },
   ]
@@ -181,11 +223,14 @@ interface Props {
 /**
  * Warframe's weekly chores, ticked off per reset week and cleared when the week rolls over.
  * Chores the last inventory sync proves done tick themselves; a manual tick or untick wins.
+ * Each player can customize which chores are shown via the Customize panel.
  */
 export default function WeeklyChecklist({ resets, baro, now, weeklyAuto, nightwaveActs = [], onProgress }: Props) {
   const ends = weeklyEnds(resets, now)
   const week = weekKey(ends)
   const [stored, setStored] = useState(() => ({ week, overrides: load(week) }))
+  const [visibility, setVisibility] = useState<VisibilityOverrides>(loadVisibility)
+  const [customizing, setCustomizing] = useState(false)
   const [actTicks, setActTicks] = useState<ActTicks>(() => loadActs(now))
   // A new reset week is a new list; React re-renders straight away with it.
   if (stored.week !== week) setStored({ week, overrides: load(week) })
@@ -206,8 +251,12 @@ export default function WeeklyChecklist({ resets, baro, now, weeklyAuto, nightwa
   }
   const done = clamped(merged(overrides, auto))
 
-  const sections = groups(resets, baro, done)
+  const catalog = allGroups(resets, baro, done)
+  const sections = catalog
+    .map(section => ({ ...section, chores: section.chores.filter(chore => isEnabled(chore, visibility)) }))
+    .filter(section => section.chores.length > 0)
   const chores = sections.flatMap(section => section.chores)
+  const nightwaveEnabled = chores.some(chore => chore.id === 'nightwave')
   const complete = (chore: Chore) => (done[chore.id] ?? 0) >= (chore.max ?? 1)
   const finished = chores.filter(complete).length
 
@@ -232,6 +281,18 @@ export default function WeeklyChecklist({ resets, baro, now, weeklyAuto, nightwa
     setStored({ week, overrides: next })
     save(week, next)
   }
+  const toggleVisibility = (chore: Chore, enabled: boolean) => {
+    const next = { ...visibility }
+    const def = chore.defaultEnabled !== false
+    if (enabled === def) delete next[chore.id]
+    else next[chore.id] = enabled
+    setVisibility(next)
+    saveVisibility(next)
+  }
+  const restoreDefaults = () => {
+    setVisibility({})
+    saveVisibility({})
+  }
   const toggleAct = (act: NightwaveAct, checked: boolean) => {
     const next: ActTicks = {}
     for (const [id, exp] of Object.entries(actTicks)) {
@@ -249,43 +310,89 @@ export default function WeeklyChecklist({ resets, baro, now, weeklyAuto, nightwa
     saveActs({})
   }
   const hasManual = Object.keys(overrides).length > 0 || Object.keys(actTicks).length > 0
+  const hasVisibilityOverrides = Object.keys(visibility).length > 0
 
   return <section className="weekly" aria-label="Weekly checklist">
     <div className="weekly-top">
       <span><b>{finished}/{chores.length} done</b><small>Resets in {left(ends - now)}</small></span>
-      <button type="button" className="weekly-reset" onClick={reset} disabled={!hasManual}>Reset all</button>
-    </div>
-    <div className="weekly-columns">
-      {sections.map(section => <div key={section.title} className="weekly-section">
-        <h3 className="timers-head">{section.title}</h3>
-        <ul className="weekly-list">
-          {section.chores.map(chore => {
-            const count = done[chore.id] ?? 0
-            const max = chore.max ?? 1
-            const synced = !(chore.id in overrides) && (weeklyAuto?.done?.[chore.id] ?? 0) > 0
-            const note = notes[chore.id]
-            return <li key={chore.id} className={complete(chore) ? 'done' : undefined}>
-              <label>
-                <input type="checkbox" checked={count >= max} onChange={event => set(chore.id, event.target.checked ? max : 0)} />
-                <span>
-                  <b>{chore.label}</b>
-                  {chore.detail && <small>{chore.detail}</small>}
-                  {note && <small className="weekly-note">{note}</small>}
-                </span>
-                {synced && <em className="weekly-auto" title="Detected from your last inventory sync">Synced</em>}
-              </label>
-              {chore.max && <span className="weekly-count">
-                <button type="button" aria-label={`${chore.label}: one fewer`} disabled={count === 0} onClick={() => set(chore.id, count - 1)}>−</button>
-                <span aria-label={`${chore.label} runs`}>{count}/{max}</span>
-                <button type="button" aria-label={`${chore.label}: one more`} disabled={count >= max} onClick={() => set(chore.id, count + 1)}>+</button>
-              </span>}
-            </li>
-          })}
-        </ul>
-      </div>)}
+      <span className="weekly-actions">
+        <button
+          type="button"
+          className="weekly-reset"
+          aria-expanded={customizing}
+          onClick={() => setCustomizing(open => !open)}
+        >{customizing ? 'Done customizing' : 'Customize'}</button>
+        <button type="button" className="weekly-reset" onClick={reset} disabled={!hasManual}>Reset all</button>
+      </span>
     </div>
 
-    {liveActs.length > 0 && <div className="nightwave-block" aria-label="Nightwave acts">
+    {customizing && <section className="weekly-customize" aria-label="Customize weekly checklist">
+      <div className="weekly-customize-head">
+        <span>
+          <b>Choose which weeklies to show</b>
+          <small>Saved on this device. Extra weeklies and Kuva vendors start off by default.</small>
+        </span>
+        <button type="button" className="weekly-reset" onClick={restoreDefaults} disabled={!hasVisibilityOverrides}>Restore defaults</button>
+      </div>
+      <div className="weekly-columns">
+        {catalog.map(section => <div key={section.title} className="weekly-section">
+          <h4 className="timers-head">{section.title}</h4>
+          <ul className="weekly-list">
+            {section.chores.map(chore => {
+              const shown = isEnabled(chore, visibility)
+              return <li key={chore.id}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={shown}
+                    onChange={event => toggleVisibility(chore, event.target.checked)}
+                  />
+                  <span>
+                    <b>{chore.label}</b>
+                    {chore.detail && <small>{chore.detail}</small>}
+                  </span>
+                  {chore.defaultEnabled === false && <em className="weekly-extra-tag">Extra</em>}
+                </label>
+              </li>
+            })}
+          </ul>
+        </div>)}
+      </div>
+    </section>}
+
+    {sections.length === 0
+      ? <p className="timers-note">All weeklies are hidden. Click Customize to turn some back on.</p>
+      : <div className="weekly-columns">
+        {sections.map(section => <div key={section.title} className="weekly-section">
+          <h3 className="timers-head">{section.title}</h3>
+          <ul className="weekly-list">
+            {section.chores.map(chore => {
+              const count = done[chore.id] ?? 0
+              const max = chore.max ?? 1
+              const synced = !(chore.id in overrides) && (weeklyAuto?.done?.[chore.id] ?? 0) > 0
+              const note = notes[chore.id]
+              return <li key={chore.id} className={complete(chore) ? 'done' : undefined}>
+                <label>
+                  <input type="checkbox" checked={count >= max} onChange={event => set(chore.id, event.target.checked ? max : 0)} />
+                  <span>
+                    <b>{chore.label}</b>
+                    {chore.detail && <small>{chore.detail}</small>}
+                    {note && <small className="weekly-note">{note}</small>}
+                  </span>
+                  {synced && <em className="weekly-auto" title="Detected from your last inventory sync">Synced</em>}
+                </label>
+                {chore.max && <span className="weekly-count">
+                  <button type="button" aria-label={`${chore.label}: one fewer`} disabled={count === 0} onClick={() => set(chore.id, count - 1)}>−</button>
+                  <span aria-label={`${chore.label} runs`}>{count}/{max}</span>
+                  <button type="button" aria-label={`${chore.label}: one more`} disabled={count >= max} onClick={() => set(chore.id, count + 1)}>+</button>
+                </span>}
+              </li>
+            })}
+          </ul>
+        </div>)}
+      </div>}
+
+    {nightwaveEnabled && liveActs.length > 0 && <div className="nightwave-block" aria-label="Nightwave acts">
       <div className="nightwave-head">
         <h3 className="timers-head">Nightwave acts</h3>
         <small>{weeklyActsDone}/{weeklyActs.length} weekly &amp; elite done</small>

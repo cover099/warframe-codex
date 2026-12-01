@@ -1,4 +1,5 @@
-//! Every mod in the WFCD catalogue with what maxing it costs, for the Mod Planner.
+//! Every rankable mod and arcane in the WFCD catalogue with what maxing it costs, for the Mod &
+//! Arcane Planner.
 
 use serde::Serialize;
 use serde_json::Value;
@@ -7,12 +8,14 @@ use serde_json::Value;
 pub struct ModInfo {
     pub unique_name: String,
     pub name: String,
-    /// "Warframe Mod", "Primary Mod" …
+    /// "Warframe Mod", "Primary Mod", "Warframe Arcane" …
     pub kind: String,
     pub rarity: String,
     pub max_rank: u32,
     pub image: Option<String>,
     pub tradable: bool,
+    /// True for Arcanes (ranked by fusing copies rather than spending Endo/Credits).
+    pub arcane: bool,
 }
 
 const IMAGE_BASE: &str = "https://raw.githubusercontent.com/WFCD/warframe-items/master/data/img/";
@@ -42,8 +45,8 @@ pub fn credits_for_endo(endo: u64) -> u64 {
     endo * 483 / 10
 }
 
-/// Mods that can be ranked, from the WFCD catalogue. Rivens, Focus schools and unranked oddities
-/// are left out.
+/// Mods and Arcanes that can be ranked, from the WFCD catalogue. Rivens, Focus schools and
+/// unranked oddities are left out.
 pub fn mod_catalog(bytes: &[u8]) -> Result<Vec<ModInfo>, serde_json::Error> {
     #[derive(serde::Deserialize)]
     #[serde(untagged)]
@@ -56,16 +59,38 @@ pub fn mod_catalog(bytes: &[u8]) -> Result<Vec<ModInfo>, serde_json::Error> {
     };
     let mut mods: Vec<ModInfo> = rows
         .iter()
-        .filter(|row| row.get("category").and_then(Value::as_str) == Some("Mods"))
         .filter_map(|row| {
             let field = |key: &str| row.get(key).and_then(Value::as_str);
-            let kind = field("type")?;
-            if kind.contains("Riven") || kind == "Focus Way" {
+            let category = field("category")?;
+            let arcane = match category {
+                "Mods" => false,
+                "Arcanes" => true,
+                _ => return None,
+            };
+            let kind = field("type").unwrap_or(if arcane { "Arcane" } else { "" });
+            if kind.is_empty() || kind.contains("Riven") || kind == "Focus Way" {
                 return None;
             }
-            let rarity = field("rarity")?;
-            let max_rank = u32::try_from(row.get("fusionLimit")?.as_u64()?).ok()?;
-            if max_rank == 0 || max_rank > 10 {
+            let rarity = match field("rarity") {
+                Some(rarity) => rarity,
+                None if arcane => "Common",
+                None => return None,
+            };
+            let max_rank = if arcane {
+                row.get("fusionLimit")
+                    .and_then(Value::as_u64)
+                    .and_then(|n| u32::try_from(n).ok())
+                    .or_else(|| {
+                        row.get("levelStats")
+                            .and_then(Value::as_array)
+                            .and_then(|stats| stats.len().checked_sub(1))
+                            .and_then(|n| u32::try_from(n).ok())
+                    })?
+            } else {
+                u32::try_from(row.get("fusionLimit")?.as_u64()?).ok()?
+            };
+            let rank_cap = if arcane { 5 } else { 10 };
+            if max_rank == 0 || max_rank > rank_cap {
                 return None;
             }
             Some(ModInfo {
@@ -79,6 +104,7 @@ pub fn mod_catalog(bytes: &[u8]) -> Result<Vec<ModInfo>, serde_json::Error> {
                     .get("tradable")
                     .and_then(Value::as_bool)
                     .unwrap_or(false),
+                arcane,
             })
         })
         .collect();
@@ -103,17 +129,29 @@ mod tests {
     }
 
     #[test]
-    fn keeps_rankable_mods_only() {
+    fn keeps_rankable_mods_and_arcanes_only() {
         let json = br#"[
           {"category":"Mods","type":"Warframe Mod","rarity":"Rare","fusionLimit":3,"name":"Abating Link","uniqueName":"/a","imageName":"a.jpg","tradable":true},
           {"category":"Mods","type":"Rifle Riven Mod","rarity":"Rare","fusionLimit":8,"name":"Rifle Riven","uniqueName":"/r"},
           {"category":"Mods","type":"Focus Way","rarity":"Rare","fusionLimit":3,"name":"Madurai","uniqueName":"/f"},
-          {"category":"Arcanes","type":"Arcane","rarity":"Rare","fusionLimit":5,"name":"Energize","uniqueName":"/e"}
+          {"category":"Arcanes","type":"Warframe Arcane","rarity":"Legendary","levelStats":[{},{},{},{},{},{}],"name":"Arcane Energize","uniqueName":"/e","tradable":true},
+          {"category":"Arcanes","type":"Zaw Arcane","rarity":"Rare","levelStats":[{},{},{},{}],"name":"Exodia Contagion","uniqueName":"/z","tradable":true},
+          {"category":"Arcanes","type":"Arcane","name":"Arcane Adapter","uniqueName":"/adapter"}
         ]"#;
-        let mods = mod_catalog(json).unwrap();
-        assert_eq!(mods.len(), 1);
+        let entries = mod_catalog(json).unwrap();
         assert_eq!(
-            mods[0].image.as_deref(),
+            entries
+                .iter()
+                .map(|m| (m.name.as_str(), m.max_rank, m.arcane))
+                .collect::<Vec<_>>(),
+            [
+                ("Abating Link", 3, false),
+                ("Arcane Energize", 5, true),
+                ("Exodia Contagion", 3, true),
+            ]
+        );
+        assert_eq!(
+            entries[0].image.as_deref(),
             Some("https://raw.githubusercontent.com/WFCD/warframe-items/master/data/img/a.jpg")
         );
     }

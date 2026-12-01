@@ -268,7 +268,7 @@ export interface WorldTimers {
 }
 export const getWorldTimers = () => invoke<WorldTimers>('get_world_timers')
 
-export interface ModInfo { unique_name: string; name: string; kind: string; rarity: string; max_rank: number; image: string | null; tradable: boolean }
+export interface ModInfo { unique_name: string; name: string; kind: string; rarity: string; max_rank: number; image: string | null; tradable: boolean; arcane?: boolean }
 export interface ModPlannerView { mods: ModInfo[]; endo: number | null; credits: number | null }
 export const getModPlanner = () => invoke<ModPlannerView>('get_mod_planner')
 

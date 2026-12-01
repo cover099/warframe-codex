@@ -22,6 +22,14 @@ see the difference.
 - **Live Nightwave acts viewer.** Displays current Elite Weekly, Weekly, and Daily Nightwave acts
   with standing values, descriptions, and manual per-act checkboxes (persisted until expiry and
   linked to the *Nightwave weeklies* checklist row).
+- **Arcanes in Mods & Arcanes planner.** Added all rankable Arcanes alongside Mods with category
+  filters, Rank-0 copy fusion math (21 copies for R5, 10 for R3) across mixed owned ranks, ready-to-fuse
+  status, and planned Arcane copy totals.
+- **Customizable Weekly Checklist & extra weekly vendors.** Added 13 opt-in extra weeklies (default
+  off) including weekly Kuva vendors (Archimedean Yonta 35k Kuva, Teshin 25× 10k Kuva, Teshin 25×
+  Relic Packs), Chipper, Nightwave Cred Offerings, Ergo Glast, Eleanor, Kaya, Roathe, Varzia,
+  Helminth Invigorations, Help Clem, and Conclave Weeklies, plus a per-device **Customize** panel to
+  show or hide any weekly chore. Removed the *Optional* tag from Descendia (Normal).
 - **Remember window size & market presence.** Main window size and maximized state are now saved
   across restarts, and the warframe.market *Follow in-game* presence setting persists and
   automatically reconnects on startup (staying in sync even while minimized to the tray).

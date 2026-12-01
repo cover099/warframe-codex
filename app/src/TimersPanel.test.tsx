@@ -83,6 +83,11 @@ describe('weekly checklist', () => {
     expect(checkbox('Nightwave weeklies')).toBeInTheDocument()
     expect(checkbox('Descendia \\(Steel Path\\)')).toBeInTheDocument()
     expect(checkbox('Descendia \\(Normal\\)')).toBeInTheDocument()
+    expect(screen.queryByText('Optional')).not.toBeInTheDocument()
+    // Extra weeklies and Kuva vendors start disabled until enabled in Customize.
+    expect(screen.queryByText('Archimedean Yonta: 35k Kuva')).not.toBeInTheDocument()
+    expect(screen.queryByText('Teshin: 10k Kuva ×25')).not.toBeInTheDocument()
+    expect(screen.queryByText('Help Clem')).not.toBeInTheDocument()
 
     fireEvent.click(checkbox('Archon Hunt'))
     for (let run = 0; run < 4; run++) fireEvent.click(screen.getByRole('button', { name: 'Netracells: one more' }))
@@ -393,5 +398,47 @@ describe('nightwave acts viewer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reset all' }))
     expect(checkbox('Antiquarian')).not.toBeChecked()
     expect(checkbox('Nightwave weeklies')).not.toBeChecked()
+  })
+})
+
+describe('weekly checklist customization', () => {
+  it('enables extra weeklies and disables default ones, persists across remount, and restores defaults', async () => {
+    const first = await mount(world())
+    fireEvent.click(weeklyTab())
+    expect(weeklyTab()).toHaveTextContent('Weekly 0/15')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Customize' }))
+    const panel = screen.getByRole('region', { name: 'Customize weekly checklist' })
+
+    // Extra Kuva vendor starts unchecked; turning it on adds it to the checklist.
+    const yontaToggle = within(panel).getByRole('checkbox', { name: /^Archimedean Yonta: 35k Kuva/ })
+    expect(yontaToggle).not.toBeChecked()
+    fireEvent.click(yontaToggle)
+    expect(weeklyTab()).toHaveTextContent('Weekly 0/16')
+
+    // Disable a default chore (Kahl's Garrison) and Descendia (Normal).
+    fireEvent.click(within(panel).getByRole('checkbox', { name: /^Kahl's Garrison/ }))
+    fireEvent.click(within(panel).getByRole('checkbox', { name: /^Descendia \(Normal\)/ }))
+    expect(weeklyTab()).toHaveTextContent('Weekly 0/14')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Done customizing' }))
+    expect(checkbox('Archimedean Yonta: 35k Kuva')).toBeInTheDocument()
+    expect(screen.queryByText("Kahl's Garrison")).not.toBeInTheDocument()
+    expect(screen.queryByText('Descendia (Normal)')).not.toBeInTheDocument()
+
+    // Persists across remount.
+    first.unmount()
+    await mount(world())
+    expect(weeklyTab()).toHaveTextContent('Weekly 0/14')
+    fireEvent.click(weeklyTab())
+    expect(checkbox('Archimedean Yonta: 35k Kuva')).toBeInTheDocument()
+
+    // Restore defaults brings the original 15 back and hides the extra again.
+    fireEvent.click(screen.getByRole('button', { name: 'Customize' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Restore defaults' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Done customizing' }))
+    expect(weeklyTab()).toHaveTextContent('Weekly 0/15')
+    expect(screen.queryByText('Archimedean Yonta: 35k Kuva')).not.toBeInTheDocument()
+    expect(checkbox("Kahl's Garrison")).toBeInTheDocument()
   })
 })

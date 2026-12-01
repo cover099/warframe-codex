@@ -125,7 +125,7 @@ const pageLabel: Record<Page, string> = {
   veiled: 'Veiled rivens',
   finder: 'Price lookup',
   stats: 'Stats',
-  modplanner: 'Mod upgrades',
+  modplanner: 'Mods & Arcanes',
   rivens: 'Rivens',
   sets: 'Prime sets',
   relics: 'Relics',

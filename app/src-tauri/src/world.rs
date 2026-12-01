@@ -234,6 +234,9 @@ fn weekly_auto(
         if names(&["Duviri", "Acrithis"]) {
             tick("acrithis", 1);
         }
+        if names(&["Zariman", "Yonta", "Archimedean"]) {
+            tick("yonta-kuva", 1);
+        }
         if names(&["VoidTrader", "Baro"]) {
             tick("baro", 1);
         }
@@ -252,6 +255,9 @@ fn weekly_auto(
             .any(|needle| tag.contains(needle))
         {
             tick("ayatan", 1);
+        }
+        if tag.contains("clem") {
+            tick("clem", 1);
         }
     }
 
