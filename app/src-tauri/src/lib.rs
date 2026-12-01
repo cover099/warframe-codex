@@ -1944,6 +1944,17 @@ impl AcquisitionPort for ProductionAcquisition {
             Ok(result) => {
                 rivens::save(&self.app_data, result.mastery_facts().rivens());
                 mastery_progress::save(&self.app_data, result.mastery_facts());
+                if let Some(raw) = result.raw_inventory() {
+                    let path = self.app_data.join("inventory-export.json");
+                    if let Err(error) = atomicwrites::AtomicFile::new(
+                        &path,
+                        atomicwrites::OverwriteBehavior::AllowOverwrite,
+                    )
+                    .write(|file| std::io::Write::write_all(file, raw))
+                    {
+                        log::warn!("inventory export write failed: {error}");
+                    }
+                }
                 let meta = SnapshotMeta::new(
                     observed_at,
                     "unknown".to_owned(),

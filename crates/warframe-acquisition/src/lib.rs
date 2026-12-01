@@ -609,6 +609,7 @@ pub struct AcquisitionResult {
     snapshot: InventorySnapshot,
     health: AcquisitionHealth,
     mastery_facts: MasteryFacts,
+    raw_inventory: Option<Vec<u8>>,
 }
 
 impl AcquisitionResult {
@@ -623,6 +624,7 @@ impl AcquisitionResult {
             snapshot,
             health,
             mastery_facts: MasteryFacts::default(),
+            raw_inventory: None,
         })
     }
 
@@ -631,6 +633,16 @@ impl AcquisitionResult {
     pub fn with_mastery_facts(mut self, facts: MasteryFacts) -> Self {
         self.mastery_facts = facts;
         self
+    }
+
+    /// The raw Warframe `inventory.php` JSON payload from the live fetch, if present.
+    pub fn with_raw_inventory(mut self, raw: Vec<u8>) -> Self {
+        self.raw_inventory = Some(raw);
+        self
+    }
+
+    pub fn raw_inventory(&self) -> Option<&[u8]> {
+        self.raw_inventory.as_deref()
     }
 
     pub fn mastery_facts(&self) -> &MasteryFacts {
