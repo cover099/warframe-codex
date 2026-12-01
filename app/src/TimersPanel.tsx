@@ -2,10 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getArbitrations, getWorldTimers, type Arbitration, type WorldTimers } from './backend'
 import BaroStockPanel, { type BaroTrader } from './BaroStockPanel'
 import WeeklyChecklist from './WeeklyChecklist'
-import WorldAlertsPanel from './WorldAlertsPanel'
 import {
   FISSURE_TIERS,
-  activeAlertCount,
   matchingRulesForFissure,
   useWorldAlertSettings,
 } from './worldAlerts'
@@ -22,20 +20,39 @@ function countdown(seconds: number) {
   return `${m}m ${s % 60}s`
 }
 
-type Tab = 'timers' | 'fissures' | 'weekly' | 'alerts'
+export type WorldSubView = 'timers' | 'fissures' | 'weekly'
 type FissureKind = 'normal' | 'steel' | 'storm'
 
 interface Props {
+  /** When set, shows only that focused sub-page (driven by the sidebar's World menu). */
+  view?: WorldSubView
   /** When the inventory was last synced: a new value refetches, so the weekly ticks follow it. */
   syncedAt?: number | null
+  /** Jump to the unified Notifications page (e.g. after saving a fissure watch rule). */
+  onOpenNotifications?: () => void
 }
 
-/** Dedicated World Timers, Fissures, Baro stock, Weekly Checklist, Nightwave, and Alerts page. */
-export default function TimersPanel({ syncedAt = null }: Props = {}) {
+const HEADING: Record<WorldSubView, { title: string; subtitle: string }> = {
+  timers: {
+    title: 'World timers',
+    subtitle: "Open-world cycles, resets, Baro Ki'Teer stock, Sortie, Archon Hunt, alerts and invasions.",
+  },
+  fissures: {
+    title: 'Void fissures',
+    subtitle: 'Live Normal, Steel Path, and Void Storm fissures with tier, mission, and location filters.',
+  },
+  weekly: {
+    title: 'Weekly checklist',
+    subtitle: 'Auto-synced weekly chores, optional vendor checklist, and live Nightwave acts.',
+  },
+}
+
+/** World Timers, Fissures, Baro stock, Weekly Checklist and Nightwave views. */
+export default function TimersPanel({ view, syncedAt = null, onOpenNotifications }: Props = {}) {
   const [world, setWorld] = useState<WorldTimers | null>(null)
   const [arbys, setArbys] = useState<Arbitration[]>([])
   const [error, setError] = useState<string | null>(null)
-  const [tab, setTab] = useState<Tab>('timers')
+  const [internalTab, setInternalTab] = useState<WorldSubView>('timers')
   const [kind, setKind] = useState<FissureKind>('normal')
   const [tierFilter, setTierFilter] = useState<string>('All')
   const [missionFilter, setMissionFilter] = useState<string>('All')
@@ -45,6 +62,8 @@ export default function TimersPanel({ syncedAt = null }: Props = {}) {
   const [weekly, setWeekly] = useState({ done: 0, total: 0 })
   const [alertSettings, saveAlerts] = useWorldAlertSettings()
   const onWeeklyProgress = useCallback((done: number, total: number) => setWeekly({ done, total }), [])
+
+  const tab: WorldSubView = view ?? internalTab
 
   useEffect(() => {
     let active = true
@@ -100,7 +119,6 @@ export default function TimersPanel({ syncedAt = null }: Props = {}) {
     && (effectiveMission === 'All' || fissure.mission === effectiveMission)
     && (!fissureQuery || `${fissure.node} ${fissure.mission} ${fissure.enemy} ${fissure.tier}`.toLowerCase().includes(fissureQuery)),
   )
-  const alertCount = activeAlertCount(alertSettings)
   const canWatchFilter = tierFilter !== 'All' || effectiveMission !== 'All' || fissureQuery.length > 0
 
   function watchCurrentFilter() {
@@ -119,25 +137,27 @@ export default function TimersPanel({ syncedAt = null }: Props = {}) {
         },
       ],
     })
-    setTab('alerts')
+    onOpenNotifications?.()
+  }
+
+  const head = view ? HEADING[view] : {
+    title: 'Timers & Weekly',
+    subtitle: "World cycles, resets, fissures, Baro Ki'Teer stock, weekly checklist and Nightwave acts.",
   }
 
   return <section className="page timers-page" aria-label="Timers and events">
     <div className="timers-header">
       <div className="mark-head">
-        <h1>Timers &amp; Weekly</h1>
-        <p className="prose">World cycles, resets, alerts, invasions, fissures, Baro Ki&apos;Teer stock, weekly checklist and notifications.</p>
+        <h1 className="mark">{head.title}</h1>
+        <p className="prose">{head.subtitle}</p>
       </div>
-      <div className="timers-tabs" role="group" aria-label="Panel">
-        <button type="button" aria-pressed={tab === 'timers'} onClick={() => setTab('timers')}>Timers &amp; events</button>
-        <button type="button" aria-pressed={tab === 'fissures'} onClick={() => setTab('fissures')}>Fissures</button>
-        <button type="button" aria-pressed={tab === 'weekly'} onClick={() => setTab('weekly')}>
+      {!view && <div className="timers-tabs" role="group" aria-label="Panel">
+        <button type="button" aria-pressed={tab === 'timers'} onClick={() => setInternalTab('timers')}>Timers &amp; events</button>
+        <button type="button" aria-pressed={tab === 'fissures'} onClick={() => setInternalTab('fissures')}>Fissures</button>
+        <button type="button" aria-pressed={tab === 'weekly'} onClick={() => setInternalTab('weekly')}>
           Weekly{weekly.total > 0 && <span className="weekly-badge">{` ${weekly.done}/${weekly.total}`}</span>}
         </button>
-        <button type="button" aria-pressed={tab === 'alerts'} onClick={() => setTab('alerts')}>
-          Notifications{alertCount > 0 && <span className="weekly-badge">{` ${alertCount}`}</span>}
-        </button>
-      </div>
+      </div>}
     </div>
     {error && !world && <p className="timers-note">{error}</p>}
     {!world && !error && <p className="timers-note">Loading timers…</p>}
@@ -305,9 +325,7 @@ export default function TimersPanel({ syncedAt = null }: Props = {}) {
       </ul>
     </div>}
 
-    {world && tab === 'alerts' && <WorldAlertsPanel fissures={world.fissures} now={now} />}
-
-    {/* Kept mounted so the tab's badge stays current and the list rolls over at the reset. */}
+    {/* Kept mounted so standalone badge stays current and the list rolls over at the reset. */}
     <div hidden={tab !== 'weekly'}>
       <WeeklyChecklist
         resets={world?.resets ?? []}

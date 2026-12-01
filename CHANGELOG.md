@@ -16,9 +16,11 @@ see the difference.
 
 ### Added
 
-- **Dedicated Timers & Weekly page.** Moved World Timers, Fissures, Baro Ki'Teer stock, and the
-  Weekly Checklist off the Foundry sidebar into their own full-width **Timers & Weekly** page under
-  *Progress*, giving both the Foundry and timers/checklists room to breathe.
+- **Dedicated World pages & unified Notifications hub.** Moved World Timers, Fissures, Baro
+  Ki'Teer stock, and the Weekly Checklist off the Foundry sidebar into an expandable **World**
+  section (`Timers`, `Fissures`, `Weekly`) under *Progress*, and unified all desktop alerts
+  (In-game Whispers + sound chime, Baro, Special Alerts, Notable Invasions, custom Fissure rules,
+  and Arbitration alerts) into one **Notifications** page under *Tools*.
 - **Live Nightwave acts viewer.** Displays current Elite Weekly, Weekly, and Daily Nightwave acts
   with standing values, descriptions, and manual per-act checkboxes (persisted until expiry and
   linked to the *Nightwave weeklies* checklist row).

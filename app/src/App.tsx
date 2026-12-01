@@ -60,7 +60,7 @@ import ModPlannerPage from './ModPlannerPage'
 import StatsPage from './StatsPage'
 import FarmingPage from './FarmingPage'
 import { RivenFinderPage, VeiledRivensPage } from './RivenExtras'
-import ArbyAlertsPage from './ArbyAlertsPage'
+import NotificationsPage from './NotificationsPage'
 import { useArbyAlerts } from './arbyAlerts'
 import { useWorldAlerts } from './worldAlerts'
 import FoundryPage from './FoundryPage'
@@ -71,7 +71,7 @@ import { AccessSelector } from './AccessSelector'
 import { accessMode } from './access'
 import QuickSearchModal, { type QuickSearchPage, type QuickSearchSelection } from './QuickSearchModal'
 
-type Page = 'collection' | 'mastery' | 'foundry' | 'farming' | 'timers' | 'arbys' | 'arby-alerts' | 'resources' | 'shards' | 'veiled' | 'finder' | 'stats' | 'modplanner' | 'rivens' | 'sets' | 'relics' | 'rewards' | 'orders' | 'diagnostics' | 'settings' | 'about'
+type Page = 'collection' | 'mastery' | 'foundry' | 'farming' | 'timers' | 'fissures' | 'weekly' | 'arbys' | 'notifications' | 'resources' | 'shards' | 'veiled' | 'finder' | 'stats' | 'modplanner' | 'rivens' | 'sets' | 'relics' | 'rewards' | 'orders' | 'diagnostics' | 'settings' | 'about'
 type Ownership = 'all' | 'owned' | 'mastered' | 'missing' | 'tradeable'
 type Sort = 'name-asc' | 'quantity-desc' | 'category-asc' | 'mastery-asc' | 'platinum-desc' | 'ducats-desc'
 
@@ -119,9 +119,11 @@ const pageLabel: Record<Page, string> = {
   mastery: 'Mastery',
   foundry: 'Foundry',
   farming: 'Farming list',
-  timers: 'Timers & Weekly',
+  timers: 'World timers',
+  fissures: 'Void fissures',
+  weekly: 'Weekly checklist',
   arbys: 'Arbitrations',
-  'arby-alerts': 'Alerts',
+  notifications: 'Notifications',
   resources: 'Resources',
   shards: 'Archon shards',
   veiled: 'Veiled rivens',
@@ -170,7 +172,9 @@ function Mark({ name, className = 'punch-glyph' }: { name: Page | 'refresh' | 's
     farming: <><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></>,
     stats: <><path d="M3 21h18"/><path d="M6 17v-5M11 17V8M16 17v-8M21 17V4"/></>,
     modplanner: <><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></>,
-    'arby-alerts': <></>,
+    notifications: <><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></>,
+    fissures: <></>,
+    weekly: <></>,
     shards: <></>,
     veiled: <></>,
     finder: <></>,
@@ -528,10 +532,10 @@ function App({ initialPage = 'foundry' }: { initialPage?: Page } = {}) {
   const liveState = view?.health.game_reader.state ?? 'degraded'
   const freshness = snapshotFreshness(view?.collection.snapshot, clock)
   const navGroups: { title: string | null; items: NavEntry[] }[] = [
-    { title: 'Progress', items: ['foundry', 'farming', 'mastery', 'timers'] },
+    { title: 'Progress', items: ['foundry', 'farming', 'mastery', { page: 'timers', label: 'World', subs: [['timers', 'Timers'], ['fissures', 'Fissures'], ['weekly', 'Weekly']] }] },
     { title: 'Inventory', items: ['collection', 'relics', { page: 'resources', label: 'Resources', subs: [['resources', 'Materials'], ['shards', 'Archon shards']] }, 'rewards'] },
     { title: 'Trading', items: ['sets', { page: 'rivens', label: 'Rivens', subs: [['rivens', 'Unveiled'], ['veiled', 'Veiled'], ['finder', 'Price lookup']] }, 'orders'] },
-    { title: 'Tools', items: [{ page: 'arbys', label: 'Arbitrations', subs: [['arbys', 'Schedule'], ['arby-alerts', 'Alerts']] }, 'stats', 'modplanner', 'diagnostics'] },
+    { title: 'Tools', items: ['arbys', 'notifications', 'stats', 'modplanner', 'diagnostics'] },
     { title: null, items: ['settings', 'about'] },
   ]
   const quickSearchPages: QuickSearchPage[] = navGroups.flatMap(group => {
@@ -642,9 +646,15 @@ function App({ initialPage = 'foundry' }: { initialPage?: Page } = {}) {
         }} onSell={ordersSell} onUpdate={ordersUpdate} ordersBusy={ordersBusy}/>}
         {page === 'mastery' && <MasteryPage view={view} onOpenFoundry={next => { setFoundryFocus({ ...next, nonce: Date.now() }); openPage('foundry') }}/>}
         {page === 'foundry' && <FoundryPage focus={foundryFocus}/>}
-        {page === 'timers' && <TimersPanel syncedAt={view?.collection.snapshot?.observed_at ?? null}/>}
+        {(page === 'timers' || page === 'fissures' || page === 'weekly') && (
+          <TimersPanel
+            view={page}
+            syncedAt={view?.collection.snapshot?.observed_at ?? null}
+            onOpenNotifications={() => openPage('notifications')}
+          />
+        )}
         {page === 'arbys' && <ArbysPage/>}
-        {page === 'arby-alerts' && <ArbyAlertsPage/>}
+        {page === 'notifications' && <NotificationsPage/>}
         {(page === 'resources' || page === 'shards') && <ResourcesPage view={view} tab={page} onOpenItem={path => { setFoundryFocus({ nonce: Date.now(), tab: 'all', select: path }); openPage('foundry') }}/>}
         {page === 'veiled' && <VeiledRivensPage view={view}/>}
         {page === 'finder' && <RivenFinderPage/>}
