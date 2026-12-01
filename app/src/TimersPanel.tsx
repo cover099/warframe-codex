@@ -35,7 +35,7 @@ interface Props {
 const HEADING: Record<WorldSubView, { title: string; subtitle: string }> = {
   timers: {
     title: 'World timers',
-    subtitle: "Open-world cycles, traders, resets, Sortie, Archon Hunt, alerts and invasions.",
+    subtitle: "Open-world cycles, traders, resets, void fissures, Sortie, Archon Hunt, alerts and invasions.",
   },
   fissures: {
     title: 'Void fissures',
@@ -241,6 +241,53 @@ export default function TimersPanel({ view, syncedAt = null, onOpenNotifications
             </span>
             <span className="timer-left">{countdown(alert.ends - now)}</span>
           </li>)}
+        </ul>
+      </div>}
+
+      {view === 'timers' && <div className="world-panel">
+        <div className="world-panel-head">
+          <h3 className="timers-head">Void fissures</h3>
+          <small>{fissures.length} {fissures.length === 1 ? 'fissure' : 'fissures'}</small>
+        </div>
+        <div className="fissures-filter-row">
+          <div className="timers-tabs small" role="group" aria-label="Fissure type">
+            {([['normal', 'Normal'], ['steel', 'Steel Path'], ['storm', 'Void Storms']] as const).map(([value, label]) =>
+              <button type="button" key={value} aria-pressed={kind === value} onClick={() => setKind(value)}>{label}</button>)}
+          </div>
+          <div className="timers-tabs small" role="group" aria-label="Fissure tier">
+            {(['All', ...FISSURE_TIERS] as const).map(tier =>
+              <button type="button" key={tier} aria-pressed={tierFilter === tier} onClick={() => setTierFilter(tier)}>{tier}</button>)}
+          </div>
+        </div>
+        <div className="fissures-search-row">
+          <input
+            type="search"
+            value={fissureSearch}
+            onChange={event => setFissureSearch(event.target.value)}
+            placeholder="Filter by planet, node, or enemy (e.g. Kuva, Zariman, Lua)"
+            aria-label="Filter fissures"
+          />
+          <select value={effectiveMission} onChange={event => setMissionFilter(event.target.value)} aria-label="Mission type">
+            {fissureMissions.map(m => <option key={m} value={m}>{m === 'All' ? 'All missions' : m}</option>)}
+          </select>
+          {canWatchFilter && <button type="button" className="stamp" onClick={watchCurrentFilter}><span>+ Notify for this filter</span></button>}
+        </div>
+        <ul className="timer-list fissures-grid">
+          {fissures.map(fissure => {
+            const matched = alertSettings.fissuresEnabled ? matchingRulesForFissure(alertSettings.fissureRules, fissure) : []
+            return <li key={fissure.node + fissure.tier + fissure.ends} className={matched.length > 0 ? 'invasion-notable' : undefined}>
+              <span className={`fissure-tier tier-${fissure.tier.toLowerCase()}`}>{fissure.tier}</span>
+              <span>
+                <b>
+                  {fissure.mission}
+                  {matched.length > 0 && <em className="weekly-auto">Alert</em>}
+                </b>
+                <small>{fissure.node} · {fissure.enemy}</small>
+              </span>
+              <span className="timer-left">{countdown(fissure.ends - now)}</span>
+            </li>
+          })}
+          {fissures.length === 0 && <li className="timers-note">None matching right now.</li>}
         </ul>
       </div>}
 
