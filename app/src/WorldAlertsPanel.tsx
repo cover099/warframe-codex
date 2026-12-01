@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getPreferences, notifyDesktop, setChatNotifications, type WorldFissure } from './backend'
+import { getPreferences, notifyDesktop, setChatNotifications, setChatNotificationSound, type WorldFissure } from './backend'
 import {
   FISSURE_MISSIONS,
   FISSURE_PRESETS,
@@ -32,6 +32,7 @@ function makeRuleId(): string {
 export default function WorldAlertsPanel({ fissures, now }: Props) {
   const [settings, save] = useWorldAlertSettings()
   const [chatNotify, setChatNotify] = useState(true)
+  const [chatSound, setChatSound] = useState(true)
   const [mode, setMode] = useState<FissureMode>('any')
   const [tier, setTier] = useState<string>('any')
   const [mission, setMission] = useState<string>('any')
@@ -40,7 +41,11 @@ export default function WorldAlertsPanel({ fissures, now }: Props) {
   useEffect(() => {
     let active = true
     Promise.resolve().then(getPreferences)
-      .then(prefs => { if (active && prefs?.chat_notifications !== undefined) setChatNotify(prefs.chat_notifications) })
+      .then(prefs => {
+        if (!active || !prefs) return
+        if (prefs.chat_notifications !== undefined) setChatNotify(prefs.chat_notifications)
+        if (prefs.chat_notification_sound !== undefined) setChatSound(prefs.chat_notification_sound)
+      })
       .catch(() => {})
     return () => { active = false }
   }, [])
@@ -51,6 +56,14 @@ export default function WorldAlertsPanel({ fissures, now }: Props) {
     void Promise.resolve().then(() => setChatNotifications(next))
       .then(prefs => { if (prefs?.chat_notifications !== undefined) setChatNotify(prefs.chat_notifications) })
       .catch(() => setChatNotify(!next))
+  }
+
+  function toggleChatSound() {
+    const next = !chatSound
+    setChatSound(next)
+    void Promise.resolve().then(() => setChatNotificationSound(next))
+      .then(prefs => { if (prefs?.chat_notification_sound !== undefined) setChatSound(prefs.chat_notification_sound) })
+      .catch(() => setChatSound(!next))
   }
 
   const liveFissures = fissures.filter(f => f.ends > now)
@@ -121,6 +134,11 @@ export default function WorldAlertsPanel({ fissures, now }: Props) {
         <b>{chatNotify ? 'On' : 'Off'}</b>
         <small>Notify on new whisper tab</small>
       </button>
+      <button type="button" className={chatSound ? 'af-tile af-pick current' : 'af-tile af-pick'} aria-pressed={chatSound} onClick={toggleChatSound}>
+        <small>Whisper sound</small>
+        <b>{chatSound ? 'On' : 'Off'}</b>
+        <small>Play chime on whispers</small>
+      </button>
       <button type="button" className={settings.baro ? 'af-tile af-pick current' : 'af-tile af-pick'} aria-pressed={settings.baro} onClick={() => save({ ...settings, baro: !settings.baro })}>
         <small>Baro Ki&apos;Teer</small>
         <b>{settings.baro ? 'On' : 'Off'}</b>
@@ -141,10 +159,10 @@ export default function WorldAlertsPanel({ fissures, now }: Props) {
         <b>{settings.fissuresEnabled ? 'On' : 'Off'}</b>
         <small>{enabledRules.length} active {enabledRules.length === 1 ? 'rule' : 'rules'}</small>
       </button>
-      <button type="button" className="af-tile af-pick" onClick={() => { void notifyDesktop('Warframe Codex', 'Timer notifications are working.').catch(() => {}) }}>
+      <button type="button" className="af-tile af-pick" onClick={() => { void notifyDesktop('Warframe Codex', 'Notifications and whisper chime are working.', chatSound).catch(() => {}) }}>
         <small>Check it works</small>
         <b>Test</b>
-        <small>Send a notification now</small>
+        <small>Send a notification{chatSound ? ' + chime' : ''} now</small>
       </button>
     </div>
 

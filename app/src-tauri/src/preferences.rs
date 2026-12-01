@@ -69,6 +69,9 @@ pub struct Preferences {
     /// Desktop notification when a new in-game whisper (chat tab) arrives in `EE.log`.
     #[serde(default = "default_true")]
     pub chat_notifications: bool,
+    /// Play a sound chime with in-game whisper notifications.
+    #[serde(default = "default_true")]
+    pub chat_notification_sound: bool,
 }
 
 fn default_true() -> bool {
@@ -88,6 +91,7 @@ impl Default for Preferences {
             window_size: None,
             market_presence_auto: false,
             chat_notifications: true,
+            chat_notification_sound: true,
         }
     }
 }
@@ -174,6 +178,7 @@ mod tests {
                 }),
                 market_presence_auto: true,
                 chat_notifications: false,
+                chat_notification_sound: false,
             },
         )
         .unwrap();
@@ -191,6 +196,7 @@ mod tests {
         );
         assert!(loaded.market_presence_auto);
         assert!(!loaded.chat_notifications);
+        assert!(!loaded.chat_notification_sound);
     }
 
     #[test]
@@ -228,6 +234,7 @@ mod tests {
                 window_size: None,
                 market_presence_auto: false,
                 chat_notifications: true,
+                chat_notification_sound: true,
             }
         );
         assert_eq!(

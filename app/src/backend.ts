@@ -119,11 +119,12 @@ export const setAccessMode = (accessMode: AccessMode) => invoke<SetupStatus>('se
 export const authorizeScreenCapture = () => invoke<SetupStatus>('authorize_screen_capture')
 
 /** Overlay preferences the backend owns; the overlays never read browser storage for them. */
-export interface Preferences { mastery_marks: boolean; hide_unowned_founders?: boolean; overlay_hotkey?: string; chat_notifications?: boolean }
+export interface Preferences { mastery_marks: boolean; hide_unowned_founders?: boolean; overlay_hotkey?: string; chat_notifications?: boolean; chat_notification_sound?: boolean }
 export const getPreferences = () => invoke<Preferences>('get_preferences')
 export const setMasteryMarks = (enabled: boolean) => invoke<Preferences>('set_mastery_marks', { enabled })
 export const setHideUnownedFounders = (enabled: boolean) => invoke<Preferences>('set_hide_unowned_founders', { enabled })
 export const setChatNotifications = (enabled: boolean) => invoke<Preferences>('set_chat_notifications', { enabled })
+export const setChatNotificationSound = (enabled: boolean) => invoke<Preferences>('set_chat_notification_sound', { enabled })
 
 export const marketStatus = () => invoke<AppView>('market_status')
 export const marketSignIn = (email: string, password: string) => invoke<AppView>('market_sign_in', { email, password })
@@ -287,8 +288,8 @@ export const getStats = () => invoke<DayRecord[]>('get_stats')
 export interface RivenWeapon { path: string; name: string; kind: string; image: string | null }
 export const getRivenWeapons = () => invoke<RivenWeapon[]>('get_riven_weapons')
 
-/** Show a desktop notification. */
-export const notifyDesktop = (title: string, body: string) => invoke<void>('notify_desktop', { title, body })
+/** Show a desktop notification, optionally with a chime sound. */
+export const notifyDesktop = (title: string, body: string, sound?: boolean) => invoke<void>('notify_desktop', { title, body, sound })
 
 /** `can_rebind` is Windows only: there Settings picks the key from `hotkey_options`. On Linux the
  * desktop's shortcut settings own the key, and both are false and empty. */

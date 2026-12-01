@@ -931,6 +931,29 @@ async fn set_chat_notifications(
 }
 
 #[tauri::command]
+async fn set_chat_notification_sound(
+    state: State<'_, SharedRuntime>,
+    enabled: bool,
+) -> Result<Preferences, String> {
+    let shared = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut runtime = shared
+            .lock()
+            .map_err(|_| "application state is unavailable".to_owned())?;
+        let next = Preferences {
+            chat_notification_sound: enabled,
+            ..runtime.preferences.clone()
+        };
+        preferences::save_preferences(&runtime.preferences_path, &next)
+            .map_err(|_| "chat notification sound setting could not be saved".to_owned())?;
+        runtime.preferences = next.clone();
+        Ok(next)
+    })
+    .await
+    .map_err(|_| "preferences task failed".to_owned())?
+}
+
+#[tauri::command]
 async fn set_mastery_marks(
     state: State<'_, SharedRuntime>,
     enabled: bool,
@@ -2471,6 +2494,7 @@ pub fn run() {
             get_preferences,
             set_mastery_marks,
             set_chat_notifications,
+            set_chat_notification_sound,
             set_hide_unowned_founders,
             set_access_mode,
             authorize_screen_capture,

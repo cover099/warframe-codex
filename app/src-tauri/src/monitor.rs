@@ -1448,10 +1448,15 @@ pub(crate) fn run(
         if generation.is_current() {
             let whispers = chat_log.observe_bytes(&log_bytes);
             if !whispers.is_empty() {
-                let notify_enabled = shared
+                let (notify_enabled, with_sound) = shared
                     .lock()
-                    .map(|runtime| runtime.preferences.chat_notifications)
-                    .unwrap_or(false);
+                    .map(|runtime| {
+                        (
+                            runtime.preferences.chat_notifications,
+                            runtime.preferences.chat_notification_sound,
+                        )
+                    })
+                    .unwrap_or((false, false));
                 if notify_enabled {
                     for player in whispers {
                         log::info!("monitor: in-game whisper tab opened from {player}");
@@ -1459,6 +1464,7 @@ pub(crate) fn run(
                             &app,
                             format!("Whisper from {player}"),
                             "New in-game chat message in Warframe.".to_owned(),
+                            with_sound,
                         );
                     }
                 }
