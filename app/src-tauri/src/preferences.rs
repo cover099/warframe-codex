@@ -72,6 +72,9 @@ pub struct Preferences {
     /// Play a sound chime with in-game whisper notifications.
     #[serde(default = "default_true")]
     pub chat_notification_sound: bool,
+    /// Automatically close completed warframe.market sell/buy orders when a trade finishes in-game.
+    #[serde(default = "default_true")]
+    pub auto_close_orders: bool,
 }
 
 fn default_true() -> bool {
@@ -92,6 +95,7 @@ impl Default for Preferences {
             market_presence_auto: false,
             chat_notifications: true,
             chat_notification_sound: true,
+            auto_close_orders: true,
         }
     }
 }
@@ -179,6 +183,7 @@ mod tests {
                 market_presence_auto: true,
                 chat_notifications: false,
                 chat_notification_sound: false,
+                auto_close_orders: false,
             },
         )
         .unwrap();
@@ -197,6 +202,7 @@ mod tests {
         assert!(loaded.market_presence_auto);
         assert!(!loaded.chat_notifications);
         assert!(!loaded.chat_notification_sound);
+        assert!(!loaded.auto_close_orders);
     }
 
     #[test]
@@ -235,6 +241,7 @@ mod tests {
                 market_presence_auto: false,
                 chat_notifications: true,
                 chat_notification_sound: true,
+                auto_close_orders: true,
             }
         );
         assert_eq!(

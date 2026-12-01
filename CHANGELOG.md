@@ -16,6 +16,11 @@ see the difference.
 
 ### Added
 
+- **Auto-close completed warframe.market orders on trade.** Detects in-game trades via
+  `TradesRemaining` decrements across inventory syncs and automatically closes matching visible
+  WFM sell/buy orders via `POST /v2/order/{id}/close` (marking units sold or bought and removing
+  orders once filled), with an **Auto-close on trade** toggle on the Market orders page and desktop
+  confirmation notifications.
 - **Dedicated World pages & unified Notifications hub.** Moved World Timers, Fissures, Baro
   Ki'Teer stock, and the Weekly Checklist off the Foundry sidebar into an expandable **World**
   section (`Timers`, `Weekly`) under *Progress*, and unified all desktop alerts

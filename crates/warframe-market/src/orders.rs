@@ -155,6 +155,27 @@ pub fn delete_order(
     write_outcome(response, token)
 }
 
+/// Close `quantity` units of an order, recording them as sold or bought in warframe.market's
+/// trade statistics and removing the order automatically once its remaining quantity reaches zero.
+pub fn close_order(
+    transport: &dyn MarketTransport,
+    token: &MarketToken,
+    order_id: &str,
+    quantity: u32,
+) -> Result<MarketToken, MarketError> {
+    validate_order_id(order_id)?;
+    if quantity == 0 {
+        return Err(MarketError::Rejected);
+    }
+    let response = transport.send(MarketRequest {
+        method: Method::Post,
+        url: format!("{API_V2}/order/{order_id}/close"),
+        token: Some(token.expose().to_owned()),
+        body: Some(format!("{{\"quantity\":{quantity}}}")),
+    })?;
+    write_outcome(response, token)
+}
+
 /// Lower an order to the quantity the player actually holds.
 ///
 /// Only the quantity is sent. A patch that also carried the price would silently reprice an order

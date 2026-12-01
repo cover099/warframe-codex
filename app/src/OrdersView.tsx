@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import { getOrderBook, type CollectionItem, type MarketAccount, type Presence, type ReconciledOrder, type SellerStatus } from './backend'
+import { useEffect, useRef, useState } from 'react'
+import { getOrderBook, getPreferences, setAutoCloseOrders, type CollectionItem, type MarketAccount, type Presence, type ReconciledOrder, type SellerStatus } from './backend'
 import { SellForm, type SellHandler, type UpdateHandler } from './SellForm'
 import { backingLabel, fixLabel, isFlagged, isListable, listedOrderFor, orderValue, sortOrders, statusLabel, uncountedReason } from './orders'
 import { stampReading } from './freshness'
@@ -31,7 +31,30 @@ export function OrdersView({ account, onSignIn, onLinkToken, onSignOut, onRefres
   const [undercuts, setUndercuts] = useState<Record<string, UndercutStatus>>({})
   const [checking, setChecking] = useState<{ done: number; total: number } | null>(null)
   const [onlyUndercut, setOnlyUndercut] = useState(false)
+  const [autoClose, setAutoClose] = useState(true)
   const cancelCheck = useRef(false)
+
+  useEffect(() => {
+    let active = true
+    Promise.resolve().then(getPreferences)
+      .then(prefs => {
+        if (active && prefs?.auto_close_orders !== undefined) {
+          setAutoClose(prefs.auto_close_orders)
+        }
+      })
+      .catch(() => {})
+    return () => { active = false }
+  }, [])
+
+  function toggleAutoClose() {
+    const next = !autoClose
+    setAutoClose(next)
+    void Promise.resolve().then(() => setAutoCloseOrders(next))
+      .then(prefs => {
+        if (prefs?.auto_close_orders !== undefined) setAutoClose(prefs.auto_close_orders)
+      })
+      .catch(() => setAutoClose(!next))
+  }
 
   if (account.link === 'unlinked') {
     return <UnlinkedPanel onSignIn={onSignIn} onLinkToken={onLinkToken} busy={busy} error={error} />
@@ -169,6 +192,15 @@ export function OrdersView({ account, onSignIn, onLinkToken, onSignOut, onRefres
         </button>)}
       {undercutCount > 0 && <button type="button" className={`stamp${onlyUndercut ? ' struck' : ''}`} aria-pressed={onlyUndercut} onClick={() => setOnlyUndercut(v => !v)}>
         <span>Undercut only ({undercutCount})</span>
+      </button>}
+      {!needsRelink && <button
+        type="button"
+        className={`stamp${autoClose ? ' struck' : ''}`}
+        aria-pressed={autoClose}
+        title="Automatically close completed warframe.market sell/buy orders (marking them sold or bought) when an in-game trade finishes"
+        onClick={toggleAutoClose}
+      >
+        <span>Auto-close on trade: {autoClose ? 'On' : 'Off'}</span>
       </button>}
       <button type="button" className="stamp" onClick={onSignOut} disabled={busy}>
         <span>Unlink account</span>

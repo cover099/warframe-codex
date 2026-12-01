@@ -62,6 +62,7 @@ mod reward_source;
 mod riven_watch;
 mod rivens;
 mod stats;
+pub mod trade_close;
 mod world;
 // The updater serves desktop bundles only (AppImage, NSIS); its dependency
 // is likewise absent on mobile, so everything referencing it gates together.
@@ -548,6 +549,10 @@ struct Runtime {
     live_prices: MarketPriceCache,
     market: market_account::MarketSession,
     presence: PresenceHold,
+    /// Handle for emitting UI events and desktop notifications from background syncs.
+    app_handle: Option<AppHandle>,
+    /// Snapshot retained across consecutive inventory syncs to detect completed in-game trades.
+    last_trade_baseline: Option<trade_close::TradeBaseline>,
 }
 
 fn capability_authorized(
@@ -946,6 +951,29 @@ async fn set_chat_notification_sound(
         };
         preferences::save_preferences(&runtime.preferences_path, &next)
             .map_err(|_| "chat notification sound setting could not be saved".to_owned())?;
+        runtime.preferences = next.clone();
+        Ok(next)
+    })
+    .await
+    .map_err(|_| "preferences task failed".to_owned())?
+}
+
+#[tauri::command]
+async fn set_auto_close_orders(
+    state: State<'_, SharedRuntime>,
+    enabled: bool,
+) -> Result<Preferences, String> {
+    let shared = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut runtime = shared
+            .lock()
+            .map_err(|_| "application state is unavailable".to_owned())?;
+        let next = Preferences {
+            auto_close_orders: enabled,
+            ..runtime.preferences.clone()
+        };
+        preferences::save_preferences(&runtime.preferences_path, &next)
+            .map_err(|_| "auto-close orders setting could not be saved".to_owned())?;
         runtime.preferences = next.clone();
         Ok(next)
     })
@@ -1943,15 +1971,148 @@ fn refresh_blocking(shared: &SharedRuntime) -> Result<AppView, String> {
                 .current_view()
                 .map_err(|_| "application view is unavailable".to_owned());
         }
+        // Seed the first baseline from the previously persisted collection + export so even the
+        // first sync after launch can detect a trade completed while Warframe was already open.
+        if runtime.last_trade_baseline.is_none()
+            && let Ok(collection) = runtime.core.collection_for_reconciliation()
+        {
+            let raw = fs::read(runtime.app_data.join("inventory-export.json")).ok();
+            runtime.last_trade_baseline = Some(trade_close::TradeBaseline::capture(
+                &collection,
+                raw.as_deref(),
+            ));
+        }
         runtime.app_data.clone()
     };
-    let port = ProductionAcquisition { app_data };
+    let port = ProductionAcquisition {
+        app_data: app_data.clone(),
+    };
     let outcome = port.refresh();
     let result = apply_outcome(shared, outcome);
+    let trade_transition = if result.is_ok() {
+        let raw = fs::read(app_data.join("inventory-export.json")).ok();
+        shared.lock().ok().and_then(|mut runtime| {
+            let collection = runtime.core.collection_for_reconciliation().ok()?;
+            let current = trade_close::TradeBaseline::capture(&collection, raw.as_deref());
+            let previous = runtime.last_trade_baseline.replace(current.clone());
+            let enabled = runtime.preferences.auto_close_orders;
+            previous.filter(|prev| enabled && current.trade_occurred_since(prev)).map(|prev| (prev, current))
+        })
+    } else {
+        None
+    };
     if let Ok(mut runtime) = shared.lock() {
         runtime.refresh.finish();
     }
+    if let Some((prev, curr)) = trade_transition
+        && let Some(updated_view) = auto_close_after_trade(shared, &prev, &curr)
+    {
+        return Ok(updated_view);
+    }
     result
+}
+
+/// Automatically close any linked warframe.market sell/buy orders fulfilled by the in-game trade
+/// detected between `previous` and `current`. Runs unlocked for network calls.
+fn auto_close_after_trade(
+    shared: &SharedRuntime,
+    previous: &trade_close::TradeBaseline,
+    current: &trade_close::TradeBaseline,
+) -> Option<AppView> {
+    let (pacer, token, cached_items, app_handle, with_sound) = {
+        let runtime = shared.lock().ok()?;
+        let token = runtime.market.token().ok()??;
+        (
+            runtime.live_prices.pacer(),
+            token,
+            runtime.market.cached_items(),
+            runtime.app_handle.clone(),
+            runtime.preferences.chat_notification_sound,
+        )
+    };
+    let transport = warframe_market::MarketHttp::new(pacer).ok()?;
+    let items = match cached_items {
+        Some(items) => items,
+        None => std::sync::Arc::new(warframe_market::MarketItems::fetch(&transport).ok()?),
+    };
+    let (orders, mut active_token) = match warframe_market::list_mine(&transport, &token) {
+        Ok(res) => res,
+        Err(error) => {
+            log::warn!("market: auto-close could not list orders: {error:?}");
+            return None;
+        }
+    };
+    let planned = trade_close::plan_order_closures(&orders, &items, previous, current);
+    if planned.is_empty() {
+        if let Ok(mut runtime) = shared.lock() {
+            runtime.market.set_items(items);
+            let _ = runtime.market.adopt(active_token);
+        }
+        return None;
+    }
+
+    let mut closed = Vec::new();
+    for entry in planned {
+        match warframe_market::close_order(&transport, &active_token, &entry.order_id, entry.quantity) {
+            Ok(renewed) => {
+                active_token = renewed;
+                let verb = match entry.kind {
+                    trade_close::ClosureKind::Sold => "sold",
+                    trade_close::ClosureKind::Bought => "bought",
+                };
+                log::info!(
+                    "market: auto-closed {} ({verb} x{} @ {}p)",
+                    entry.item_name,
+                    entry.quantity,
+                    entry.platinum
+                );
+                closed.push(entry);
+            }
+            Err(error) => {
+                log::warn!(
+                    "market: failed to auto-close order {} ({}): {error:?}",
+                    entry.order_id,
+                    entry.item_name
+                );
+            }
+        }
+    }
+
+    if let Ok(mut runtime) = shared.lock() {
+        runtime.market.set_items(items);
+        if !closed.is_empty() {
+            runtime.market.supersede_reads();
+        }
+        let _ = runtime.market.adopt(active_token);
+    }
+
+    if closed.is_empty() {
+        return None;
+    }
+
+    let updated_view = publish_account(shared).ok();
+    if let Some(app) = app_handle {
+        use tauri::Emitter;
+        let _ = app.emit("market-orders-auto-closed", &closed);
+        let summary = closed
+            .iter()
+            .map(|c| {
+                let verb = match c.kind {
+                    trade_close::ClosureKind::Sold => "Sold",
+                    trade_close::ClosureKind::Bought => "Bought",
+                };
+                format!("{verb} {} x{} ({}p)", c.item_name, c.quantity, c.platinum)
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        notify::send_desktop_notification(
+            &app,
+            "Trade completed — WFM updated".to_owned(),
+            summary,
+            with_sound,
+        );
+    }
+    updated_view
 }
 
 struct ProductionAcquisition {
@@ -2072,6 +2233,8 @@ fn initialize_runtime(app: &AppHandle) -> Result<SharedRuntime, Box<dyn std::err
             paths.database.clone(),
         )),
         presence: PresenceHold::default(),
+        app_handle: Some(app.clone()),
+        last_trade_baseline: None,
     })))
 }
 
@@ -2495,6 +2658,7 @@ pub fn run() {
             set_mastery_marks,
             set_chat_notifications,
             set_chat_notification_sound,
+            set_auto_close_orders,
             set_hide_unowned_founders,
             set_access_mode,
             authorize_screen_capture,
@@ -2765,6 +2929,8 @@ mod tests {
             live_prices: MarketPriceCache::new(),
             market: market_account::MarketSession::new(Box::new(MemoryStore::default())),
             presence: PresenceHold::default(),
+            app_handle: None,
+            last_trade_baseline: None,
         }))
     }
 

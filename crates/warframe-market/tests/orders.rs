@@ -2,8 +2,8 @@ mod common;
 
 use common::{FakeTransport, ok, ok_with_token, status};
 use warframe_market::{
-    MarketError, MarketToken, Method, NewSellOrder, OrderKind, create_order, delete_order,
-    list_mine, set_order_quantity, update_order,
+    MarketError, MarketToken, Method, NewSellOrder, OrderKind, close_order, create_order,
+    delete_order, list_mine, set_order_quantity, update_order,
 };
 
 const FAKE_TOKEN: &str = "eyJhbGciOiJub25lIn0.eyJzdWIiOiJ0ZXN0In0.";
@@ -395,6 +395,38 @@ fn a_listing_can_be_published_hidden() {
             .unwrap()
             .contains(r#""visible":false"#)
     );
+}
+
+#[test]
+fn close_order_posts_quantity_to_close_endpoint() {
+    let transport = FakeTransport::new(vec![ok_with_token(
+        r#"{"apiVersion":"0.25.0","data":{},"error":null}"#,
+        "renewed-token",
+    )]);
+
+    let next = close_order(&transport, &token(), "order-42", 2).expect("closed");
+    assert_eq!(next.expose(), "renewed-token");
+    assert_eq!(transport.seen().len(), 1);
+    assert_eq!(transport.seen()[0].method, Method::Post);
+    assert_eq!(
+        transport.seen()[0].url,
+        "https://api.warframe.market/v2/order/order-42/close"
+    );
+    assert_eq!(transport.seen()[0].body.as_deref(), Some(r#"{"quantity":2}"#));
+}
+
+#[test]
+fn close_order_rejects_zero_quantity_and_bad_id() {
+    let transport = FakeTransport::new(vec![]);
+    assert_eq!(
+        close_order(&transport, &token(), "order-42", 0).unwrap_err(),
+        MarketError::Rejected
+    );
+    assert_eq!(
+        close_order(&transport, &token(), "bad/id", 1).unwrap_err(),
+        MarketError::Rejected
+    );
+    assert!(transport.seen().is_empty());
 }
 
 /// Refused before a request is spent finding out, and before an id or subtype could break out of

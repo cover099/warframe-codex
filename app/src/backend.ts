@@ -119,12 +119,13 @@ export const setAccessMode = (accessMode: AccessMode) => invoke<SetupStatus>('se
 export const authorizeScreenCapture = () => invoke<SetupStatus>('authorize_screen_capture')
 
 /** Overlay preferences the backend owns; the overlays never read browser storage for them. */
-export interface Preferences { mastery_marks: boolean; hide_unowned_founders?: boolean; overlay_hotkey?: string; chat_notifications?: boolean; chat_notification_sound?: boolean }
+export interface Preferences { mastery_marks: boolean; hide_unowned_founders?: boolean; overlay_hotkey?: string; chat_notifications?: boolean; chat_notification_sound?: boolean; auto_close_orders?: boolean }
 export const getPreferences = () => invoke<Preferences>('get_preferences')
 export const setMasteryMarks = (enabled: boolean) => invoke<Preferences>('set_mastery_marks', { enabled })
 export const setHideUnownedFounders = (enabled: boolean) => invoke<Preferences>('set_hide_unowned_founders', { enabled })
 export const setChatNotifications = (enabled: boolean) => invoke<Preferences>('set_chat_notifications', { enabled })
 export const setChatNotificationSound = (enabled: boolean) => invoke<Preferences>('set_chat_notification_sound', { enabled })
+export const setAutoCloseOrders = (enabled: boolean) => invoke<Preferences>('set_auto_close_orders', { enabled })
 
 export const marketStatus = () => invoke<AppView>('market_status')
 export const marketSignIn = (email: string, password: string) => invoke<AppView>('market_sign_in', { email, password })
