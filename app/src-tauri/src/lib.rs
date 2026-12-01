@@ -33,6 +33,7 @@ use warframe_acquisition::WindowsProc as GameMemory;
 mod access;
 mod arbys;
 mod background;
+mod chat_log;
 mod foundry;
 mod kiosk_geometry;
 mod kiosk_log;
@@ -901,6 +902,29 @@ async fn get_preferences(state: State<'_, SharedRuntime>) -> Result<Preferences,
             .lock()
             .map_err(|_| "application state is unavailable".to_owned())?;
         Ok(runtime.preferences.clone())
+    })
+    .await
+    .map_err(|_| "preferences task failed".to_owned())?
+}
+
+#[tauri::command]
+async fn set_chat_notifications(
+    state: State<'_, SharedRuntime>,
+    enabled: bool,
+) -> Result<Preferences, String> {
+    let shared = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut runtime = shared
+            .lock()
+            .map_err(|_| "application state is unavailable".to_owned())?;
+        let next = Preferences {
+            chat_notifications: enabled,
+            ..runtime.preferences.clone()
+        };
+        preferences::save_preferences(&runtime.preferences_path, &next)
+            .map_err(|_| "chat notifications setting could not be saved".to_owned())?;
+        runtime.preferences = next.clone();
+        Ok(next)
     })
     .await
     .map_err(|_| "preferences task failed".to_owned())?
@@ -2446,6 +2470,7 @@ pub fn run() {
             get_setup_status,
             get_preferences,
             set_mastery_marks,
+            set_chat_notifications,
             set_hide_unowned_founders,
             set_access_mode,
             authorize_screen_capture,

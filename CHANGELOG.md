@@ -38,6 +38,9 @@ see the difference.
 - **Stats net-worth tracking & timeframe controls.** Daily stats snapshots now also record total
   collection platinum and Baro ducat valuation alongside raw balances, with `7d / 30d / 90d / All`
   timeframe toggles on the **Stats** page.
+- **In-game whisper notifications.** Detects newly opened in-game whisper chat tabs from `EE.log`
+  and sends a desktop notification with the sender's name (on by default, toggleable under
+  **Timers & Weekly → Notifications**).
 - **Global Quick Search (`Ctrl+K`).** Added a keyboard-driven command palette accessible from
   anywhere in the app to jump directly to any page, Warframe, weapon, relic, mod, or arcane.
 - **Customizable Weekly Checklist & extra weekly vendors.** Added 13 opt-in extra weeklies (default

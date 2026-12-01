@@ -66,6 +66,9 @@ pub struct Preferences {
     /// Whether warframe.market presence should automatically follow the running Warframe process.
     #[serde(default)]
     pub market_presence_auto: bool,
+    /// Desktop notification when a new in-game whisper (chat tab) arrives in `EE.log`.
+    #[serde(default = "default_true")]
+    pub chat_notifications: bool,
 }
 
 fn default_true() -> bool {
@@ -84,6 +87,7 @@ impl Default for Preferences {
             overlay_hotkey: default_overlay_hotkey(),
             window_size: None,
             market_presence_auto: false,
+            chat_notifications: true,
         }
     }
 }
@@ -169,6 +173,7 @@ mod tests {
                     maximized: true,
                 }),
                 market_presence_auto: true,
+                chat_notifications: false,
             },
         )
         .unwrap();
@@ -185,6 +190,7 @@ mod tests {
             })
         );
         assert!(loaded.market_presence_auto);
+        assert!(!loaded.chat_notifications);
     }
 
     #[test]
@@ -221,6 +227,7 @@ mod tests {
                 overlay_hotkey: "Alt+O".to_owned(),
                 window_size: None,
                 market_presence_auto: false,
+                chat_notifications: true,
             }
         );
         assert_eq!(

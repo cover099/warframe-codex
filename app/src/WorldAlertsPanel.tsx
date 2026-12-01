@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { notifyDesktop, type WorldFissure } from './backend'
+import { useEffect, useState } from 'react'
+import { getPreferences, notifyDesktop, setChatNotifications, type WorldFissure } from './backend'
 import {
   FISSURE_MISSIONS,
   FISSURE_PRESETS,
@@ -31,10 +31,27 @@ function makeRuleId(): string {
 
 export default function WorldAlertsPanel({ fissures, now }: Props) {
   const [settings, save] = useWorldAlertSettings()
+  const [chatNotify, setChatNotify] = useState(true)
   const [mode, setMode] = useState<FissureMode>('any')
   const [tier, setTier] = useState<string>('any')
   const [mission, setMission] = useState<string>('any')
   const [nodeQuery, setNodeQuery] = useState('')
+
+  useEffect(() => {
+    let active = true
+    Promise.resolve().then(getPreferences)
+      .then(prefs => { if (active && prefs?.chat_notifications !== undefined) setChatNotify(prefs.chat_notifications) })
+      .catch(() => {})
+    return () => { active = false }
+  }, [])
+
+  function toggleChatNotify() {
+    const next = !chatNotify
+    setChatNotify(next)
+    void Promise.resolve().then(() => setChatNotifications(next))
+      .then(prefs => { if (prefs?.chat_notifications !== undefined) setChatNotify(prefs.chat_notifications) })
+      .catch(() => setChatNotify(!next))
+  }
 
   const liveFissures = fissures.filter(f => f.ends > now)
   const enabledRules = settings.fissureRules.filter(r => r.enabled)
@@ -99,6 +116,11 @@ export default function WorldAlertsPanel({ fissures, now }: Props) {
   return <div className="world-alerts">
     <p className="prose">Desktop notifications run in the background while Warframe Codex is open, even when minimized to the tray.</p>
     <div className="af-tiles">
+      <button type="button" className={chatNotify ? 'af-tile af-pick current' : 'af-tile af-pick'} aria-pressed={chatNotify} onClick={toggleChatNotify}>
+        <small>In-game whispers</small>
+        <b>{chatNotify ? 'On' : 'Off'}</b>
+        <small>Notify on new whisper tab</small>
+      </button>
       <button type="button" className={settings.baro ? 'af-tile af-pick current' : 'af-tile af-pick'} aria-pressed={settings.baro} onClick={() => save({ ...settings, baro: !settings.baro })}>
         <small>Baro Ki&apos;Teer</small>
         <b>{settings.baro ? 'On' : 'Off'}</b>

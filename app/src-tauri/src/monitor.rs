@@ -1185,6 +1185,7 @@ pub(crate) fn run(
     let procfs = ProcessObserver::new();
     let mut machine = MonitorMachine::new(15);
     let mut reward_log = RewardLogMachine::default();
+    let mut chat_log = crate::chat_log::ChatLogMachine::default();
     let mut kiosk_session = KioskSession::new();
     // The kiosk session's window/thread side effects, as hooks so the session logic itself stays
     // testable without an AppHandle.
@@ -1444,6 +1445,25 @@ pub(crate) fn run(
                 );
             }
         }
+        if generation.is_current() {
+            let whispers = chat_log.observe_bytes(&log_bytes);
+            if !whispers.is_empty() {
+                let notify_enabled = shared
+                    .lock()
+                    .map(|runtime| runtime.preferences.chat_notifications)
+                    .unwrap_or(false);
+                if notify_enabled {
+                    for player in whispers {
+                        log::info!("monitor: in-game whisper tab opened from {player}");
+                        crate::notify::send_desktop_notification(
+                            &app,
+                            format!("Whisper from {player}"),
+                            "New in-game chat message in Warframe.".to_owned(),
+                        );
+                    }
+                }
+            }
+        }
         // Same bytes, second machine: the kiosk's lifecycle is independent of the reward screen's
         // (the two never occur at once in practice, but neither knows about the other).
         if let Some(kiosk_view_cell) = app.try_state::<KioskState>() {
@@ -1467,6 +1487,7 @@ pub(crate) fn run(
         }
         reward_session.drain_recognition(&shared, &app, now, &generation);
         if process.is_none() {
+            chat_log.reset();
             reward_session.game_gone(&|| overlay_window::hide_reward_overlay(&app));
             // No game, no kiosk: the capture source is gone even if the miss streak has not
             // finished counting.
