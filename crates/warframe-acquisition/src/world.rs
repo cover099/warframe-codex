@@ -107,6 +107,46 @@ pub struct NightwaveAct {
     pub ends: i64,
 }
 
+#[derive(Clone, Debug, Default, Serialize, PartialEq, Eq)]
+pub struct WorldAlert {
+    pub id: String,
+    pub node: String,
+    pub mission: String,
+    pub faction: String,
+    pub reward: String,
+    pub ends: i64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, PartialEq)]
+pub struct Invasion {
+    pub id: String,
+    pub node: String,
+    pub desc: String,
+    pub attacking_faction: String,
+    pub defending_faction: String,
+    pub attacker_reward: Option<String>,
+    pub defender_reward: Option<String>,
+    pub vs_infestation: bool,
+    pub completion: f64,
+    /// True when either side rewards a Catalyst, Reactor, Forma, or Exilus Adapter.
+    pub notable: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize, PartialEq, Eq)]
+pub struct SortieMission {
+    pub node: String,
+    pub mission: String,
+    pub modifier: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, PartialEq, Eq)]
+pub struct SortieInfo {
+    pub boss: String,
+    pub faction: String,
+    pub ends: i64,
+    pub missions: Vec<SortieMission>,
+}
+
 #[derive(Clone, Debug, Default, Serialize, PartialEq)]
 pub struct WorldTimers {
     pub cycles: Vec<Cycle>,
@@ -114,6 +154,18 @@ pub struct WorldTimers {
     pub varzia: Option<Trader>,
     pub resets: Vec<Reset>,
     pub fissures: Vec<Fissure>,
+    /// Active special Alerts (e.g. Gift of the Lotus).
+    #[serde(default)]
+    pub alerts: Vec<WorldAlert>,
+    /// Active Invasions, notable (Catalyst/Reactor/Forma/Exilus) first.
+    #[serde(default)]
+    pub invasions: Vec<Invasion>,
+    /// Today's Sortie boss, faction, and 3 missions.
+    #[serde(default)]
+    pub sortie: Option<SortieInfo>,
+    /// This week's Archon Hunt boss, faction, and 3 missions.
+    #[serde(default)]
+    pub archon_hunt: Option<SortieInfo>,
     /// The live Archon hunt's id, which the inventory names once its reward is collected.
     #[serde(default)]
     pub archon_hunt_id: Option<String>,
@@ -362,6 +414,10 @@ pub fn parse_world(bytes: &[u8]) -> Result<WorldTimers, String> {
         varzia: trader(root.get("vaultTrader")),
         resets,
         fissures,
+        alerts: parse_alerts(&root),
+        invasions: parse_invasions(&root),
+        sortie: parse_sortie(root.get("sortie"), "variants"),
+        archon_hunt: parse_sortie(root.get("archonHunt"), "missions"),
         archon_hunt_id: root
             .get("archonHunt")
             .and_then(|hunt| hunt.get("id"))
@@ -370,6 +426,149 @@ pub fn parse_world(bytes: &[u8]) -> Result<WorldTimers, String> {
             .map(str::to_owned),
         nightwave_weeklies: nightwave_weeklies(&root),
         nightwave_acts: nightwave_acts(&root),
+    })
+}
+
+fn non_empty_text(value: &Value, key: &str) -> Option<String> {
+    let s = text(value, key);
+    let trimmed = s.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_owned())
+}
+
+fn reward_string(value: Option<&Value>) -> Option<String> {
+    let reward = value?;
+    if let Some(s) = non_empty_text(reward, "asString") {
+        return Some(s);
+    }
+    if let Some(s) = non_empty_text(reward, "itemString") {
+        return Some(s);
+    }
+    None
+}
+
+fn is_notable_reward(reward: Option<&str>) -> bool {
+    let Some(text) = reward else {
+        return false;
+    };
+    let lower = text.to_lowercase();
+    ["orokin catalyst", "orokin reactor", "forma", "exilus"]
+        .iter()
+        .any(|needle| lower.contains(needle))
+}
+
+fn parse_alerts(root: &Value) -> Vec<WorldAlert> {
+    let mut alerts: Vec<WorldAlert> = root
+        .get("alerts")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|alert| {
+            !alert
+                .get("expired")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+        })
+        .filter_map(|alert| {
+            let mission = alert.get("mission")?;
+            let node = non_empty_text(mission, "node")?;
+            let reward = reward_string(mission.get("reward"))?;
+            let id = non_empty_text(alert, "id").unwrap_or_else(|| format!("{node}:{reward}"));
+            Some(WorldAlert {
+                id,
+                node,
+                mission: text(mission, "type"),
+                faction: text(mission, "faction"),
+                reward,
+                ends: time(alert, "expiry"),
+            })
+        })
+        .collect();
+    alerts.sort_by(|a, b| a.ends.cmp(&b.ends).then(a.node.cmp(&b.node)));
+    alerts
+}
+
+fn parse_invasions(root: &Value) -> Vec<Invasion> {
+    let mut invasions: Vec<Invasion> = root
+        .get("invasions")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|inv| {
+            !inv.get("completed")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+        })
+        .filter_map(|inv| {
+            let node = non_empty_text(inv, "node")?;
+            let attacker_reward = reward_string(inv.get("attackerReward"));
+            let defender_reward = reward_string(inv.get("defenderReward"));
+            if attacker_reward.is_none() && defender_reward.is_none() {
+                return None;
+            }
+            let notable = is_notable_reward(attacker_reward.as_deref())
+                || is_notable_reward(defender_reward.as_deref());
+            let id = non_empty_text(inv, "id").unwrap_or_else(|| {
+                format!(
+                    "{node}:{}:{}",
+                    attacker_reward.as_deref().unwrap_or(""),
+                    defender_reward.as_deref().unwrap_or("")
+                )
+            });
+            let completion = inv
+                .get("completion")
+                .and_then(Value::as_f64)
+                .unwrap_or(0.0)
+                .clamp(0.0, 100.0);
+            Some(Invasion {
+                id,
+                node,
+                desc: text(inv, "desc"),
+                attacking_faction: text(inv, "attackingFaction"),
+                defending_faction: text(inv, "defendingFaction"),
+                attacker_reward,
+                defender_reward,
+                vs_infestation: inv
+                    .get("vsInfestation")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                completion,
+                notable,
+            })
+        })
+        .collect();
+    invasions.sort_by(|a, b| b.notable.cmp(&a.notable).then(a.node.cmp(&b.node)));
+    invasions
+}
+
+fn parse_sortie(value: Option<&Value>, list_key: &str) -> Option<SortieInfo> {
+    let value = value.filter(|v| v.is_object())?;
+    let boss = non_empty_text(value, "boss")?;
+    let missions: Vec<SortieMission> = value
+        .get(list_key)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| {
+            let node = non_empty_text(entry, "node")?;
+            let mission = non_empty_text(entry, "missionType")
+                .or_else(|| non_empty_text(entry, "type"))
+                .unwrap_or_default();
+            let modifier = non_empty_text(entry, "modifier");
+            Some(SortieMission {
+                node,
+                mission,
+                modifier,
+            })
+        })
+        .collect();
+    if missions.is_empty() {
+        return None;
+    }
+    Some(SortieInfo {
+        boss,
+        faction: text(value, "faction"),
+        ends: time(value, "expiry"),
+        missions,
     })
 }
 
@@ -586,5 +785,107 @@ mod tests {
             assert!(baro.inventory.is_empty());
         }
         assert_eq!(parse_world(br#"{"voidTrader": null}"#).unwrap().baro, None);
+    }
+
+    #[test]
+    fn parses_alerts_invasions_sortie_and_archon_hunt() {
+        let json = br#"{
+          "alerts": [
+            {
+              "id": "alert-1",
+              "expired": false,
+              "expiry": "2026-12-02T12:00:00.000Z",
+              "mission": {
+                "node": "E Prime (Earth)",
+                "type": "Exterminate",
+                "faction": "Grineer",
+                "reward": {"asString": "Orokin Catalyst Blueprint + 10,000cr"}
+              }
+            },
+            {
+              "id": "alert-expired",
+              "expired": true,
+              "expiry": "2026-12-01T00:00:00.000Z",
+              "mission": {"node": "Old", "type": "Capture", "faction": "Corpus", "reward": {"asString": "100cr"}}
+            }
+          ],
+          "invasions": [
+            {
+              "id": "inv-regular",
+              "completed": false,
+              "node": "Ares (Mars)",
+              "desc": "Corpus Siege",
+              "attackingFaction": "Corpus",
+              "defendingFaction": "Grineer",
+              "vsInfestation": false,
+              "completion": 42.5,
+              "attackerReward": {"asString": "3x Fieldron"},
+              "defenderReward": {"asString": "3x Detonite Injector"}
+            },
+            {
+              "id": "inv-potato",
+              "completed": false,
+              "node": "Olympus (Mars)",
+              "desc": "Grineer Offensive",
+              "attackingFaction": "Grineer",
+              "defendingFaction": "Corpus",
+              "vsInfestation": false,
+              "completion": 65.0,
+              "attackerReward": {"asString": "Orokin Reactor Blueprint"},
+              "defenderReward": {"asString": "Orokin Catalyst Blueprint"}
+            },
+            {
+              "id": "inv-done",
+              "completed": true,
+              "node": "Done (Mars)",
+              "defenderReward": {"asString": "Forma Blueprint"}
+            }
+          ],
+          "sortie": {
+            "boss": "Lech Kril",
+            "faction": "Grineer",
+            "expiry": "2026-12-01T16:00:00.000Z",
+            "variants": [
+              {"node": "A", "missionType": "Spy", "modifier": "Radiation Hazard"},
+              {"node": "B", "missionType": "Defense", "modifier": "Eximus Stronghold"},
+              {"node": "C", "missionType": "Assassination", "modifier": "Augmented Enemy Armor"}
+            ]
+          },
+          "archonHunt": {
+            "id": "hunt-1",
+            "boss": "Archon Boreal",
+            "faction": "Narmer",
+            "expiry": "2026-12-07T00:00:00.000Z",
+            "missions": [
+              {"node": "X", "type": "Sabotage"},
+              {"node": "Y", "type": "Excavation"},
+              {"node": "Z", "type": "Assassination"}
+            ]
+          }
+        }"#;
+        let world = parse_world(json).unwrap();
+        assert_eq!(world.alerts.len(), 1);
+        assert_eq!(world.alerts[0].id, "alert-1");
+        assert!(world.alerts[0].reward.contains("Orokin Catalyst"));
+
+        // Notable invasion sorts first; completed invasion is dropped.
+        assert_eq!(world.invasions.len(), 2);
+        assert_eq!(world.invasions[0].id, "inv-potato");
+        assert!(world.invasions[0].notable);
+        assert_eq!(world.invasions[1].id, "inv-regular");
+        assert!(!world.invasions[1].notable);
+
+        let sortie = world.sortie.unwrap();
+        assert_eq!(sortie.boss, "Lech Kril");
+        assert_eq!(sortie.missions.len(), 3);
+        assert_eq!(
+            sortie.missions[0].modifier.as_deref(),
+            Some("Radiation Hazard")
+        );
+
+        let hunt = world.archon_hunt.unwrap();
+        assert_eq!(hunt.boss, "Archon Boreal");
+        assert_eq!(hunt.missions.len(), 3);
+        assert_eq!(hunt.missions[2].mission, "Assassination");
     }
 }

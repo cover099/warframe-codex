@@ -1,7 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getArbitrations, getWorldTimers, type Arbitration, type WorldTimers } from './backend'
 import BaroStockPanel, { type BaroTrader } from './BaroStockPanel'
 import WeeklyChecklist from './WeeklyChecklist'
+import WorldAlertsPanel from './WorldAlertsPanel'
+import {
+  FISSURE_TIERS,
+  activeAlertCount,
+  matchingRulesForFissure,
+  useWorldAlertSettings,
+} from './worldAlerts'
 import './timers-extras.css'
 
 /** "44m 10s", "3h 12m", "8d 17h". */
@@ -15,7 +22,7 @@ function countdown(seconds: number) {
   return `${m}m ${s % 60}s`
 }
 
-type Tab = 'timers' | 'fissures' | 'weekly'
+type Tab = 'timers' | 'fissures' | 'weekly' | 'alerts'
 type FissureKind = 'normal' | 'steel' | 'storm'
 
 interface Props {
@@ -23,16 +30,20 @@ interface Props {
   syncedAt?: number | null
 }
 
-/** Dedicated World Timers, Fissures, Baro stock, Weekly Checklist and Nightwave page. */
+/** Dedicated World Timers, Fissures, Baro stock, Weekly Checklist, Nightwave, and Alerts page. */
 export default function TimersPanel({ syncedAt = null }: Props = {}) {
   const [world, setWorld] = useState<WorldTimers | null>(null)
   const [arbys, setArbys] = useState<Arbitration[]>([])
   const [error, setError] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('timers')
   const [kind, setKind] = useState<FissureKind>('normal')
+  const [tierFilter, setTierFilter] = useState<string>('All')
+  const [missionFilter, setMissionFilter] = useState<string>('All')
+  const [fissureSearch, setFissureSearch] = useState('')
   const [now, setNow] = useState(() => Date.now() / 1000)
   const [baroOpen, setBaroOpen] = useState(false)
   const [weekly, setWeekly] = useState({ done: 0, total: 0 })
+  const [alertSettings, saveAlerts] = useWorldAlertSettings()
   const onWeeklyProgress = useCallback((done: number, total: number) => setWeekly({ done, total }), [])
 
   useEffect(() => {
@@ -71,20 +82,60 @@ export default function TimersPanel({ syncedAt = null }: Props = {}) {
   const baroHere = !!baro && baro.arrives <= now && baro.leaves > now
   const stock = baroHere ? baro.inventory ?? [] : []
   const showStock = baroOpen && stock.length > 0
-  const fissures = (world?.fissures ?? []).filter(fissure => fissure.ends > now && (
-    kind === 'storm' ? fissure.storm : kind === 'steel' ? fissure.hard && !fissure.storm : !fissure.hard && !fissure.storm))
+  const alerts = (world?.alerts ?? []).filter(alert => alert.ends > now)
+  const invasions = world?.invasions ?? []
+  const modeFissures = useMemo(
+    () => (world?.fissures ?? []).filter(fissure => fissure.ends > now && (
+      kind === 'storm' ? fissure.storm : kind === 'steel' ? fissure.hard && !fissure.storm : !fissure.hard && !fissure.storm)),
+    [world, now, kind],
+  )
+  const fissureMissions = useMemo(
+    () => ['All', ...[...new Set(modeFissures.map(f => f.mission).filter(Boolean))].sort()],
+    [modeFissures],
+  )
+  const effectiveMission = fissureMissions.includes(missionFilter) ? missionFilter : 'All'
+  const fissureQuery = fissureSearch.trim().toLowerCase()
+  const fissures = modeFissures.filter(fissure =>
+    (tierFilter === 'All' || fissure.tier.toLowerCase() === tierFilter.toLowerCase())
+    && (effectiveMission === 'All' || fissure.mission === effectiveMission)
+    && (!fissureQuery || `${fissure.node} ${fissure.mission} ${fissure.enemy} ${fissure.tier}`.toLowerCase().includes(fissureQuery)),
+  )
+  const alertCount = activeAlertCount(alertSettings)
+  const canWatchFilter = tierFilter !== 'All' || effectiveMission !== 'All' || fissureQuery.length > 0
+
+  function watchCurrentFilter() {
+    saveAlerts({
+      ...alertSettings,
+      fissuresEnabled: true,
+      fissureRules: [
+        ...alertSettings.fissureRules,
+        {
+          id: `rule-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+          mode: kind,
+          tier: tierFilter === 'All' ? 'any' : tierFilter,
+          mission: effectiveMission === 'All' ? 'any' : effectiveMission,
+          nodeQuery: fissureSearch.trim(),
+          enabled: true,
+        },
+      ],
+    })
+    setTab('alerts')
+  }
 
   return <section className="page timers-page" aria-label="Timers and events">
     <div className="timers-header">
       <div className="mark-head">
         <h1>Timers &amp; Weekly</h1>
-        <p className="prose">World cycles, resets, fissures, Baro Ki&apos;Teer stock, weekly checklist and Nightwave acts.</p>
+        <p className="prose">World cycles, resets, alerts, invasions, fissures, Baro Ki&apos;Teer stock, weekly checklist and notifications.</p>
       </div>
       <div className="timers-tabs" role="group" aria-label="Panel">
         <button type="button" aria-pressed={tab === 'timers'} onClick={() => setTab('timers')}>Timers &amp; events</button>
         <button type="button" aria-pressed={tab === 'fissures'} onClick={() => setTab('fissures')}>Fissures</button>
         <button type="button" aria-pressed={tab === 'weekly'} onClick={() => setTab('weekly')}>
           Weekly{weekly.total > 0 && <span className="weekly-badge">{` ${weekly.done}/${weekly.total}`}</span>}
+        </button>
+        <button type="button" aria-pressed={tab === 'alerts'} onClick={() => setTab('alerts')}>
+          Notifications{alertCount > 0 && <span className="weekly-badge">{` ${alertCount}`}</span>}
         </button>
       </div>
     </div>
@@ -145,6 +196,19 @@ export default function TimersPanel({ syncedAt = null }: Props = {}) {
         </div>
       </div>
 
+      {alerts.length > 0 && <div className="timers-block">
+        <h3 className="timers-head">Active alerts</h3>
+        <ul className="timer-list">
+          {alerts.map(alert => <li key={alert.id} className="invasion-notable">
+            <span>
+              <b>{alert.reward}</b>
+              <small>{alert.mission} · {alert.node} ({alert.faction})</small>
+            </span>
+            <span className="timer-left">{countdown(alert.ends - now)}</span>
+          </li>)}
+        </ul>
+      </div>}
+
       <div className="timers-block">
         <h3 className="timers-head">World cycles</h3>
         <div className="timers-grid">
@@ -155,22 +219,94 @@ export default function TimersPanel({ syncedAt = null }: Props = {}) {
           </div>)}
         </div>
       </div>
+
+      {(world.sortie || world.archon_hunt) && <div className="timers-top-grid">
+        {world.sortie && <div className="timers-block">
+          <h3 className="timers-head">Sortie · {world.sortie.boss}</h3>
+          <ol className="timer-list sortie-list">
+            {world.sortie.missions.map((m, index) => <li key={`${m.node}-${index}`}>
+              <span>
+                <b>{index + 1}. {m.mission}</b>
+                <small>{m.node}{m.modifier ? ` · ${m.modifier}` : ''}</small>
+              </span>
+            </li>)}
+          </ol>
+        </div>}
+        {world.archon_hunt && <div className="timers-block">
+          <h3 className="timers-head">Archon Hunt · {world.archon_hunt.boss}</h3>
+          <ol className="timer-list sortie-list">
+            {world.archon_hunt.missions.map((m, index) => <li key={`${m.node}-${index}`}>
+              <span>
+                <b>{index + 1}. {m.mission}</b>
+                <small>{m.node}</small>
+              </span>
+            </li>)}
+          </ol>
+        </div>}
+      </div>}
+
+      {invasions.length > 0 && <div className="timers-block">
+        <h3 className="timers-head">Invasions</h3>
+        <ul className="timer-list invasions-grid">
+          {invasions.map(inv => <li key={inv.id} className={inv.notable ? 'invasion-notable' : undefined}>
+            <span>
+              <b>
+                {[inv.attacker_reward, inv.defender_reward].filter(Boolean).join(' vs ')}
+                {inv.notable && <em className="nw-tag elite">Notable</em>}
+              </b>
+              <small>{inv.node} · {inv.vs_infestation ? `${inv.defending_faction} vs Infestation` : `${inv.attacking_faction} vs ${inv.defending_faction}`}</small>
+            </span>
+            <span className="timer-left">{Math.round(inv.completion)}%</span>
+          </li>)}
+        </ul>
+      </div>}
     </div>}
 
     {world && tab === 'fissures' && <div className="timers-block">
-      <div className="timers-tabs small" role="group" aria-label="Fissure type">
-        {([['normal', 'Normal'], ['steel', 'Steel Path'], ['storm', 'Void Storms']] as const).map(([value, label]) =>
-          <button type="button" key={value} aria-pressed={kind === value} onClick={() => setKind(value)}>{label}</button>)}
+      <div className="fissures-toolbar">
+        <div className="timers-tabs small" role="group" aria-label="Fissure type">
+          {([['normal', 'Normal'], ['steel', 'Steel Path'], ['storm', 'Void Storms']] as const).map(([value, label]) =>
+            <button type="button" key={value} aria-pressed={kind === value} onClick={() => setKind(value)}>{label}</button>)}
+        </div>
+        <div className="timers-tabs small" role="group" aria-label="Fissure tier">
+          {(['All', ...FISSURE_TIERS] as const).map(tier =>
+            <button type="button" key={tier} aria-pressed={tierFilter === tier} onClick={() => setTierFilter(tier)}>{tier}</button>)}
+        </div>
+        <div className="fissures-search-row">
+          <input
+            type="search"
+            value={fissureSearch}
+            onChange={event => setFissureSearch(event.target.value)}
+            placeholder="Filter by planet, node, or enemy (e.g. Kuva, Zariman)"
+            aria-label="Filter fissures"
+          />
+          <select value={effectiveMission} onChange={event => setMissionFilter(event.target.value)} aria-label="Mission type">
+            {fissureMissions.map(m => <option key={m} value={m}>{m === 'All' ? 'All missions' : m}</option>)}
+          </select>
+          {canWatchFilter && <button type="button" className="weekly-reset" onClick={watchCurrentFilter}>+ Notify for this filter</button>}
+        </div>
       </div>
       <ul className="timer-list fissures-grid">
-        {fissures.map(fissure => <li key={fissure.node + fissure.tier + fissure.ends}>
-          <span className={`fissure-tier tier-${fissure.tier.toLowerCase()}`}>{fissure.tier}</span>
-          <span><b>{fissure.mission}</b><small>{fissure.node} · {fissure.enemy}</small></span>
-          <span className="timer-left">{countdown(fissure.ends - now)}</span>
-        </li>)}
-        {fissures.length === 0 && <li className="timers-note">None right now.</li>}
+        {fissures.map(fissure => {
+          const matched = alertSettings.fissuresEnabled ? matchingRulesForFissure(alertSettings.fissureRules, fissure) : []
+          return <li key={fissure.node + fissure.tier + fissure.ends} className={matched.length > 0 ? 'invasion-notable' : undefined}>
+            <span className={`fissure-tier tier-${fissure.tier.toLowerCase()}`}>{fissure.tier}</span>
+            <span>
+              <b>
+                {fissure.mission}
+                {matched.length > 0 && <em className="weekly-auto">Alert</em>}
+              </b>
+              <small>{fissure.node} · {fissure.enemy}</small>
+            </span>
+            <span className="timer-left">{countdown(fissure.ends - now)}</span>
+          </li>
+        })}
+        {fissures.length === 0 && <li className="timers-note">None matching right now.</li>}
       </ul>
     </div>}
+
+    {world && tab === 'alerts' && <WorldAlertsPanel fissures={world.fissures} now={now} />}
+
     {/* Kept mounted so the tab's badge stays current and the list rolls over at the reset. */}
     <div hidden={tab !== 'weekly'}>
       <WeeklyChecklist

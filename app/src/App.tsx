@@ -62,12 +62,14 @@ import FarmingPage from './FarmingPage'
 import { RivenFinderPage, VeiledRivensPage } from './RivenExtras'
 import ArbyAlertsPage from './ArbyAlertsPage'
 import { useArbyAlerts } from './arbyAlerts'
+import { useWorldAlerts } from './worldAlerts'
 import FoundryPage from './FoundryPage'
 import PrimeSetsPanel from './PrimeSetsPanel'
 import RelicsPage from './RelicsPage'
 import RivensPage from './RivensPage'
 import { AccessSelector } from './AccessSelector'
 import { accessMode } from './access'
+import QuickSearchModal, { type QuickSearchPage, type QuickSearchSelection } from './QuickSearchModal'
 
 type Page = 'collection' | 'mastery' | 'foundry' | 'farming' | 'timers' | 'arbys' | 'arby-alerts' | 'resources' | 'shards' | 'veiled' | 'finder' | 'stats' | 'modplanner' | 'rivens' | 'sets' | 'relics' | 'rewards' | 'orders' | 'diagnostics' | 'settings' | 'about'
 type Ownership = 'all' | 'owned' | 'mastered' | 'missing' | 'tradeable'
@@ -225,7 +227,11 @@ function App({ initialPage = 'foundry' }: { initialPage?: Page } = {}) {
   const [view, setView] = useState<AppView | null>(null)
   const [page, setPage] = useState<Page>(initialPage)
   useArbyAlerts()
+  useWorldAlerts()
   const [foundryFocus, setFoundryFocus] = useState<FoundryFocus | null>(null)
+  const [collectionSearch, setCollectionSearch] = useState('')
+  const [modPlannerSearch, setModPlannerSearch] = useState('')
+  const [quickSearchOpen, setQuickSearchOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [pricing, setPricing] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -503,6 +509,17 @@ function App({ initialPage = 'foundry' }: { initialPage?: Page } = {}) {
     }
   }, [page])
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setQuickSearchOpen(open => !open)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
   if (setupStatus === null && !error) return <main className="holding"><div className="streak" aria-hidden="true"/><p className="register-line">Starting Warframe Codex…</p></main>
   if (!setupStatus?.setup_complete) return <SetupScreen selected={selectedMode} busy={modeBusy} error={modeError ?? error} onSelect={setSelectedMode} onContinue={() => { void changeAccessMode(selectedMode) }}/>
 
@@ -517,6 +534,33 @@ function App({ initialPage = 'foundry' }: { initialPage?: Page } = {}) {
     { title: 'Tools', items: [{ page: 'arbys', label: 'Arbitrations', subs: [['arbys', 'Schedule'], ['arby-alerts', 'Alerts']] }, 'stats', 'modplanner', 'diagnostics'] },
     { title: null, items: ['settings', 'about'] },
   ]
+  const quickSearchPages: QuickSearchPage[] = navGroups.flatMap(group => {
+    const groupName = group.title ?? 'App'
+    return group.items.flatMap(entry => {
+      if (typeof entry === 'string') {
+        return [{ id: entry, label: pageLabel[entry], group: groupName }]
+      }
+      return entry.subs.map(([sub, subLabel]) => ({
+        id: sub,
+        label: subLabel === entry.label ? entry.label : `${entry.label} · ${subLabel}`,
+        group: groupName,
+      }))
+    })
+  })
+  function handleQuickSelect(selection: QuickSearchSelection) {
+    if (selection.kind === 'page') {
+      openPage(selection.page as Page)
+    } else if (selection.kind === 'modplanner') {
+      setModPlannerSearch(selection.query)
+      openPage('modplanner')
+    } else if (selection.kind === 'foundry') {
+      setFoundryFocus({ nonce: Date.now(), tab: 'all', search: selection.name, select: selection.path, mastered: 'any' })
+      openPage('foundry')
+    } else {
+      setCollectionSearch(selection.query)
+      openPage('collection')
+    }
+  }
   const stateText = effectiveMode === 'companion' ? 'Companion mode' : liveState === 'ready' ? 'Watching Warframe' : liveState === 'idle' ? 'Idle' : liveState === 'failed' ? 'Attention: reader failed' : 'Attention needed'
   const stateDetail = effectiveMode === 'companion' ? 'Using saved and reference data' : view?.health.game_reader.message ?? 'Connecting to local backend'
   return <div className="assay">
@@ -542,6 +586,9 @@ function App({ initialPage = 'foundry' }: { initialPage?: Page } = {}) {
           </div>
           <button type="button" className="stamp" onClick={refresh} disabled={busy || modeBusy || setupStatus?.access_mode !== 'full'} aria-describedby={setupStatus?.access_mode !== 'full' ? 'inventory-access-note' : undefined}>
             <Mark name="refresh" className="punch-glyph"/><span>{busy ? 'Refreshing…' : 'Refresh inventory'}</span>
+          </button>
+          <button type="button" className="quick-search-trigger" onClick={() => setQuickSearchOpen(true)} aria-label="Quick search (Ctrl+K)">
+            <Mark name="search" className="punch-glyph"/><span>Quick search…</span><kbd>Ctrl+K</kbd>
           </button>
           {setupStatus?.access_mode !== 'full' && <span id="inventory-access-note" className="sr-only">Full access is required to acquire inventory. The saved snapshot remains available.</span>}
         </section>
@@ -587,7 +634,7 @@ function App({ initialPage = 'foundry' }: { initialPage?: Page } = {}) {
           appears and disappears with its content is not announced by every reader. */}
       <p className="sr-only" role="status">{ordersNote}</p>
       {!view ? <LoadingView/> : <>
-        {page === 'collection' && <CollectionPage view={view} effectiveMode={effectiveMode} pricing={pricing} onPriceLive={priceLive} priceFloor={priceFloor} showDucats={showDucats} onToggleDucats={() => {
+        {page === 'collection' && <CollectionPage view={view} initialSearch={collectionSearch} effectiveMode={effectiveMode} pricing={pricing} onPriceLive={priceLive} priceFloor={priceFloor} showDucats={showDucats} onToggleDucats={() => {
           setShowDucats(current => {
             writeShowDucats(!current)
             return !current
@@ -603,7 +650,7 @@ function App({ initialPage = 'foundry' }: { initialPage?: Page } = {}) {
         {page === 'finder' && <RivenFinderPage/>}
         {page === 'stats' && <StatsPage/>}
         {page === 'farming' && <FarmingPage onOpenItem={path => { setFoundryFocus({ nonce: Date.now(), tab: 'all', select: path }); openPage('foundry') }}/>}
-        {page === 'modplanner' && <ModPlannerPage view={view}/>}
+        {page === 'modplanner' && <ModPlannerPage view={view} initialSearch={modPlannerSearch}/>}
         {page === 'rivens' && <RivensPage/>}
         {page === 'sets' && <PrimeSetsPanel onOpenFoundry={(path, name) => { setFoundryFocus({ nonce: Date.now(), tab: 'all', search: name, select: path, mastered: 'any' }); openPage('foundry') }}/>}
         {page === 'relics' && <RelicsPage/>}
@@ -634,6 +681,13 @@ function App({ initialPage = 'foundry' }: { initialPage?: Page } = {}) {
         {page === 'about' && <AboutPage effectiveMode={effectiveMode}/>}
       </>}
     </main>
+    <QuickSearchModal
+      open={quickSearchOpen}
+      view={view}
+      pages={quickSearchPages}
+      onClose={() => setQuickSearchOpen(false)}
+      onSelect={handleQuickSelect}
+    />
   </div>
 }
 
@@ -666,10 +720,13 @@ function LoadingView() {
   </section>
 }
 
-function CollectionPage({ view, effectiveMode, pricing, onPriceLive, priceFloor, showDucats, onToggleDucats, onSell, onUpdate, ordersBusy }: { view: AppView; effectiveMode: AccessMode; pricing: boolean; onPriceLive: (ids: string[]) => void; priceFloor: number; showDucats: boolean; onToggleDucats: () => void; onSell: SellHandler; onUpdate: UpdateHandler; ordersBusy: boolean }) {
+function CollectionPage({ view, initialSearch = '', effectiveMode, pricing, onPriceLive, priceFloor, showDucats, onToggleDucats, onSell, onUpdate, ordersBusy }: { view: AppView; initialSearch?: string; effectiveMode: AccessMode; pricing: boolean; onPriceLive: (ids: string[]) => void; priceFloor: number; showDucats: boolean; onToggleDucats: () => void; onSell: SellHandler; onUpdate: UpdateHandler; ordersBusy: boolean }) {
   const ownershipVerified = effectiveMode === 'full'
   const snapshotOnly = !ownershipVerified
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useState(initialSearch)
+  useEffect(() => {
+    if (initialSearch) setSearch(initialSearch)
+  }, [initialSearch])
   const [category, setCategory] = useState<ItemCategory | 'all'>('all')
   const [ownership, setOwnership] = useState<Ownership>('all')
   const [sort, setSort] = useState<Sort>('name-asc')

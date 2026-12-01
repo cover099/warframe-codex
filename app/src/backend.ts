@@ -254,12 +254,20 @@ export interface WorldCycle { place: string; detail: string; state: string; next
 export interface WorldTrader { name: string; location: string; arrives: number; leaves: number }
 export interface WorldReset { name: string; detail: string | null; ends: number }
 export interface WorldFissure { node: string; mission: string; enemy: string; tier: string; tier_num: number; ends: number; storm: boolean; hard: boolean }
+export interface WorldAlert { id: string; node: string; mission: string; faction: string; reward: string; ends: number }
+export interface WorldInvasion { id: string; node: string; desc: string; attacking_faction: string; defending_faction: string; attacker_reward: string | null; defender_reward: string | null; vs_infestation: boolean; completion: number; notable: boolean }
+export interface SortieMission { node: string; mission: string; modifier: string | null }
+export interface SortieInfo { boss: string; faction: string; ends: number; missions: SortieMission[] }
 export interface NightwaveAct { id: string; title: string; desc: string; standing: number; daily: boolean; elite: boolean; ends: number }
 /** This week's chores as the last inventory sync shows them, keyed by checklist chore id. */
 export interface WeeklyAutoProgress { synced_unix: number; done: Record<string, number>; notes: Record<string, string> }
 export interface WorldTimers {
   cycles: WorldCycle[]; baro: WorldTrader | null; varzia: WorldTrader | null; resets: WorldReset[]; fissures: WorldFissure[]
   /** Older builds send none of these. */
+  alerts?: WorldAlert[]
+  invasions?: WorldInvasion[]
+  sortie?: SortieInfo | null
+  archon_hunt?: SortieInfo | null
   archon_hunt_id?: string | null
   nightwave_weeklies?: string[]
   nightwave_acts?: NightwaveAct[]
@@ -268,11 +276,11 @@ export interface WorldTimers {
 }
 export const getWorldTimers = () => invoke<WorldTimers>('get_world_timers')
 
-export interface ModInfo { unique_name: string; name: string; kind: string; rarity: string; max_rank: number; image: string | null; tradable: boolean; arcane?: boolean }
+export interface ModInfo { unique_name: string; name: string; kind: string; rarity: string; max_rank: number; image: string | null; tradable: boolean; arcane?: boolean; r0_platinum?: number | null; max_platinum?: number | null }
 export interface ModPlannerView { mods: ModInfo[]; endo: number | null; credits: number | null }
 export const getModPlanner = () => invoke<ModPlannerView>('get_mod_planner')
 
-export interface DayRecord { day: string; synced_unix: number; platinum: number | null; ducats: number | null; endo: number | null; credits: number | null; mastery_rank: number | null }
+export interface DayRecord { day: string; synced_unix: number; platinum: number | null; ducats: number | null; endo: number | null; credits: number | null; mastery_rank: number | null; collection_platinum?: number | null; collection_ducats?: number | null }
 export const getStats = () => invoke<DayRecord[]>('get_stats')
 
 export interface RivenWeapon { path: string; name: string; kind: string; image: string | null }

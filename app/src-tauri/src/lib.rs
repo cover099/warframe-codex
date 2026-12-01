@@ -1979,10 +1979,12 @@ fn apply_outcome(
     if !inventory_refresh_authorized(&runtime.setup, &runtime.transition) {
         return Err("inventory refresh requires Full access mode".to_owned());
     }
-    runtime
+    let view = runtime
         .core
         .refresh_from(&CompletedOutcome(outcome))
-        .map_err(|_| "inventory health could not be applied".to_owned())
+        .map_err(|_| "inventory health could not be applied".to_owned())?;
+    stats::record_collection_totals(&runtime.app_data, &view);
+    Ok(view)
 }
 
 fn initialize_runtime(app: &AppHandle) -> Result<SharedRuntime, Box<dyn std::error::Error>> {

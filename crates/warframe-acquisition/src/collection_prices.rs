@@ -484,6 +484,12 @@ impl PriceTable {
             .or_else(|| self.carried_relic_prices.get(key).map(|(price, _)| *price))
     }
 
+    /// The quoted maxed-rank price for `name`, if the market dump carried one.
+    pub fn max_rank_price_for(&self, name: &str) -> Option<u32> {
+        self.market_name(name)
+            .and_then(|key| self.max_rank_prices.get(&key).copied())
+    }
+
     /// The price for copies at a given rank.
     ///
     /// A mod or arcane is worth what its rank is worth, and the market says so in two numbers per

@@ -23,8 +23,23 @@ see the difference.
   with standing values, descriptions, and manual per-act checkboxes (persisted until expiry and
   linked to the *Nightwave weeklies* checklist row).
 - **Arcanes in Mods & Arcanes planner.** Added all rankable Arcanes alongside Mods with category
-  filters, Rank-0 copy fusion math (21 copies for R5, 10 for R3) across mixed owned ranks, ready-to-fuse
-  status, and planned Arcane copy totals.
+  filters, a *Ready to fuse* filter, Rank-0 copy fusion math (21 copies for R5, 10 for R3) across
+  mixed owned ranks, live R0/Max market platinum prices, estimated plat to finish missing Arcane
+  copies, price sorting, and planned Arcane copy/plat totals.
+- **Invasions, Alerts, Sortie/Archon missions & world notifications.** Added live Alerts, Invasions
+  (highlighting Catalysts, Reactors, Forma, and Exilus), and Sortie/Archon Hunt mission breakdowns
+  to **Timers & Weekly**, plus Fissure tier/mission/location filters and a **Notifications** tab
+  supporting background desktop notifications for Baro Ki'Teer arrival, Special Alerts, Notable
+  Invasions, and custom Fissure rules (with 1-click presets like Steel Path Omnia Void Cascade and
+  Kuva Disruption).
+- **Market Orders live undercut check.** Added a *Check undercuts* scan on **Warframe Market** that
+  checks active sell orders against current online/in-game listings, highlights undercut listings
+  with an *Undercut only* filter, and provides 1-click *Match* and *Beat (-1p)* reprice controls.
+- **Stats net-worth tracking & timeframe controls.** Daily stats snapshots now also record total
+  collection platinum and Baro ducat valuation alongside raw balances, with `7d / 30d / 90d / All`
+  timeframe toggles on the **Stats** page.
+- **Global Quick Search (`Ctrl+K`).** Added a keyboard-driven command palette accessible from
+  anywhere in the app to jump directly to any page, Warframe, weapon, relic, mod, or arcane.
 - **Customizable Weekly Checklist & extra weekly vendors.** Added 13 opt-in extra weeklies (default
   off) including weekly Kuva vendors (Archimedean Yonta 35k Kuva, Teshin 25× 10k Kuva, Teshin 25×
   Relic Packs), Chipper, Nightwave Cred Offerings, Ergo Glast, Eleanor, Kaya, Roathe, Varzia,

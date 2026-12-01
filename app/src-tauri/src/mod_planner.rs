@@ -39,23 +39,51 @@ fn mods(app_data: &Path) -> Result<Arc<Vec<ModInfo>>, String> {
 }
 
 #[derive(Serialize)]
+struct PricedMod {
+    #[serde(flatten)]
+    info: ModInfo,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    r0_platinum: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_platinum: Option<u32>,
+}
+
+#[derive(Serialize)]
 pub struct ModPlannerView {
-    mods: Arc<Vec<ModInfo>>,
+    mods: Vec<PricedMod>,
     endo: Option<u64>,
     credits: Option<u64>,
 }
 
 #[tauri::command]
 pub async fn get_mod_planner(state: State<'_, SharedRuntime>) -> Result<ModPlannerView, String> {
-    let app_data = state
-        .lock()
-        .map_err(|_| "application state is unavailable".to_owned())?
-        .app_data
-        .clone();
+    let (app_data, prices) = {
+        let runtime = state
+            .lock()
+            .map_err(|_| "application state is unavailable".to_owned())?;
+        (runtime.app_data.clone(), runtime.core.collection_prices())
+    };
     tauri::async_runtime::spawn_blocking(move || {
         let progress = crate::mastery_progress::saved_progress(&app_data);
+        let catalog = mods(&app_data)?;
+        let priced = catalog
+            .iter()
+            .map(|entry| {
+                let r0_platinum = prices
+                    .as_deref()
+                    .and_then(|table| table.price_for(&entry.name));
+                let max_platinum = prices
+                    .as_deref()
+                    .and_then(|table| table.max_rank_price_for(&entry.name));
+                PricedMod {
+                    info: entry.clone(),
+                    r0_platinum,
+                    max_platinum,
+                }
+            })
+            .collect();
         Ok(ModPlannerView {
-            mods: mods(&app_data)?,
+            mods: priced,
             endo: progress.as_ref().and_then(|progress| progress.endo),
             credits: progress.as_ref().and_then(|progress| progress.credits),
         })

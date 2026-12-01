@@ -41,6 +41,8 @@ const PLANNER: ModPlannerView = {
       image: null,
       tradable: true,
       arcane: true,
+      r0_platinum: 25,
+      max_platinum: 500,
     },
     {
       unique_name: '/Lotus/Upgrades/CosmeticEnhancers/Offensive/ZawArcaneContagion',
@@ -122,6 +124,8 @@ describe('ModPlannerPage with Arcanes', () => {
     expect(screen.getByText('3 mods & arcanes')).toBeInTheDocument()
     expect(screen.getByText('7 more R0 copies to max')).toBeInTheDocument()
     expect(screen.getByText('14 / 21 R0 copies')).toBeInTheDocument()
+    expect(screen.getByText('R0 25p · Max 500p')).toBeInTheDocument()
+    expect(screen.getByText('Est. ~175p to finish')).toBeInTheDocument()
     expect(screen.getByText('Ready to fuse to max')).toBeInTheDocument()
     expect(screen.getByText('10 / 10 R0 copies')).toBeInTheDocument()
 
@@ -132,10 +136,18 @@ describe('ModPlannerPage with Arcanes', () => {
     expect(screen.queryByText('Vitality')).not.toBeInTheDocument()
     expect(screen.getByText('Arcane Energize')).toBeInTheDocument()
 
-    // Star Arcane Energize into the upgrade plan and verify planned R0 count
+    // Filter to Ready to fuse -> only Exodia Contagion (10/10 R0) matches
+    const showGroup = screen.getByRole('group', { name: 'Show' })
+    fireEvent.click(within(showGroup).getByRole('button', { name: 'Ready to fuse' }))
+    expect(screen.getByText('1 arcanes')).toBeInTheDocument()
+    expect(screen.getByText('Exodia Contagion')).toBeInTheDocument()
+    expect(screen.queryByText('Arcane Energize')).not.toBeInTheDocument()
+    fireEvent.click(within(showGroup).getByRole('button', { name: 'All' }))
+
+    // Star Arcane Energize into the upgrade plan and verify planned R0 count and est. plat
     fireEvent.click(screen.getByRole('button', { name: 'Plan Arcane Energize' }))
     const planAside = screen.getByRole('complementary', { name: 'Upgrade details and plan' })
-    expect(within(planAside).getByText(/7 R0 arcane copies needed/)).toBeInTheDocument()
-    expect(within(planAside).getByText('14/21 R0 · 7 needed')).toBeInTheDocument()
+    expect(within(planAside).getByText(/7 R0 arcane copies needed \(~175p\)/)).toBeInTheDocument()
+    expect(within(planAside).getByText('14/21 R0 · 7 needed (~175p)')).toBeInTheDocument()
   })
 })

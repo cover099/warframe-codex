@@ -1,9 +1,15 @@
-import { useState } from 'react'
-import type { CollectionItem, MarketAccount, Presence, ReconciledOrder } from './backend'
+import { useRef, useState } from 'react'
+import { getOrderBook, type CollectionItem, type MarketAccount, type Presence, type ReconciledOrder, type SellerStatus } from './backend'
 import { SellForm, type SellHandler, type UpdateHandler } from './SellForm'
 import { backingLabel, fixLabel, isFlagged, isListable, listedOrderFor, orderValue, sortOrders, statusLabel, uncountedReason } from './orders'
 import { stampReading } from './freshness'
 import { MetalMark } from './MetalMark'
+
+export type UndercutStatus =
+  | { state: 'checking' }
+  | { state: 'error'; message: string }
+  | { state: 'solo' }
+  | { state: 'checked'; lowest: number; seller: string; status: SellerStatus; undercut: boolean; delta: number }
 
 type OrdersViewProps = {
   account: MarketAccount
@@ -22,6 +28,11 @@ type OrdersViewProps = {
 }
 
 export function OrdersView({ account, onSignIn, onLinkToken, onSignOut, onRefresh, onRemove, onLowerTo, onSell, onUpdate, onPresence, items, busy, error }: OrdersViewProps) {
+  const [undercuts, setUndercuts] = useState<Record<string, UndercutStatus>>({})
+  const [checking, setChecking] = useState<{ done: number; total: number } | null>(null)
+  const [onlyUndercut, setOnlyUndercut] = useState(false)
+  const cancelCheck = useRef(false)
+
   if (account.link === 'unlinked') {
     return <UnlinkedPanel onSignIn={onSignIn} onLinkToken={onLinkToken} busy={busy} error={error} />
   }
@@ -32,11 +43,78 @@ export function OrdersView({ account, onSignIn, onLinkToken, onSignOut, onRefres
   const freshness = fetched ? `Fetched ${fetched.relative}` : 'Orders have not been fetched yet'
   const needsRelink = account.link === 'needs_relink'
   const ownershipUnverifiable = account.orders.some(entry => entry.status.state === 'unverifiable')
+  const checkable = account.orders.filter(entry => entry.order.kind === 'sell' && entry.order.visible)
+
+  async function checkUndercuts() {
+    if (!checkable.length) return
+    cancelCheck.current = false
+    setChecking({ done: 0, total: checkable.length })
+    let done = 0
+    for (const entry of checkable) {
+      if (cancelCheck.current) break
+      const id = entry.order.id
+      setUndercuts(prev => ({ ...prev, [id]: { state: 'checking' } }))
+      try {
+        const book = await getOrderBook({
+          kind: 'order',
+          itemId: entry.order.item_id,
+          rank: entry.order.rank ?? null,
+          subtype: entry.order.subtype ?? null,
+        })
+        if (cancelCheck.current) break
+        const others = book.sell.filter(o => o.id !== id)
+        const ingame = others.filter(o => o.status === 'ingame')
+        const best = ingame[0] ?? others[0] ?? null
+        if (!best) {
+          setUndercuts(prev => ({ ...prev, [id]: { state: 'solo' } }))
+        } else {
+          const delta = entry.order.platinum - best.unit_price
+          setUndercuts(prev => ({
+            ...prev,
+            [id]: {
+              state: 'checked',
+              lowest: best.unit_price,
+              seller: best.user,
+              status: best.status,
+              undercut: delta > 0,
+              delta,
+            },
+          }))
+        }
+      } catch (reason) {
+        if (cancelCheck.current) break
+        setUndercuts(prev => ({ ...prev, [id]: { state: 'error', message: String(reason) } }))
+      }
+      done++
+      setChecking({ done, total: checkable.length })
+    }
+    setChecking(null)
+  }
+
+  async function handleQuickReprice(entry: ReconciledOrder, newPrice: number) {
+    await onUpdate(entry.order.id, newPrice, entry.order.quantity)
+  }
+
+  const checkedCount = account.orders.filter(e => {
+    const st = undercuts[e.order.id]
+    return st && (st.state === 'checked' || st.state === 'solo')
+  }).length
+  const undercutCount = account.orders.filter(e => {
+    const st = undercuts[e.order.id]
+    return st?.state === 'checked' && e.order.platinum > st.lowest
+  }).length
+  const sorted = sortOrders(account.orders)
+  const displayed = onlyUndercut && undercutCount > 0
+    ? sorted.filter(e => {
+      const st = undercuts[e.order.id]
+      return st?.state === 'checked' && e.order.platinum > st.lowest
+    })
+    : sorted
 
   return <section className="page" aria-labelledby="orders-title">
     <div className="mark-head">
       <h1 id="orders-title" className="mark">Market orders</h1>
-      <p className="prose">Sell listings on your linked warframe.market account, checked against this device's inventory.</p>
+      <p className="prose">Sell listings on your linked warframe.market account, checked against this device&apos;s inventory.</p>
     </div>
 
     <div className="assay-band orders-band">
@@ -82,19 +160,42 @@ export function OrdersView({ account, onSignIn, onLinkToken, onSignOut, onRefres
       <button type="button" className="stamp" onClick={onRefresh} disabled={busy}>
         <span>{busy ? 'Refreshing…' : 'Refresh orders'}</span>
       </button>
+      {!needsRelink && checkable.length > 0 && (checking
+        ? <button type="button" className="stamp" onClick={() => { cancelCheck.current = true; setChecking(null) }}>
+          <span>Stop ({checking.done}/{checking.total})</span>
+        </button>
+        : <button type="button" className="stamp" onClick={() => { void checkUndercuts() }} disabled={busy}>
+          <span>Check undercuts</span>
+        </button>)}
+      {undercutCount > 0 && <button type="button" className={`stamp${onlyUndercut ? ' struck' : ''}`} aria-pressed={onlyUndercut} onClick={() => setOnlyUndercut(v => !v)}>
+        <span>Undercut only ({undercutCount})</span>
+      </button>}
       <button type="button" className="stamp" onClick={onSignOut} disabled={busy}>
         <span>Unlink account</span>
       </button>
+      {checkedCount > 0 && !checking && <span className="undercut-summary">
+        Checked {checkedCount} {checkedCount === 1 ? 'listing' : 'listings'} · {undercutCount} undercut
+      </span>}
     </div>
 
     {!needsRelink && <PresenceSwitch presence={account.presence} busy={busy} onPresence={onPresence}/>}
 
     {!needsRelink && <NewListing items={items} orders={account.orders} listable={account.listable} busy={busy} onSell={onSell} onUpdate={onUpdate}/>}
 
-    {account.orders.length
+    {displayed.length
       ? <ul className="docket" aria-label="Market orders">
-        {sortOrders(account.orders).map(entry => <li key={entry.order.id}>
-          <OrderRow entry={entry} items={items} busy={busy} onRemove={onRemove} onLowerTo={onLowerTo} onSell={onSell} onUpdate={onUpdate} />
+        {displayed.map(entry => <li key={entry.order.id}>
+          <OrderRow
+            entry={entry}
+            items={items}
+            busy={busy}
+            undercut={undercuts[entry.order.id] ?? null}
+            onRemove={onRemove}
+            onLowerTo={onLowerTo}
+            onSell={onSell}
+            onUpdate={onUpdate}
+            onQuickReprice={price => { void handleQuickReprice(entry, price) }}
+          />
         </li>)}
       </ul>
       : <div className="empty-state">
@@ -115,17 +216,21 @@ export function OrdersView({ account, onSignIn, onLinkToken, onSignOut, onRefres
  * being made to this row, and moving it somewhere else would take the numbers it edits out of the
  * line they are read against.
  */
-function OrderRow({ entry, items, busy, onRemove, onLowerTo, onSell, onUpdate }: {
+function OrderRow({ entry, items, busy, undercut, onRemove, onLowerTo, onSell, onUpdate, onQuickReprice }: {
   entry: ReturnType<typeof sortOrders>[number]
   items: CollectionItem[]
   busy: boolean
+  undercut: UndercutStatus | null
   onRemove: (orderId: string) => Promise<void>
   onLowerTo: (orderId: string, quantity: number) => Promise<void>
   onSell: SellHandler
   onUpdate: UpdateHandler
+  onQuickReprice: (newPrice: number) => void
 }) {
   const [editing, setEditing] = useState(false)
   const flagged = isFlagged(entry.status)
+  const liveDelta = undercut?.state === 'checked' ? entry.order.platinum - undercut.lowest : 0
+  const isUndercut = undercut?.state === 'checked' && liveDelta > 0
   const label = statusLabel(entry)
   const fix = fixLabel(entry.status)
   const value = orderValue(entry.order)
@@ -135,7 +240,7 @@ function OrderRow({ entry, items, busy, onRemove, onLowerTo, onSell, onUpdate }:
   const held = entry.order.kind === 'sell' && entry.row_id
     ? items.find(item => item.id === entry.row_id && item.quantity > 0)
     : undefined
-  return <article className={`docket-line${flagged ? ' doubt' : ''}`} aria-label={entry.name ?? entry.order.item_id}>
+  return <article className={`docket-line${flagged ? ' doubt' : ''}${isUndercut ? ' undercut' : ''}`} aria-label={entry.name ?? entry.order.item_id}>
     {/* The claim is struck as a shape as well as a colour: a row is legible as flagged with the
         hue removed, which is what keeps the whole thing readable to anyone who cannot separate
         oxblood from platinum. Ordinary rows keep the slot so the names still line up. */}
@@ -172,6 +277,27 @@ function OrderRow({ entry, items, busy, onRemove, onLowerTo, onSell, onUpdate }:
         onRemove={onRemove}
       />
     </span>
+    {undercut && <div className="line-undercut">
+      {undercut.state === 'checking' && <span className="undercut-note">Checking live market…</span>}
+      {undercut.state === 'error' && <span className="undercut-note warn">{undercut.message}</span>}
+      {undercut.state === 'solo' && <span className="undercut-note good">Only online seller</span>}
+      {undercut.state === 'checked' && !isUndercut && <span className="undercut-note good">
+        Lowest online{liveDelta === 0 ? ` · tied with ${undercut.seller} (${undercut.lowest}p)` : ` · next is ${undercut.lowest}p (${undercut.seller})`}
+      </span>}
+      {undercut.state === 'checked' && isUndercut && <>
+        <span className="undercut-note warn">
+          Undercut by {liveDelta}p · lowest {undercut.status === 'ingame' ? 'in-game' : 'online'} is <b>{undercut.lowest}p</b> ({undercut.seller})
+        </span>
+        {held && <span className="undercut-actions">
+          <button type="button" className="stamp" disabled={busy} onClick={() => onQuickReprice(undercut.lowest)}>
+            <span>Match {undercut.lowest}p</span>
+          </button>
+          {undercut.lowest > 1 && <button type="button" className="stamp" disabled={busy} onClick={() => onQuickReprice(undercut.lowest - 1)}>
+            <span>Beat {undercut.lowest - 1}p</span>
+          </button>}
+        </span>}
+      </>}
+    </div>}
     {held && editing && <SellForm
       item={held}
       listing={entry.order}

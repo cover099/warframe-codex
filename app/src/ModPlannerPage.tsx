@@ -3,7 +3,8 @@ import { getModPlanner, type AppView, type ModInfo, type ModPlannerView } from '
 import { WikiGuide } from './FoundryPage'
 
 type Scope = 'all' | 'mods' | 'arcanes'
-type Filter = 'all' | 'notmaxed' | 'owned' | 'missing'
+type Filter = 'all' | 'ready' | 'notmaxed' | 'owned' | 'missing'
+type SortKey = 'default' | 'r0-desc' | 'max-desc' | 'finish-asc'
 const PAGE = 96
 const PLAN_KEY = 'tennoscope.modPlan'
 
@@ -41,19 +42,35 @@ interface Row {
   equivHeld: number
   maxCopies: number
   copiesNeeded: number
+  /** Market pricing from daily dump (R0 unit price and max-rank price). */
+  r0Plat: number | null
+  maxPlat: number | null
+  /** For arcanes with a known R0 price: estimated plat to buy the missing R0 copies. */
+  platToFinish: number | null
 }
 
 /** Mods & Arcanes Planner: every rankable mod and arcane, what you hold, and what maxing it takes. */
-export default function ModPlannerPage({ view }: { view: AppView }) {
+export default function ModPlannerPage({ view, initialSearch = '' }: { view: AppView; initialSearch?: string }) {
   const [data, setData] = useState<ModPlannerView | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [scope, setScope] = useState<Scope>('all')
   const [filter, setFilter] = useState<Filter>('all')
+  const [sort, setSort] = useState<SortKey>('default')
   const [kind, setKind] = useState('All')
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useState(initialSearch)
   const [shown, setShown] = useState(PAGE)
   const [plan, setPlan] = useState<string[]>(readPlan)
   const [selected, setSelected] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (initialSearch) {
+      setSearch(initialSearch)
+      setScope('all')
+      setFilter('all')
+      setKind('All')
+      setShown(PAGE)
+    }
+  }, [initialSearch])
 
   useEffect(() => {
     let active = true
@@ -87,20 +104,26 @@ export default function ModPlannerPage({ view }: { view: AppView }) {
       const copies = own?.copies ?? 0
       const rank = Math.min(own?.rank ?? 0, mod.max_rank)
       const equivHeld = own?.equiv ?? 0
+      const r0Plat = mod.r0_platinum ?? null
+      const maxPlat = mod.max_platinum ?? null
       const key = `${arcane ? 'a' : 'm'}:${mod.name}`
       const seen = byKey.get(key)
       if (!seen) {
-        byKey.set(key, { mod, arcane, copies, rank, endo: 0, credits: 0, equivHeld, maxCopies: 0, copiesNeeded: 0 })
+        byKey.set(key, { mod, arcane, copies, rank, endo: 0, credits: 0, equivHeld, maxCopies: 0, copiesNeeded: 0, r0Plat, maxPlat, platToFinish: null })
         continue
       }
       const total = seen.copies + copies
       const totalEquiv = seen.equivHeld + equivHeld
+      const bestR0 = seen.r0Plat ?? r0Plat
+      const bestMax = seen.maxPlat ?? maxPlat
       // Keep the variant you actually hold, at its best rank.
       if (copies > 0 && (seen.copies === 0 || rank > seen.rank)) {
-        byKey.set(key, { mod, arcane, copies: total, rank, endo: 0, credits: 0, equivHeld: totalEquiv, maxCopies: 0, copiesNeeded: 0 })
+        byKey.set(key, { mod, arcane, copies: total, rank, endo: 0, credits: 0, equivHeld: totalEquiv, maxCopies: 0, copiesNeeded: 0, r0Plat: bestR0, maxPlat: bestMax, platToFinish: null })
       } else {
         seen.copies = total
         seen.equivHeld = totalEquiv
+        seen.r0Plat = bestR0
+        seen.maxPlat = bestMax
       }
     }
     return [...byKey.values()].map(row => {
@@ -109,12 +132,19 @@ export default function ModPlannerPage({ view }: { view: AppView }) {
         const copiesNeeded = row.copies > 0 && row.rank >= row.mod.max_rank
           ? 0
           : Math.max(0, maxCopies - row.equivHeld)
-        return { ...row, endo: 0, credits: 0, maxCopies, copiesNeeded }
+        const platToFinish = copiesNeeded > 0 && row.r0Plat !== null ? copiesNeeded * row.r0Plat : null
+        return { ...row, endo: 0, credits: 0, maxCopies, copiesNeeded, platToFinish }
       }
       const endo = endoToMax(row.mod.rarity, row.rank, row.mod.max_rank)
       return { ...row, endo, credits: creditsFor(endo) }
     })
   }, [data, held])
+
+  const endo = data?.endo ?? null
+  const credits = data?.credits ?? null
+  const isReadyToFuse = (row: Row) => row.arcane
+    ? row.copies > 0 && row.rank < row.mod.max_rank && row.copiesNeeded === 0
+    : row.copies > 0 && row.rank < row.mod.max_rank && row.endo > 0 && endo !== null && row.endo <= endo
 
   const modRows = useMemo(() => rows.filter(row => !row.arcane), [rows])
   const arcaneRows = useMemo(() => rows.filter(row => row.arcane), [rows])
@@ -123,27 +153,44 @@ export default function ModPlannerPage({ view }: { view: AppView }) {
   const kinds = useMemo(() => ['All', ...[...new Set(scoped.map(row => row.mod.kind))].sort()], [scoped])
   const effectiveKind = kinds.includes(kind) ? kind : 'All'
   const query = search.trim().toLowerCase()
-  const visible = scoped
+  const filtered = scoped
     .filter(row => effectiveKind === 'All' || row.mod.kind === effectiveKind)
     .filter(row => !query || row.mod.name.toLowerCase().includes(query))
-    .filter(row => filter === 'all' || (filter === 'missing' ? row.copies === 0 : filter === 'owned' ? row.copies > 0 && row.rank < row.mod.max_rank : row.rank < row.mod.max_rank))
+    .filter(row => {
+      if (filter === 'all') return true
+      if (filter === 'ready') return isReadyToFuse(row)
+      if (filter === 'missing') return row.copies === 0
+      if (filter === 'owned') return row.copies > 0 && row.rank < row.mod.max_rank
+      return row.rank < row.mod.max_rank
+    })
+
+  const visible = useMemo(() => {
+    if (sort === 'default') return filtered
+    const copy = [...filtered]
+    if (sort === 'r0-desc') {
+      copy.sort((a, b) => (b.r0Plat ?? -1) - (a.r0Plat ?? -1) || a.mod.name.localeCompare(b.mod.name))
+    } else if (sort === 'max-desc') {
+      copy.sort((a, b) => (b.maxPlat ?? b.r0Plat ?? -1) - (a.maxPlat ?? a.r0Plat ?? -1) || a.mod.name.localeCompare(b.mod.name))
+    } else if (sort === 'finish-asc') {
+      copy.sort((a, b) => (a.platToFinish ?? Number.POSITIVE_INFINITY) - (b.platToFinish ?? Number.POSITIVE_INFINITY) || a.mod.name.localeCompare(b.mod.name))
+    }
+    return copy
+  }, [filtered, sort])
 
   const ownedMods = modRows.filter(row => row.copies > 0)
   const maxedMods = ownedMods.filter(row => row.rank >= row.mod.max_rank).length
   const ownedArcanes = arcaneRows.filter(row => row.copies > 0)
   const maxedArcanes = ownedArcanes.filter(row => row.rank >= row.mod.max_rank).length
+  const readyArcanesCount = arcaneRows.filter(row => row.copies > 0 && row.rank < row.mod.max_rank && row.copiesNeeded === 0).length
 
   const planned = rows.filter(row => plan.includes(row.mod.unique_name))
   const planEndo = planned.reduce((sum, row) => sum + (!row.arcane && row.copies > 0 ? row.endo : 0), 0)
   const planCredits = creditsFor(planEndo)
   const planArcaneCopies = planned.reduce((sum, row) => sum + (row.arcane ? row.copiesNeeded : 0), 0)
-  const endo = data?.endo ?? null
-  const credits = data?.credits ?? null
+  const planArcanePlat = planned.reduce((sum, row) => sum + (row.platToFinish ?? 0), 0)
   const chosen = useMemo(() => rows.find(row => row.mod.unique_name === selected) ?? null, [rows, selected])
 
-  const readyCount = planned.filter(row => row.arcane
-    ? row.copies > 0 && row.rank < row.mod.max_rank && row.copiesNeeded === 0
-    : row.copies > 0 && row.endo > 0 && endo !== null && row.endo <= endo).length
+  const readyCount = planned.filter(isReadyToFuse).length
 
   function toggle(path: string) {
     const next = plan.includes(path) ? plan.filter(entry => entry !== path) : [...plan, path]
@@ -160,7 +207,12 @@ export default function ModPlannerPage({ view }: { view: AppView }) {
       <div className="af-tile"><small>Mods at max rank</small><b>{maxedMods.toLocaleString()}<small>/ {modRows.length.toLocaleString()}</small></b>
         <div className="af-bar"><span style={{ width: `${modRows.length ? maxedMods / modRows.length * 100 : 0}%` }}/></div><small>{ownedMods.length} owned types</small></div>
       <div className="af-tile"><small>Arcanes at max rank</small><b>{maxedArcanes.toLocaleString()}<small>/ {arcaneRows.length.toLocaleString()}</small></b>
-        <div className="af-bar"><span style={{ width: `${arcaneRows.length ? maxedArcanes / arcaneRows.length * 100 : 0}%` }}/></div><small>{ownedArcanes.length} owned{planArcaneCopies > 0 ? ` · ${planArcaneCopies.toLocaleString()} R0 needed for plan` : ''}</small></div>
+        <div className="af-bar"><span style={{ width: `${arcaneRows.length ? maxedArcanes / arcaneRows.length * 100 : 0}%` }}/></div>
+        <small>
+          {ownedArcanes.length} owned
+          {readyArcanesCount > 0 ? ` · ${readyArcanesCount} ready to fuse` : ''}
+          {planArcaneCopies > 0 ? ` · ${planArcaneCopies.toLocaleString()} R0 needed${planArcanePlat > 0 ? ` (~${planArcanePlat.toLocaleString()}p)` : ''}` : ''}
+        </small></div>
       <div className="af-tile"><small>Endo owned / needed for plan</small><b>{endo === null ? '–' : endo.toLocaleString()}<small>/ {planEndo.toLocaleString()}</small></b>
         <small>{endo === null ? 'Sync your inventory to see Endo' : endo >= planEndo ? `${(endo - planEndo).toLocaleString()} extra to spare` : `${(planEndo - endo).toLocaleString()} short`}</small></div>
       <div className="af-tile"><small>Credits owned / needed for plan</small><b>{credits === null ? '–' : credits.toLocaleString()}<small>/ {planCredits.toLocaleString()}</small></b>
@@ -177,9 +229,15 @@ export default function ModPlannerPage({ view }: { view: AppView }) {
           <select value={effectiveKind} onChange={event => { setKind(event.target.value); setShown(PAGE) }} aria-label="Upgrade type">
             {kinds.map(entry => <option key={entry} value={entry}>{entry === 'All' ? 'All types' : entry}</option>)}
           </select>
+          <select value={sort} onChange={event => { setSort(event.target.value as SortKey); setShown(PAGE) }} aria-label="Sort upgrades">
+            <option value="default">Sort: A–Z</option>
+            <option value="max-desc">Max rank plat ↓</option>
+            <option value="r0-desc">R0 plat ↓</option>
+            <option value="finish-asc">Cheapest to finish ↑</option>
+          </select>
         </div>
         <div className="tally" role="group" aria-label="Show">
-          {([['all', 'All'], ['notmaxed', 'Not maxed'], ['owned', 'Owned, not maxed'], ['missing', 'Not owned']] as const).map(([value, label]) =>
+          {([['all', 'All'], ['ready', 'Ready to fuse'], ['notmaxed', 'Not maxed'], ['owned', 'Owned, not maxed'], ['missing', 'Not owned']] as const).map(([value, label]) =>
             <button type="button" key={value} aria-pressed={filter === value} onClick={() => { setFilter(value); setShown(PAGE) }}>{label}</button>)}
         </div>
         <p className="register-line">{data ? `${visible.length.toLocaleString()} ${scopeLabel}` : 'Loading mods & arcanes…'}</p>
@@ -208,10 +266,21 @@ export default function ModPlannerPage({ view }: { view: AppView }) {
                           ? 'Ready to fuse to max'
                           : `${row.copiesNeeded} more R0 ${row.copiesNeeded === 1 ? 'copy' : 'copies'} to max`}</span>
                       <span>{Math.min(row.equivHeld, row.maxCopies)} / {row.maxCopies} R0 copies</span>
+                      {(row.r0Plat !== null || row.maxPlat !== null) && <span>
+                        {row.r0Plat !== null ? `R0 ${row.r0Plat.toLocaleString()}p` : ''}
+                        {row.r0Plat !== null && row.maxPlat !== null ? ' · ' : ''}
+                        {row.maxPlat !== null ? `Max ${row.maxPlat.toLocaleString()}p` : ''}
+                      </span>}
+                      {row.platToFinish !== null && <span>Est. ~{row.platToFinish.toLocaleString()}p to finish</span>}
                     </>
                     : <>
                       <span>{row.endo === 0 && row.copies > 0 ? 'Max rank owned' : `${row.endo.toLocaleString()} Endo to max`}</span>
                       <span>{row.credits.toLocaleString()} credits to max</span>
+                      {(row.r0Plat !== null || row.maxPlat !== null) && <span>
+                        {row.r0Plat !== null ? `R0 ${row.r0Plat.toLocaleString()}p` : ''}
+                        {row.r0Plat !== null && row.maxPlat !== null ? ' · ' : ''}
+                        {row.maxPlat !== null ? `Max ${row.maxPlat.toLocaleString()}p` : ''}
+                      </span>}
                     </>}
                 </div>
                 <span className="af-sub">How to get ›</span>
@@ -232,6 +301,12 @@ export default function ModPlannerPage({ view }: { view: AppView }) {
                   ? ` · Rank ${chosen.rank}/${chosen.mod.max_rank} (${chosen.equivHeld}/${chosen.maxCopies} R0 equiv)`
                   : ` · Rank ${chosen.rank}/${chosen.mod.max_rank} (${chosen.copies} held)`
                 : ' · Not owned'}</p>
+              {(chosen.r0Plat !== null || chosen.maxPlat !== null) && <p className="af-sub">
+                Market: {chosen.r0Plat !== null ? `R0 ${chosen.r0Plat.toLocaleString()}p` : 'R0 –'}
+                {' · '}
+                {chosen.maxPlat !== null ? `Max ${chosen.maxPlat.toLocaleString()}p` : 'Max –'}
+                {chosen.platToFinish !== null ? ` · ~${chosen.platToFinish.toLocaleString()}p to finish` : ''}
+              </p>}
             </div>
             <button type="button" className="riven-close" aria-label="Close upgrade details" onClick={() => setSelected(null)}>×</button>
           </div>
@@ -241,7 +316,11 @@ export default function ModPlannerPage({ view }: { view: AppView }) {
         {planned.length === 0
           ? <p className="prose">Star mods or arcanes to plan their max-rank upgrades.</p>
           : <>
-            <p className="af-sub">{readyCount} ready to upgrade{planArcaneCopies > 0 ? ` · ${planArcaneCopies} R0 arcane ${planArcaneCopies === 1 ? 'copy' : 'copies'} needed` : ''}</p>
+            <p className="af-sub">
+              {readyCount} ready to upgrade
+              {planArcaneCopies > 0 ? ` · ${planArcaneCopies} R0 arcane ${planArcaneCopies === 1 ? 'copy' : 'copies'} needed` : ''}
+              {planArcanePlat > 0 ? ` (~${planArcanePlat.toLocaleString()}p)` : ''}
+            </p>
             <ul className="timer-list">
               {planned.map(row => <li key={row.mod.unique_name}>
                 <span>
@@ -251,7 +330,7 @@ export default function ModPlannerPage({ view }: { view: AppView }) {
                       ? 'Maxed'
                       : row.copiesNeeded === 0
                         ? `Rank ${row.rank}/${row.mod.max_rank} · Ready to fuse`
-                        : `${row.equivHeld}/${row.maxCopies} R0 · ${row.copiesNeeded} needed`)
+                        : `${row.equivHeld}/${row.maxCopies} R0 · ${row.copiesNeeded} needed${row.platToFinish !== null ? ` (~${row.platToFinish.toLocaleString()}p)` : ''}`)
                     : (row.copies === 0 ? 'Not owned' : row.endo === 0 ? 'Maxed' : `Rank ${row.rank}/${row.mod.max_rank} · ${row.endo.toLocaleString()} Endo`)}</small>
                 </span>
                 <button type="button" className="af-star" aria-pressed="true" aria-label={`Remove ${row.mod.name}`} onClick={() => toggle(row.mod.unique_name)}>★</button>
