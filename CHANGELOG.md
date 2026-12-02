@@ -14,6 +14,8 @@ see the difference.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-02
+
 ### Added
 
 - **Auto-close completed warframe.market orders on trade.** Detects in-game trades via
@@ -21,11 +23,15 @@ see the difference.
   WFM sell/buy orders via `POST /v2/order/{id}/close` (marking units sold or bought and removing
   orders once filled), with an **Auto-close on trade** toggle on the Market orders page and desktop
   confirmation notifications.
-- **Dedicated World pages & unified Notifications hub.** Moved World Timers, Fissures, Baro
-  Ki'Teer stock, and the Weekly Checklist off the Foundry sidebar into an expandable **World**
-  section (`Timers`, `Weekly`) under *Progress*, and unified all desktop alerts
-  (In-game Whispers + sound chime, Baro, Special Alerts, Notable Invasions, custom Fissure rules,
-  and Arbitration alerts) into one **Notifications** page under *Tools*.
+- **Dedicated World pages & unified Notifications hub.** Moved World Timers, inline Void Fissures,
+  Baro Ki'Teer stock, Alerts, Invasions, Sortie/Archon Hunt, and the Weekly Checklist off the
+  Foundry sidebar into an expandable **World** section (`Timers`, `Weekly`) under *Progress*, and
+  unified all desktop alerts (In-game Whispers + audible chime, Baro, Special Alerts, Notable
+  Invasions, custom Fissure rules, and Arbitration alerts) into one **Notifications** page under
+  *Tools*.
+- **In-game whisper notifications & sound chime.** Detects newly opened in-game whisper chat tabs
+  from `EE.log` and sends a desktop notification with the sender's name and optional audible chime
+  (on by default, toggleable under **Notifications**).
 - **Live Nightwave acts viewer.** Displays current Elite Weekly, Weekly, and Daily Nightwave acts
   with standing values, descriptions, and manual per-act checkboxes (persisted until expiry and
   linked to the *Nightwave weeklies* checklist row).
@@ -33,21 +39,12 @@ see the difference.
   filters, a *Ready to fuse* filter, Rank-0 copy fusion math (21 copies for R5, 10 for R3) across
   mixed owned ranks, live R0/Max market platinum prices, estimated plat to finish missing Arcane
   copies, price sorting, and planned Arcane copy/plat totals.
-- **Invasions, Alerts, Sortie/Archon missions & world notifications.** Added live Alerts, Invasions
-  (highlighting Catalysts, Reactors, Forma, and Exilus), and Sortie/Archon Hunt mission breakdowns
-  to **Timers & Weekly**, plus Fissure tier/mission/location filters and a **Notifications** tab
-  supporting background desktop notifications for Baro Ki'Teer arrival, Special Alerts, Notable
-  Invasions, and custom Fissure rules (with 1-click presets like Steel Path Omnia Void Cascade and
-  Kuva Disruption).
 - **Market Orders live undercut check.** Added a *Check undercuts* scan on **Warframe Market** that
   checks active sell orders against current online/in-game listings, highlights undercut listings
   with an *Undercut only* filter, and provides 1-click *Match* and *Beat (-1p)* reprice controls.
 - **Stats net-worth tracking & timeframe controls.** Daily stats snapshots now also record total
   collection platinum and Baro ducat valuation alongside raw balances, with `7d / 30d / 90d / All`
   timeframe toggles on the **Stats** page.
-- **In-game whisper notifications.** Detects newly opened in-game whisper chat tabs from `EE.log`
-  and sends a desktop notification with the sender's name (on by default, toggleable under
-  **Timers & Weekly → Notifications**).
 - **Global Quick Search (`Ctrl+K`).** Added a keyboard-driven command palette accessible from
   anywhere in the app to jump directly to any page, Warframe, weapon, relic, mod, or arcane.
 - **Customizable Weekly Checklist & extra weekly vendors.** Added 13 opt-in extra weeklies (default

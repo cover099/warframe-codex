@@ -2,7 +2,7 @@ name: Windows test build
 
 # A downloadable Windows build for testers, from any branch, without the release key.
 #
-# Run it from the Actions tab ("Run workflow"), or push to `rivens`. The artifact holds the NSIS
+# Run it from the Actions tab ("Run workflow"), or push to `main`. The artifact holds the NSIS
 # installer (`*-setup.exe`, ships its own Tesseract and installs per-user with no admin prompt).
 #
 # Built with debug assertions on so the `[DEBUG-...]` traces land in the tester's log, and with
@@ -11,7 +11,7 @@ name: Windows test build
 on:
   workflow_dispatch:
   push:
-    branches: [rivens]
+    branches: [main]
 
 concurrency:
   group: windows-test-build-${{ github.ref }}
