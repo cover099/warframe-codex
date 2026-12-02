@@ -24,12 +24,13 @@ serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 zeroize = "1"
 
-# Compile third-party crates (image, rusqlite, ring, etc.) at -O2 so OCR/crypto tests stay fast
-# and cache cleanly, while keeping workspace crates at -O0 with compact line tables for 3-5x faster
-# local and CI test compiles and much smaller target/debug directories.
+# Compile at -O2 with compact line tables (and no debuginfo for third-party deps) so OCR/crypto
+# tests stay fast, Windows `app_lib` unit-test binaries strip unreachable GUI/comctl32 v6 imports
+# cleanly without needing a bin-only manifest, and target/debug stays small on CI runners.
 [profile.dev]
-opt-level = 0
+opt-level = 2
 debug = "line-tables-only"
+incremental = false
 
 [profile.dev.package."*"]
 opt-level = 2

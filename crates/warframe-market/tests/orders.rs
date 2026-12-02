@@ -412,7 +412,10 @@ fn close_order_posts_quantity_to_close_endpoint() {
         transport.seen()[0].url,
         "https://api.warframe.market/v2/order/order-42/close"
     );
-    assert_eq!(transport.seen()[0].body.as_deref(), Some(r#"{"quantity":2}"#));
+    assert_eq!(
+        transport.seen()[0].body.as_deref(),
+        Some(r#"{"quantity":2}"#)
+    );
 }
 
 #[test]

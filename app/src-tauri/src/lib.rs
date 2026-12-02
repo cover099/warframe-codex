@@ -1996,7 +1996,9 @@ fn refresh_blocking(shared: &SharedRuntime) -> Result<AppView, String> {
             let current = trade_close::TradeBaseline::capture(&collection, raw.as_deref());
             let previous = runtime.last_trade_baseline.replace(current.clone());
             let enabled = runtime.preferences.auto_close_orders;
-            previous.filter(|prev| enabled && current.trade_occurred_since(prev)).map(|prev| (prev, current))
+            previous
+                .filter(|prev| enabled && current.trade_occurred_since(prev))
+                .map(|prev| (prev, current))
         })
     } else {
         None
@@ -2053,7 +2055,12 @@ fn auto_close_after_trade(
 
     let mut closed = Vec::new();
     for entry in planned {
-        match warframe_market::close_order(&transport, &active_token, &entry.order_id, entry.quantity) {
+        match warframe_market::close_order(
+            &transport,
+            &active_token,
+            &entry.order_id,
+            entry.quantity,
+        ) {
             Ok(renewed) => {
                 active_token = renewed;
                 let verb = match entry.kind {

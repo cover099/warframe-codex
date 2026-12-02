@@ -31,9 +31,7 @@ impl TradeBaseline {
             let path = entry.item.id.catalog_path();
             *by_path.entry(path.to_owned()).or_default() += entry.quantity;
             let rank = entry.rank.unwrap_or(0);
-            *by_path_rank
-                .entry((path.to_owned(), rank))
-                .or_default() += entry.quantity;
+            *by_path_rank.entry((path.to_owned(), rank)).or_default() += entry.quantity;
         }
         let trades_remaining = raw_inventory.and_then(parse_trades_remaining);
         Self {
@@ -209,7 +207,13 @@ mod tests {
         TradeBaseline::capture(&collection, Some(raw.as_bytes()))
     }
 
-    fn order(id: &str, item_id: &str, kind: OrderKind, quantity: u32, rank: Option<u32>) -> MarketOrder {
+    fn order(
+        id: &str,
+        item_id: &str,
+        kind: OrderKind,
+        quantity: u32,
+        rank: Option<u32>,
+    ) -> MarketOrder {
         MarketOrder {
             id: id.to_owned(),
             item_id: item_id.to_owned(),
